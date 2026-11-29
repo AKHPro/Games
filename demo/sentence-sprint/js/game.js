@@ -1,8 +1,9 @@
-/* Sentence Sprint 1.3.2 — canvas engine (1.3: analog joystick input, a short dash after a correct answer,
+/* Sentence Sprint 1.3.3 — canvas engine (1.3: analog joystick input, a short dash after a correct answer,
    the track can sit under a top question bar in landscape too): draws the level, word bubbles and runners, runs the local
    runner's physics, and smooths the other runners from the host's snapshots (interpolation with
-   dead-reckoning, so slow links still look smooth). Light by design: one background image per tile,
-   pre-rendered bubbles and name tags, 30 fps and 1x pixels in low graphics. © 2026 Amir · Englishia */
+   dead-reckoning, so slow links still look smooth). Background tiles, atlas cells and flags are baked at
+   the current scale; a fixed 1/60 timestep keeps play speed when a frame is late. Low graphics turns off
+   extra effects and caps DPR at 1.5 (still from the full-resolution backdrop, so it stays sharp). © 2026 Amir · Englishia */
 import { VIEW_TOP, VIEW_H, TILE, PHYS, step } from "./level.js?v=1.3.1";
 import { disp } from "./grammar.js?v=1.3.1";
 import { RUN_FRAMES } from "./frames.js?v=1.3.1";
@@ -62,7 +63,7 @@ export function createGame(canvas, o) {
   /* ---------- size ---------- */
   G.resize = function () {
     const r = canvas.getBoundingClientRect();
-    G.dpr = G.low ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    G.dpr = Math.min(window.devicePixelRatio || 1, G.low ? 1.5 : 2);
     G.W = Math.max(1, Math.round(r.width * G.dpr)); G.H = Math.max(1, Math.round(r.height * G.dpr));
     canvas.width = G.W; canvas.height = G.H;
     G.k = G.H / VIEW_H; G.vw = G.W / G.k; G.oy = 0;
@@ -78,8 +79,77 @@ export function createGame(canvas, o) {
       G.oy = Math.max(0, top - (20 - VIEW_TOP) * G.k);
     }
     cache.clear();
+    bgTiles = null;
+    atlasCells.clear();
+    flagCvs = { k: 0 };
   };
   const cache = new Map();
+  const atlasCells = new Map();
+  let bgTiles = null, flagCvs = { k: 0 };
+
+  /* bake the 1280x720 level art (normal + flipped) at the current scale; sky and ground are cheap strips, not a full-screen canvas */
+  function bakeBg() {
+    const bg = IMG.level;
+    if (!bg || !bg.width) return null;
+    const k = G.k, skyTop = VIEW_TOP - G.oy / k - 4, below = (G.H - G.oy) / k + VIEW_TOP + 4;
+    const mh = below > 720 ? Math.min(below - 720, 300) : 0;
+    if (bgTiles && bgTiles.k === k && bgTiles.img === bg && bgTiles.mh === mh) {
+      bgTiles.skyTop = skyTop; bgTiles.fill = Math.max(0, below - 720 - mh); return bgTiles;
+    }
+    const tw = Math.max(1, Math.round((TILE + 0.6) * k)), ah = Math.max(1, Math.round(720 * k)), gh = Math.max(1, Math.round(mh * k));
+    const bakeArt = (flip) => {
+      const cv = document.createElement("canvas"); cv.width = tw; cv.height = ah;
+      const c = cv.getContext("2d"); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high";
+      if (flip) { c.translate(tw, 0); c.scale(-1, 1); }
+      c.drawImage(bg, 0, 0, bg.width, bg.height, 0, 0, tw, ah);
+      return cv;
+    };
+    const bakeGround = (art) => {
+      if (mh <= 0) return null;
+      const cv = document.createElement("canvas"); cv.width = tw; cv.height = gh;
+      const c = cv.getContext("2d"); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high";
+      c.save(); c.translate(0, gh); c.scale(1, -1);
+      c.drawImage(art, 0, ah - gh, tw, gh, 0, 0, tw, gh);
+      c.restore();
+      const gr = c.createLinearGradient(0, 0, 0, gh);
+      gr.addColorStop(0, "rgba(20,30,70,.18)"); gr.addColorStop(1, "rgba(20,30,70,.6)");
+      c.fillStyle = gr; c.fillRect(0, 0, tw, gh);
+      return cv;
+    };
+    const n = bakeArt(false), f = bakeArt(true);
+    bgTiles = { k, img: bg, mh, n, f, gn: bakeGround(n), gf: bakeGround(f), tw: TILE + 0.6, th: 720, gth: mh, fill: Math.max(0, below - 720 - mh), skyTop };
+    return bgTiles;
+  }
+  function cellCanvas(ch, atlas, cell) {
+    const dw = Math.max(1, Math.round(89.6 * G.k)), dh = Math.max(1, Math.round(112 * G.k));
+    const key = ch + ":" + cell + ":" + dw + "x" + dh;
+    let cv = atlasCells.get(key); if (cv) return cv;
+    cv = document.createElement("canvas"); cv.width = dw; cv.height = dh;
+    const c = cv.getContext("2d"); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high";
+    c.drawImage(atlas, cell * 320, 0, 320, 400, 0, 0, dw, dh);
+    atlasCells.set(key, cv); return cv;
+  }
+  function flagCanvas(fin) {
+    if (flagCvs.k !== G.k) {
+      const k = G.k, h = 520 - VIEW_TOP;
+      const mk = (isFin) => {
+        const ww = isFin ? 220 : 32, cx = isFin ? 110 : 16;
+        const cv = document.createElement("canvas"); cv.width = Math.max(1, Math.round(ww * k)); cv.height = Math.max(1, Math.round(h * k));
+        const c = cv.getContext("2d"); c.scale(k, k); c.translate(cx, -VIEW_TOP);
+        const sq = 16;
+        for (let y = VIEW_TOP; y < 520; y += sq) for (let j = 0; j < 2; j++) { c.fillStyle = ((y / sq + j) | 0) % 2 ? "#1d2350" : "#fff"; c.fillRect(j * sq - sq, y, sq, sq); }
+        if (isFin) {
+          c.fillStyle = "#ffc83a"; rr(c, -110, VIEW_TOP + 16, 220, 46, 18); c.fill();
+          c.strokeStyle = "#1d2350"; c.lineWidth = 4; c.stroke();
+          c.fillStyle = "#1d2350"; c.font = "700 30px Fredoka, Heebo, Arial"; c.textAlign = "center"; c.textBaseline = "middle";
+          c.fillText("FINISH", 0, VIEW_TOP + 40);
+        }
+        cv._ox = cx; cv._w = ww; cv._h = h; return cv;
+      };
+      flagCvs = { k, start: mk(false), fin: mk(true) };
+    }
+    return fin ? flagCvs.fin : flagCvs.start;
+  }
 
   /* ---------- pre-rendered pieces ---------- */
   function bubbleCanvas(word, ci) {
@@ -141,7 +211,7 @@ export function createGame(canvas, o) {
       c.quadraticCurveTo(p.x + Math.sin(t * 2 + i) * 10, p.y + cv._bh / 2 + 30, p.x - 4, p.y + cv._bh / 2 + 52); c.stroke();
       if (set.g) { c.save(); c.globalAlpha = alpha * (0.3 + 0.2 * Math.sin(t * 5 + i)); c.fillStyle = "#ffe066"; c.beginPath(); c.ellipse(p.x, p.y, cv._w * 0.6, cv._bh * 0.75, 0, 0, 7); c.fill(); c.restore(); c.globalAlpha = alpha; }
       c.drawImage(cv, p.x - cv._w / 2, p.y - cv._bh / 2 - 6, cv._w, cv._h);
-      if (set.g) for (let q = 0; q < (G.low ? 2 : 3); q++) { const a = t * 2.2 + q * 2.1 + i; sparkle(c, p.x + Math.cos(a) * cv._w * 0.55, p.y + Math.sin(a) * 40, 7 + 3 * Math.sin(t * 6 + q)); }
+      if (set.g && !G.low) for (let q = 0; q < 3; q++) { const a = t * 2.2 + q * 2.1 + i; sparkle(c, p.x + Math.cos(a) * cv._w * 0.55, p.y + Math.sin(a) * 40, 7 + 3 * Math.sin(t * 6 + q)); }
       c.globalAlpha = 1;
     }
   }
@@ -367,29 +437,23 @@ export function createGame(canvas, o) {
 
   /* ---------- draw ---------- */
   function draw(now) {
+    const _t0 = performance.now();
     const c = ctx, k = G.k, t = now / 1000;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.fillStyle = "#4dadf5"; c.fillRect(0, 0, G.W, G.H);
     c.setTransform(k, 0, 0, k, -G.camX * k, G.oy - VIEW_TOP * k);
-    const skyTop = VIEW_TOP - G.oy / k - 4, below = (G.H - G.oy) / k + VIEW_TOP + 4;
-    const bg = (G.low && IMG["level-low"]) || IMG.level;
     const x0 = G.camX, x1 = G.camX + G.vw;
     const ti0 = Math.floor(x0 / TILE) - 1, ti1 = Math.floor(x1 / TILE) + 1;
-    for (let i = ti0; i <= ti1; i++) {
-      const ox = i * TILE, flip = ((i % 2) + 2) % 2 === 1;
-      if (!bg) break;
-      const sw = bg.width, sh = bg.height;
-      c.save();
-      if (flip) { c.translate(ox + TILE, 0); c.scale(-1, 1); } else c.translate(ox, 0);
-      c.drawImage(bg, 0, 0, sw, sh, 0, 0, TILE + 0.6, 720);
-      c.drawImage(bg, 0, 0, sw, 1, 0, skyTop, TILE + 0.6, -skyTop + 0.5);   // extend the sky upwards
-      if (below > 720) {   // portrait: mirror the bottom of the picture downwards, darkened, under the track band
-        const mh = Math.min(below - 720, 300), srcH = mh * sh / 720;
-        c.save(); c.translate(0, 720 * 2); c.scale(1, -1); c.drawImage(bg, 0, sh - srcH, sw, srcH, 0, 720 - mh, TILE + 0.6, mh + 0.5); c.restore();
-        const gr = c.createLinearGradient(0, 720, 0, 720 + mh); gr.addColorStop(0, "rgba(20,30,70,.18)"); gr.addColorStop(1, "rgba(20,30,70,.6)"); c.fillStyle = gr; c.fillRect(0, 720, TILE + 0.6, mh + 0.5);
-        if (below - 720 > mh) { c.fillStyle = "#2b3a4f"; c.fillRect(0, 720 + mh, TILE + 0.6, below - 720 - mh); }
+    const tiles = bakeBg();
+    if (tiles) {
+      for (let i = ti0; i <= ti1; i++) {
+        const ox = i * TILE, flip = ((i % 2) + 2) % 2 === 1;
+        const art = flip ? tiles.f : tiles.n, gnd = flip ? tiles.gf : tiles.gn;
+        if (tiles.skyTop < 0) c.drawImage(art, 0, 0, art.width, 1, ox, tiles.skyTop, tiles.tw, -tiles.skyTop + 0.5);
+        c.drawImage(art, ox, 0, tiles.tw, tiles.th);
+        if (gnd) c.drawImage(gnd, ox, 720, tiles.tw, tiles.gth);
+        if (tiles.fill > 0) { c.fillStyle = "#2b3a4f"; c.fillRect(ox, 720 + tiles.gth, tiles.tw, tiles.fill); }
       }
-      c.restore();
     }
     // ground seams between tiles
     for (let i = ti0; i <= ti1; i++) {
@@ -399,6 +463,7 @@ export function createGame(canvas, o) {
     }
     // start + finish lines
     drawLine(c, L.start - 40, false, t); drawLine(c, L.finish, true, t);
+    const _t1 = performance.now(); _P.bg += _t1 - _t0;
     // bubbles
     const show = (b) => G.projector || !G.got.has(b.id);
     for (const b of L.bubbles) {
@@ -407,15 +472,16 @@ export function createGame(canvas, o) {
       const cv = bubbleCanvas(b.w, b.g ? 8 : b.c);
       const fy = G.low ? 0 : Math.sin(t * 2 + b.id) * 5;
       const bx = b.x + (b.mx || 0) - cv._w / 2, by = b.y + (b.my || 0) - cv._h / 2 + fy - 8;
-      if (b.g) { c.save(); c.globalAlpha = 0.35 + 0.25 * Math.sin(t * 5 + b.id); c.fillStyle = "#ffe066"; c.beginPath(); c.ellipse(bx + cv._w / 2, by + cv._h / 2 - 6, cv._w * 0.62, cv._h * 0.62, 0, 0, 7); c.fill(); c.restore(); }
+      if (b.g && !G.low) { c.save(); c.globalAlpha = 0.35 + 0.25 * Math.sin(t * 5 + b.id); c.fillStyle = "#ffe066"; c.beginPath(); c.ellipse(bx + cv._w / 2, by + cv._h / 2 - 6, cv._w * 0.62, cv._h * 0.62, 0, 0, 7); c.fill(); c.restore(); }
       c.drawImage(cv, bx, by, cv._w, cv._h);
-      if (b.g) for (let q = 0; q < (G.low ? 2 : 4); q++) { const a = t * 2.2 + q * 1.57 + b.id; sparkle(c, bx + cv._w / 2 + Math.cos(a) * (cv._w * 0.55), by + cv._h / 2 - 6 + Math.sin(a) * 34, 7 + 3 * Math.sin(t * 6 + q)); }
+      if (b.g && !G.low) for (let q = 0; q < 4; q++) { const a = t * 2.2 + q * 1.57 + b.id; sparkle(c, bx + cv._w / 2 + Math.cos(a) * (cv._w * 0.55), by + cv._h / 2 - 6 + Math.sin(a) * 34, 7 + 3 * Math.sin(t * 6 + q)); }
     }
     // answer balloons: mine (players) or everybody's (projector, the newest sets in view)
     if (G.qb) drawSet(c, G.qb, t, x0, x1, 1);
     if (G.projector && G.qbs.size) { let n = 0; for (const set of G.qbs.values()) { if (n++ > 12) break; drawSet(c, set, t, x0, x1, 0.92); } }
+    const _t2 = performance.now(); _P.bub += _t2 - _t1;
     // runners
-    const list = [];
+    const list = _list; list.length = 0;
     for (const [pid, R] of G.remote) { const p = G.players.get(pid); if (p && R.s.length) { R.vy = (R.vy || 0) * 0.7 + ((R.dy - (R.py == null ? R.dy : R.py)) * 60) * 0.3; R.py = R.dy; R.vxe = (R.vxe || 0) * 0.8 + ((R.dx - (R.px == null ? R.dx : R.px)) * 60) * 0.2; R.px = R.dx; list.push([pid, R.dx, R.dy, R.f, p, 0, R.vy, (R.f & F.walk) ? (R.f & F.left ? -1 : 1) * Math.max(60, Math.abs(R.vxe)) : 0]); } }
     if (G.me) { const p = G.players.get(G.myPid) || { name: "", ch: o.myCh || "zik", rank: 0 }; list.push([G.myPid, G.me.x, G.me.y, G.flags(), p, 1, G.me.vy, G.me.vx]); }
     for (const it of list) drawRunner(c, it, t);
@@ -431,20 +497,18 @@ export function createGame(canvas, o) {
         c.globalAlpha = 0.55 + 0.25 * Math.sin(t * 5); c.strokeStyle = "#ffd23a"; c.lineWidth = 6; c.beginPath(); c.ellipse(it[1], it[2] + 4, 46, 12, 0, 0, 7); c.stroke(); c.restore();
       }
     }
+    const _t3 = performance.now(); _P.run += _t3 - _t2;
     // fx
-    G.fx = G.fx.filter((e) => t - e.t < 1.25);
+    let wfx = 0; for (let i = 0; i < G.fx.length; i++) if (t - G.fx[i].t < 1.25) G.fx[wfx++] = G.fx[i]; G.fx.length = wfx;
     for (const e of G.fx) drawFx(c, e, t);
     if (G.qb && G.me && !G.me.fin) drawArrow(c, G.qb, t);
+    const _t4 = performance.now(); _P.fx += _t4 - _t3; _P.ms += _t4 - _t0; _P.n++;
   }
+  const _list = [];
   function drawLine(c, x, fin, t) {
     if (x < G.camX - 200 || x > G.camX + G.vw + 200) return;
-    const sq = 16;
-    for (let y = VIEW_TOP; y < 520; y += sq) for (let j = 0; j < 2; j++) { c.fillStyle = ((y / sq + j) | 0) % 2 ? "#1d2350" : "#fff"; c.fillRect(x + j * sq - sq, y, sq, sq); }
-    c.globalAlpha = 1;
-    if (fin) {
-      c.fillStyle = "#ffc83a"; rr(c, x - 110, VIEW_TOP + 16, 220, 46, 18); c.fill(); c.strokeStyle = "#1d2350"; c.lineWidth = 4; c.stroke();
-      c.fillStyle = "#1d2350"; c.font = "700 30px Fredoka, Heebo, Arial"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("FINISH", x, VIEW_TOP + 40);
-    }
+    const cv = flagCanvas(fin);
+    c.drawImage(cv, x - cv._ox, VIEW_TOP, cv._w, cv._h);
   }
   /* sprite split into body + two legs (cached per character) for the built-in run cycle */
   const PARTS = new Map();
@@ -496,7 +560,7 @@ export function createGame(canvas, o) {
       if (!air && !stun) { rot = walking ? 0.02 : 0; sx = 1; sy = 1; bob = 0; }      // the frames already contain the motion
       else if (air) { rot *= 0.4; sx = 1; sy = 1; }
     }
-    if (atlas) { c.restore(); c.save(); c.translate(x, y + 5); if (f & F.left) c.scale(-1, 1); c.rotate(rot); c.drawImage(atlas, cell * 320, 0, 320, 400, -w / 2, -h * 0.9625, w, h);
+    if (atlas) { c.restore(); c.save(); c.translate(x, y + 5); if (f & F.left) c.scale(-1, 1); c.rotate(rot); c.drawImage(cellCanvas(p.ch, atlas, cell), -w / 2, -h * 0.9625, w, h);
     } else if (im && !cheer && im.complete) {
       const P = parts(im, p.ch), k = w / P.W0, top = -h * 0.9625 - bob, hy = top + P.hipY * k;
       const leg = (cv, x0, hipXs, ang) => { c.save(); c.translate(-w / 2 + hipXs * k, hy); c.rotate(ang); c.drawImage(cv, (x0 - hipXs) * k, -2, cv.width * k, cv.height * k); c.restore(); };
@@ -557,18 +621,31 @@ export function createGame(canvas, o) {
   }
   function boom(c, B, u, col) { if (u > 0.6) return; c.fillStyle = col; c.globalAlpha = Math.max(0, 0.8 - u); c.beginPath(); c.arc(B.x, B.y - 50, 20 + u * 140, 0, 7); c.fill(); c.globalAlpha = 1; }
 
-  /* ---------- loop ---------- */
-  let last = 0, raf = 0, acc = 0;
+  /* ---------- loop: fixed 1/60 timestep, consume leftover time so a slow frame does not slow the run ---------- */
+  const STEP = 1 / 60;
+  let last = 0, raf = 0, acc = 0, fpsN = 0, fpsWin = 0;
+  const _P = G._prof = { n: 0, ms: 0, bg: 0, bub: 0, run: 0, fx: 0, frames: 0, win0: 0, fps: 0 };
+  G.fps = 0;
   function frame(ts) {
     raf = requestAnimationFrame(frame);
     if (G._held) { draw(G._holdAt || performance.now()); return; }
-    if (!last) last = ts;
-    let dt = (ts - last) / 1000;
-    if (G.low) { acc += dt; if (acc < 1 / 31) return; dt = acc; acc = 0; }
-    last = ts; dt = Math.min(0.05, dt);
+    if (!last) { last = ts; acc = 0; }
+    acc += (ts - last) / 1000; last = ts;
+    if (acc > 0.1) acc = 0.1;
     const now = performance.now();
-    update(dt, now); draw(now);
+    let steps = 0;
+    while (acc >= STEP && steps < 8) { update(STEP, now); acc -= STEP; steps++; }
+    draw(now);
     G.tick++;
+    fpsN++;
+    if (!fpsWin) fpsWin = ts;
+    if (ts - fpsWin >= 1000) {
+      G.fps = fpsN * 1000 / (ts - fpsWin); fpsN = 0; fpsWin = ts;
+      if (typeof G.onFps === "function") try { G.onFps(G.fps); } catch (e) {}
+    }
+    _P.frames++;
+    if (!_P.win0) _P.win0 = ts;
+    if (ts - _P.win0 >= 1000) { _P.fps = _P.frames * 1000 / (ts - _P.win0); _P.frames = 0; _P.win0 = ts; }
   }
   /* silent freeze for the bug-report button: the picture stays as it was, no pause overlay, time is shifted on resume */
   G.hold = function (on) {
@@ -584,7 +661,7 @@ export function createGame(canvas, o) {
     for (const e of G.fx || []) if (e.t) e.t += sec;
     const sets = []; if (G.qb) sets.push(G.qb); if (G.qbs) for (const q of G.qbs.values()) sets.push(q);
     for (const set of sets) { if (set.born) set.born += sec; if (set.wait) set.wait += dt; if (set.doneT) set.doneT += dt; }
-    last = 0; G._held = false; G._holdAt = 0;
+    last = 0; acc = 0; G._held = false; G._holdAt = 0;
   };
   G.redraw = function () { draw(G._held ? G._holdAt : performance.now()); };
   G.start = function (startAt) { G.startAt = startAt; G.running = true; if (!raf) { last = 0; raf = requestAnimationFrame(frame); } };
@@ -602,6 +679,11 @@ export function createGame(canvas, o) {
     }
     return best;
   };
+  G.prof = function () {
+    const n = Math.max(1, _P.n);
+    return { n: _P.n, fps: _P.fps || G.fps, draw: _P.ms / n, bg: _P.bg / n, bub: _P.bub / n, run: _P.run / n, fx: _P.fx / n, W: G.W, H: G.H, dpr: G.dpr, k: G.k, low: !!G.low, css: [canvas.clientWidth, canvas.clientHeight] };
+  };
+  G.profReset = function () { _P.n = 0; _P.ms = 0; _P.bg = 0; _P.bub = 0; _P.run = 0; _P.fx = 0; _P.frames = 0; _P.win0 = 0; _P.fps = 0; fpsN = 0; fpsWin = 0; G.fps = 0; };
   G.resize();
   return G;
 }

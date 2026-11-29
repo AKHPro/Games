@@ -8,15 +8,18 @@
    1.3.1: jump button on top of the down button (landscape); a bigger power-up button with a larger tap area.
    1.3.2: a short icon + 1–2 words for every question type; a tiny colour-balloon hint on the first questions only;
    shorter settings labels with icons; gap distractors are real word forms (no leftover vocab like "subject").
+   1.3.3: graphics setting is auto / high / low. Low turns off extra effects and caps DPR at 1.5, baked from the
+   full-resolution backdrop so it stays sharp. Auto (the default) starts high and drops to low if FPS stays under 45
+   for a few seconds. The game loop uses a fixed timestep so a slow frame does not slow the run itself.
    Rooms work like Word Race: online room or presentation mode (code + QR on the projector), host-authoritative
    over the same PeerJS / signaling relay / ntfy transport (net.js). Each device runs its own runner; the host
    checks sentences, gives points and power-ups, aims attacks at the player directly ahead and relays positions.
    © 2026 Amir · Englishia · All rights reserved */
-import { check, pretty, disp, gloss, knownWord, GEN, LENS, findOrder, diagnose } from "./grammar.js?v=1.3.2";
-import { buildLevel } from "./level.js?v=1.3.2";
-import { createGame, loadImages, img, PU, PU_KEYS, DUR, F, CHAR_COLORS, BUBBLE, BUBBLE_GOLD } from "./game.js?v=1.3.2";
+import { check, pretty, disp, gloss, knownWord, GEN, LENS, findOrder, diagnose } from "./grammar.js?v=1.3.3";
+import { buildLevel } from "./level.js?v=1.3.3";
+import { createGame, loadImages, img, PU, PU_KEYS, DUR, F, CHAR_COLORS, BUBBLE, BUBBLE_GOLD } from "./game.js?v=1.3.3";
 
-const VERSION = "1.3.2", GAME_ID = "sentence-sprint", MAX_PLAYERS = 30;
+const VERSION = "1.3.3", GAME_ID = "sentence-sprint", MAX_PLAYERS = 30;
 const DEMO = /\/demo\//.test(location.pathname);
 const HUB = DEMO ? "../" : "../../";
 const URLP = new URLSearchParams(location.search);
@@ -51,6 +54,7 @@ const P = {
   home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
   zap: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>', user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
   gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>', image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>',
+  sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/>',
   sliders: '<path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/>',
   shirt: '<path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>',
   play: '<path d="M6 3l14 9-14 9V3z"/>', pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
@@ -121,7 +125,7 @@ let QZ = null, QZP = null;
 function ensureQuiz() {
   if (QZ) return Promise.resolve(QZ);
   if (!QZP) QZP = new Promise((res) => { if (window.WD) return res(); const sc = document.createElement("script"); sc.src = "../word-detective/js/data.js"; sc.onload = sc.onerror = () => res(); document.head.appendChild(sc); })
-    .then(() => import("./quiz.js?v=1.3.2")).then((m) => (QZ = m)).catch((e) => { QZP = null; throw e; });
+    .then(() => import("./quiz.js?v=1.3.3")).then((m) => (QZ = m)).catch((e) => { QZP = null; throw e; });
   return QZP;
 }
 /* points: clearly progressive by length (2 words = 4, each extra word worth more), times level, combo and golden word */
@@ -137,8 +141,45 @@ PREF.gold = PREF.gold !== false;
 if (!LEVELS.some((l) => l.k === PREF.level)) PREF.level = "normal";
 if (!TRACKS.some((l) => l.k === PREF.len)) PREF.len = "medium";
 if (!WLS.some((l) => l.k === PREF.wl)) PREF.wl = "m";
-const gfxPref = LS.get("ss-gfx", null);
-let LOW = URLP.get("gfx") === "low" ? true : gfxPref === "low" ? true : gfxPref === "normal" ? false : (navigator.hardwareConcurrency || 4) <= 2;
+const GFX_CYCLE = ["auto", "high", "low"];
+function readGfxPref() {
+  const q = URLP.get("gfx");
+  if (q === "auto" || q === "high" || q === "low") return q;
+  if (q === "normal") return "high";
+  const p = LS.get("ss-gfx", null);
+  if (p === "auto" || p === "high" || p === "low") return p;
+  if (p === "normal") return "high";
+  return "auto";
+}
+let GFX = readGfxPref();
+let LOW = GFX === "low";
+let autoDropped = false;
+function gfxLabel() { return GFX === "auto" ? T_("אוטו") : GFX === "low" ? T_("חסכונית") : T_("מלאה"); }
+function gfxIcon() { return GFX === "auto" ? "sparkles" : GFX === "low" ? "gauge" : "image"; }
+function gfxColor() { return GFX === "low" ? "#ff7a00" : GFX === "auto" ? "#1f6fff" : "#1d2350"; }
+function applyGfx(mode, fromAuto) {
+  if (mode) GFX = mode;
+  if (!fromAuto) { LS.set("ss-gfx", GFX); autoDropped = false; }
+  if (GFX === "low") LOW = true;
+  else if (GFX === "high") LOW = false;
+  else if (!fromAuto) LOW = false;   // auto starts high again (new choice or a new race)
+  document.body.classList.toggle("low", LOW);
+  if (GAME && GAME.G) { GAME.G.low = LOW; GAME.G.resize(); }
+}
+function armAutoGfx(G) {
+  let lowSec = 0;
+  G.onFps = (fps) => {
+    if (GFX !== "auto" || autoDropped) return;
+    if (fps < 45) {
+      lowSec += 1;
+      if (lowSec >= 3) {
+        autoDropped = true; LOW = true;
+        document.body.classList.toggle("low", true);
+        G.low = true; G.resize();
+      }
+    } else if (fps >= 50) lowSec = 0;
+  };
+}
 let MUTE = !!LS.get("ss-mute", false);
 let VOICE = LS.get("ss-voice", true) !== false;
 let CID = LS.get("ss-cid", "");
@@ -273,12 +314,12 @@ const logoW = (cls, t) => `<span class="lw"><span class="bk" aria-hidden="true">
 const logo = (size, st = 9, sh = 7, stack) => `<div class="logo" translate="no" style="font-size:${size}px;--st:${st}px;--sh:${sh}px">${logoW("s1", "Sentence")}${stack ? "<br>" : " "}${logoW("s2", "Sprint")}</div>`;
 const backHub = (short) => `<a class="pill" id="bHub" href="${HUB}" title="חזרה לאנגלישיה">${ico(BACK, 20, 2.8)}<span>${MOBILE || short ? "אנגלישיה" : "חזרה לאנגלישיה"}</span></a>`;
 const soundBtn = () => `<button class="pill iconbtn" id="bSound" aria-label="צליל" title="צליל" style="padding:0;justify-content:center">${ico(MUTE ? "volume-x" : "volume-on", 22, 2.6)}</button>`;
-const gfxBtn = () => `<button class="pill iconbtn" id="bGfx" aria-pressed="${LOW}" aria-label="${LOW ? "גרפיקה: חסכונית" : "גרפיקה: רגילה"}" title="${LOW ? "גרפיקה: חסכונית" : "גרפיקה: רגילה"}" style="padding:0;justify-content:center">${ico(LOW ? "gauge" : "image", 22, 2.6, LOW ? "#ff7a00" : "#1d2350")}</button>`;
+const gfxBtn = () => `<button class="pill gfxbtn" id="bGfx" aria-pressed="${GFX !== "auto"}" aria-label="גרפיקה: ${gfxLabel()}" title="גרפיקה: ${gfxLabel()}">${ico(gfxIcon(), 20, 2.6, gfxColor())}<span>${gfxLabel()}</span></button>`;
 function topLeft() { return `<div class="grp">${soundBtn()}${VIEW.name === "home" || VIEW.name === "join" || VIEW.name === "char" ? "" : musicBtnHTML("pill iconbtn")}${gfxBtn()}${fullBtn()}<span id="langSlot"></span>${MOBILE ? "" : '<span class="brand" id="engSlot"><i></i>Englishia</span>'}</div>`; }
 function wireTop() {
   const s = $("#bSound"), g = $("#bGfx");
   if (s) s.onclick = () => { MUTE = !MUTE; LS.set("ss-mute", MUTE); s.innerHTML = ico(MUTE ? "volume-x" : "volume-on", 22, 2.6); if (!MUTE) SFX.tap(); else try { speechSynthesis.cancel(); } catch (e) {} musicBtnRefresh(); musicSync(); };
-  if (g) g.onclick = () => { LOW = !LOW; LS.set("ss-gfx", LOW ? "low" : "normal"); fit(); VIEW.render && VIEW.render(); };
+  if (g) g.onclick = () => { applyGfx(GFX_CYCLE[(GFX_CYCLE.indexOf(GFX) + 1) % GFX_CYCLE.length]); fit(); VIEW.render && VIEW.render(); };
   try { if (window.EnglishiaLang && $("#langSlot")) EnglishiaLang.mount("#langSlot"); } catch (e) {}
   try { if (window.EnglishiaAuth && $("#engSlot") && VIEW.name === "home") { $("#engSlot").innerHTML = ""; EnglishiaAuth.mountMenu("#engSlot"); } } catch (e) {}
 }
@@ -1014,6 +1055,7 @@ function gameScreen(st, projector) {
   stopGame();
   VIEW = { name: "game", render: null };
   vp.style.display = "none";
+  if (GFX === "auto") applyGfx("auto");   // a new race starts on high; auto may drop again if FPS stays low
   const set = levelSet(st.set);
   const L = buildLevel(set, st.seed);
   const el = document.createElement("div"); el.id = "game"; el.className = (DIR === "ltr" ? "ltr" : "") + (TOUCH ? " touch" : "") + (set.md !== "b" && !projector ? " qm" : "");
@@ -1031,6 +1073,7 @@ function gameScreen(st, projector) {
     onMoveQ: (set) => toHost({ t: "mq", q: set.id, x: set.x })
   });
   G.race = st.race;
+  armAutoGfx(G);
   GAME = { el, G, projector, st, L, qm: set.md !== "b" ? set.md : "", startPerf: performance.now() + st.go, endPerf: performance.now() + st.left, lastCd: null, qSeen: 0, qShown: null };
   if (projector) PROJ = G; else PS.G = G;
   Object.assign(PS, { bar: [], sel: -1, held: null, pending: null, finPlace: 0, seq: 0, combo: 0 });
@@ -1472,7 +1515,7 @@ function gameMenu() {
     <button class="btn wbtn" id="mSound">${ico(MUTE ? "volume-x" : "volume-on", 22, 2.6)}<span>${MUTE ? "צליל: כבוי" : "צליל: פועל"}</span></button>
     <button class="btn wbtn" id="mVoice">${ico(VOICE ? "speak" : "volume-x", 22, 2.6)}<span>${VOICE ? "הקראה: כן" : "הקראה: לא"}</span></button>
     <button class="btn wbtn" id="mHelp">${ico("help", 22, 2.6)}<span>איך משחקים</span></button>
-    <button class="btn wbtn" id="mGfx">${ico(LOW ? "gauge" : "image", 22, 2.6)}<span>${LOW ? "גרפיקה חסכונית" : "גרפיקה רגילה"}</span></button>
+    <button class="btn wbtn" id="mGfx">${ico(gfxIcon(), 22, 2.6, gfxColor())}<span>${gfxLabel()}</span></button>
     ${H ? `<button class="btn orange" id="mEnd">${ico("flag-fin", 22, 2.4)}<span>סיים לכולם</span></button>` : ""}
     <button class="btn red" id="mLeave">${ico("door", 22, 2.6)}<span>יציאה</span></button>
     <button class="btn green" id="mClose">${ico("play", 22, 2.6, "#fff", "#fff")}<span>חזרה</span></button></div>`;
@@ -1482,7 +1525,7 @@ function gameMenu() {
   $("#mSound", dlg).onclick = () => { MUTE = !MUTE; LS.set("ss-mute", MUTE); musicBtnRefresh(); musicSync(); close(); };
   $("#mVoice", dlg).onclick = () => { VOICE = !VOICE; LS.set("ss-voice", VOICE); if (!VOICE) try { speechSynthesis.cancel(); } catch (e) {} close(); };
   $("#mHelp", dlg).onclick = () => { close(); helpDlg(); };
-  $("#mGfx", dlg).onclick = () => { LOW = !LOW; LS.set("ss-gfx", LOW ? "low" : "normal"); document.body.classList.toggle("low", LOW); if (GAME) { GAME.G.low = LOW; GAME.G.resize(); } close(); };
+  $("#mGfx", dlg).onclick = () => { applyGfx(GFX_CYCLE[(GFX_CYCLE.indexOf(GFX) + 1) % GFX_CYCLE.length]); close(); };
   if ($("#mEnd", dlg)) $("#mEnd", dlg).onclick = () => { close(); hostEnd(); };
   $("#mLeave", dlg).onclick = () => { close(); openExit(); };
 }
@@ -2051,6 +2094,8 @@ window.__SS = {
   loadQuiz: () => TEST && ensureQuiz(),
   showQ(q) { if (!TEST || !GAME) return false; const m = Object.assign({ t: "q", r: GAME.st.race, q: q.id || q.q || 1, x: 0, g: 0 }, q); PS.q = m; if (PS.G) PS.G.setQ(PS.pid, { id: m.q, o: m.o, x: m.x || 0, g: m.g || 0 }); renderQ(); return true; },
   setQSeen(n) { if (TEST && GAME) GAME.qSeen = n; },
-  missing() { try { return EnglishiaLang.missing(); } catch (e) { return []; } }
+  missing() { try { return EnglishiaLang.missing(); } catch (e) { return []; } },
+  setGfx(g) { applyGfx(g === "normal" ? "high" : g); },
+  gfx() { return { pref: GFX, low: !!LOW, autoDropped: !!autoDropped }; }
 };
 boot();
