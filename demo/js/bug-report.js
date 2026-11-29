@@ -1,5 +1,5 @@
 /* Englishia bug report — shared side button + dialog + Firebase write.
-   Version 1.0. Include with a relative path, e.g. <script src="../js/bug-report.js?v=1.0"></script>
+   Version 1.1. Include with a relative path, e.g. <script src="../js/bug-report.js?v=1.1"></script>
    Optional: data-game="word-race" data-version="1.0.8"
    Games may listen for "englishia-bugreport-pause" / "englishia-bugreport-resume"
    / "englishia-bugreport-capture" (redraw before the screenshot).
@@ -9,7 +9,7 @@
   "use strict";
   if (global.EnglishiaBugReport && global.EnglishiaBugReport._v) return;
 
-  var VERSION = "1.0";
+  var VERSION = "1.1";
   var MAX_DESC = 300;
   var MAX_EDGE = 960;
   var MAX_DATA_URL = 700000;
@@ -58,14 +58,16 @@
     + "  right: max(8px, env(safe-area-inset-right, 0px));"
     + "  bottom: max(8px, env(safe-area-inset-bottom, 0px));"
     + "  z-index: 2147480000; width: 48px; height: 48px; padding: 0;"
-    + "  border: 0; border-radius: 50%; cursor: pointer;"
-    + "  background: rgba(196, 30, 30, 0.94); color: #fff;"
-    + "  box-shadow: 0 2px 10px rgba(0,0,0,.35);"
+    + "  border: 0; border-radius: 50%; cursor: grab;"
+    + "  background: rgba(28, 22, 18, 0.94); color: #fff;"
+    + "  box-shadow: 0 2px 10px rgba(0,0,0,.4);"
     + "  display: flex; align-items: center; justify-content: center;"
     + "  -webkit-tap-highlight-color: transparent;"
+    + "  touch-action: none; user-select: none; -webkit-user-select: none;"
     + "}"
-    + "#eng-br-btn:hover, #eng-br-btn:focus-visible { background: #c41e1e; outline: 2px solid #ffd43b; outline-offset: 2px; }"
-    + "#eng-br-btn svg { width: 24px; height: 24px; display: block; }"
+    + "#eng-br-btn:hover, #eng-br-btn:focus-visible { background: #1c1612; outline: 2px solid #ffd43b; outline-offset: 2px; }"
+    + "#eng-br-btn.eng-br-dragging { cursor: grabbing; background: #1c1612; }"
+    + "#eng-br-btn svg { width: 28px; height: 28px; display: block; pointer-events: none; }"
     + "#eng-br-btn.eng-br-hide { visibility: hidden; pointer-events: none; }"
     + "#eng-br-dlg {"
     + "  position: fixed; inset: 0; z-index: 2147483000;"
@@ -113,8 +115,9 @@
     + "}";
 
   var BUG_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true">'
-    + '<path d="M12 5v9" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>'
-    + '<circle cx="12" cy="18.2" r="1.85" fill="#fff"/>'
+    + '<path d="M12 3.4L22.3 21.2c.28.5-.07 1.15-.66 1.15H2.36c-.59 0-.94-.65-.66-1.15L12 3.4z" fill="#ffcc33" stroke="#1a140c" stroke-width="1.15" stroke-linejoin="round"/>'
+    + '<path d="M12 9.2v5.4" fill="none" stroke="#1a140c" stroke-width="2.15" stroke-linecap="round"/>'
+    + '<circle cx="12" cy="17.55" r="1.25" fill="#1a140c"/>'
     + "</svg>";
 
   var mockWriter = null;
@@ -223,11 +226,16 @@
       probe = document.createElement("div");
       probe.id = "eng-br-safe";
       probe.setAttribute("aria-hidden", "true");
-      probe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;padding-right:env(safe-area-inset-right,0px);padding-bottom:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none";
+      probe.style.cssText = "position:fixed;inset:0;width:0;height:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);visibility:hidden;pointer-events:none";
       (document.body || document.documentElement).appendChild(probe);
     }
     var cs = getComputedStyle(probe);
-    return { right: parseFloat(cs.paddingRight) || 0, bottom: parseFloat(cs.paddingBottom) || 0 };
+    return {
+      top: parseFloat(cs.paddingTop) || 0,
+      right: parseFloat(cs.paddingRight) || 0,
+      bottom: parseFloat(cs.paddingBottom) || 0,
+      left: parseFloat(cs.paddingLeft) || 0
+    };
   }
   function rectsOverlap(a, b, gap) {
     gap = gap || 0;
@@ -251,16 +259,92 @@
     "#bSwap", "#bHint", "#bExit", ".exitbtn",
     "button", "[role='button']", "a.eng-hub-btn"
   ].join(",");
+  var userMoved = false;
+  var dragging = false;
+  var dragStart = null;
+  var DRAG_THRESH = 10;
+  function viewSize() {
+    return {
+      w: window.innerWidth || document.documentElement.clientWidth || 0,
+      h: window.innerHeight || document.documentElement.clientHeight || 0
+    };
+  }
+  function clampPos(left, top) {
+    var btn = $("eng-br-btn");
+    var size = (btn && btn.offsetWidth) || 48;
+    var safe = readSafe();
+    var pad = 8;
+    var vs = viewSize();
+    var minL = pad + safe.left, minT = pad + safe.top;
+    var maxL = vs.w - size - pad - safe.right;
+    var maxT = vs.h - size - pad - safe.bottom;
+    if (maxL < minL) maxL = minL;
+    if (maxT < minT) maxT = minT;
+    return {
+      left: Math.min(maxL, Math.max(minL, left)),
+      top: Math.min(maxT, Math.max(minT, top))
+    };
+  }
+  function applyPos(left, top) {
+    var btn = $("eng-br-btn");
+    if (!btn) return;
+    var p = clampPos(left, top);
+    btn.style.left = p.left + "px";
+    btn.style.top = p.top + "px";
+    btn.style.right = "auto";
+    btn.style.bottom = "auto";
+    btn.style.transform = "none";
+  }
+  function onBtnPointerDown(e) {
+    if (e.button != null && e.button !== 0) return;
+    if (openState && openState.open) return;
+    var btn = $("eng-br-btn");
+    var r = btn.getBoundingClientRect();
+    dragStart = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, left: r.left, top: r.top, moved: false };
+    dragging = false;
+    try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+  }
+  function onBtnPointerMove(e) {
+    if (!dragStart || e.pointerId !== dragStart.pointerId) return;
+    var dx = e.clientX - dragStart.x, dy = e.clientY - dragStart.y;
+    if (!dragStart.moved && (dx * dx + dy * dy) < DRAG_THRESH * DRAG_THRESH) return;
+    dragStart.moved = true;
+    userMoved = true;
+    dragging = true;
+    var btn = $("eng-br-btn");
+    if (btn) btn.classList.add("eng-br-dragging");
+    applyPos(dragStart.left + dx, dragStart.top + dy);
+    if (e.cancelable) e.preventDefault();
+  }
+  function onBtnPointerUp(e) {
+    if (!dragStart || e.pointerId !== dragStart.pointerId) return;
+    var moved = dragStart.moved;
+    var btn = $("eng-br-btn");
+    try { if (btn) btn.releasePointerCapture(e.pointerId); } catch (err) {}
+    dragStart = null;
+    dragging = false;
+    if (btn) btn.classList.remove("eng-br-dragging");
+    if (moved && btn) {
+      var r = btn.getBoundingClientRect();
+      applyPos(r.left, r.top);
+    }
+  }
   function placeButton() {
     var btn = $("eng-br-btn");
     if (!btn || btn.hidden || btn.classList.contains("eng-br-hide")) return;
     if (openState && openState.open) return;
+    if (dragging) return;
     var vw = window.innerWidth || document.documentElement.clientWidth || 0;
     var vh = window.innerHeight || document.documentElement.clientHeight || 0;
     if (!vw || !vh) return;
     var safe = readSafe();
     var pad = 8;
     var size = btn.offsetWidth || 48;
+    if (userMoved) {
+      var cur = btn.getBoundingClientRect();
+      applyPos(cur.left, cur.top);
+      return;
+    }
     var gap = 8;
     var right = pad + safe.right;
     var bottom = pad + safe.bottom;
@@ -338,7 +422,23 @@
       + "  </div>"
       + "</div>";
     (document.body || document.documentElement).appendChild(root);
-    $("eng-br-btn").addEventListener("click", function () { openDialog(); });
+    var btn = $("eng-br-btn");
+    var ignoreClick = false;
+    btn.addEventListener("pointerdown", onBtnPointerDown);
+    btn.addEventListener("pointermove", onBtnPointerMove);
+    btn.addEventListener("pointerup", function (e) {
+      var moved = !!(dragStart && dragStart.moved);
+      onBtnPointerUp(e);
+      if (moved) ignoreClick = true;
+      else openDialog();
+    });
+    btn.addEventListener("pointercancel", function (e) { ignoreClick = !!(dragStart && dragStart.moved); onBtnPointerUp(e); });
+    btn.addEventListener("click", function (e) {
+      if (ignoreClick) { e.preventDefault(); e.stopPropagation(); ignoreClick = false; }
+    });
+    btn.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDialog(); }
+    });
     $("eng-br-cancel").addEventListener("click", function () { closeDialog(); });
     $("eng-br-send").addEventListener("click", function () { submit(); });
     $("eng-br-remove").addEventListener("click", function () { setShot(""); });
