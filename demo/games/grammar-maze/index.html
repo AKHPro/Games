@@ -447,12 +447,12 @@ body.pseudo-full #app{height:100%; height:100svh; height:100dvh; padding-left:en
 
 <script src="../../js/englishia-auth.js?v=12.9"></script>
 <script>
-(function(){var demo=/\/demo\//.test(location.pathname),V="2.6";var c=document.querySelector("#startScreen .card")||document.querySelector(".overlay .card");if(!c)return;
+(function(){var demo=/\/demo\//.test(location.pathname),V="2.6.1";var c=document.querySelector("#startScreen .card")||document.querySelector(".overlay .card");if(!c)return;
 var d=document.createElement("p");d.id="gm-credit";d.className="noprint";d.dir="ltr";d.style.cssText="margin:14px 0 0;font-size:12px;opacity:.7;text-align:center";
 d.textContent="\u00A9 2026 Amir \u00B7 Englishia \u00B7 All rights reserved \u00B7 "+(demo?"Demo version "+V:"Version "+V);c.appendChild(d);})();
 </script>
 <script>EnglishiaAuth.init({ gameId: "grammar-maze", gameTitle: "מבוך הדקדוק", mount: "#engSlotStart" }); EnglishiaAuth.mountMenu("#engSlotEnd");</script>
-<script src="firebase-config.js?v=2.6"></script>
+<script src="firebase-config.js?v=2.6.1"></script>
 <script>
 const $ = id=>document.getElementById(id);
 /* Storage that never throws: in a sandboxed preview (no allow-same-origin) even reading
@@ -2120,8 +2120,8 @@ cv.addEventListener("pointerleave",()=>{ view.hover=null; });
 
 /* ---------- 2.6: stylised-3D sprite set (art: Imagina). Relative paths only; every draw falls back to the old canvas art until its image loads. ---------- */
 const SPR=(function(){
-  const BIG=["coin","coin-pile","chest","spikes","floor","wall-face","skull","torch","monster-1","monster-2","monster-3"];
-  const SMALL=["heart","shield","coin","skull","player-up","player-down","player-left","player-right"];
+  const BIG=["coin","coin-pile","chest","spikes","floor","ceiling","wall-face","skull","torch","monster-1","monster-2","monster-3"];
+  const SMALL=["heart","shield","coin","skull"];
   const S={}, cb=[];
   function bbox(im){ // trimmed source rect, so sprites stand on their feet
     try{ const c=document.createElement("canvas"); c.width=im.naturalWidth; c.height=im.naturalHeight; const g=c.getContext("2d"); g.drawImage(im,0,0);
@@ -2131,12 +2131,13 @@ const SPR=(function(){
   function load(dir,n){ const im=new Image(); im.decoding="async";
     im.onload=()=>{ S[dir+n]={im,b:bbox(im)}; cb.forEach(f=>{ try{ f(n,dir); }catch(e){} }); };
     im.src="assets/3d/"+dir+"/"+n+".png?v=2.6"; }
-  BIG.forEach(n=>load("128",n)); SMALL.forEach(n=>load("64",n));
+  const HI=["spikes","chest"]; // shown large (pit fall, gold room): sharper 256px copies
+  BIG.forEach(n=>load("128",n)); SMALL.forEach(n=>load("64",n)); HI.forEach(n=>load("256",n));
   return {
-    get(n,small){ return S[(small?"64":"128")+n]||null; },
+    get(n,small){ return (small?S["64"+n]:(S["256"+n]||S["128"+n]))||null; },
     on(f){ cb.push(f); },
     // draw a trimmed sprite: (x,y) = bottom-centre, h = on-screen height of the visible art
-    draw(g,n,x,y,h,o){ const s=S["128"+n]||S["64"+n]; if(!s) return false; const b=s.b, w=h*b[2]/b[3];
+    draw(g,n,x,y,h,o){ const s=S["256"+n]||S["128"+n]||S["64"+n]; if(!s) return false; const b=s.b, w=h*b[2]/b[3];
       if(o&&o.flip){ g.save(); g.translate(x,0); g.scale(-1,1); g.drawImage(s.im,b[0],b[1],b[2],b[3],-w/2,y-h,w,h); g.restore(); }
       else g.drawImage(s.im,b[0],b[1],b[2],b[3],x-w/2,y-h,w,h);
       return true; },
@@ -2220,7 +2221,7 @@ function paintArt(g,im,th,rng){
 let TW,TF,TC;
 function buildTextures(th){
   TH=th; const w=th.wall, f=th.floor, c=th.ceil;
-  const artW=SPR.get("wall-face"), artF=SPR.get("floor");
+  const artW=SPR.get("wall-face"), artF=SPR.get("floor"), artC=SPR.get("ceiling");
   if(artW) TW=makeTex(g=>{ paintArt(g,artW.im,th,w);
     for(let i=0;i<40;i++){ g.fillStyle=`rgba(${th.moss},${rnd(.12,.28)})`; g.fillRect(rnd(0,TS),rnd(TS*.78,TS),rnd(2,6),rnd(1,3)); }
     if(th===THEMES[2]) for(let i=0;i<10;i++){ g.fillStyle=`rgba(160,230,255,${rnd(.35,.7)})`; const x=rnd(0,TS),y=rnd(0,TS),s=rnd(2,5); g.beginPath(); g.moveTo(x,y-s*2); g.lineTo(x+s,y); g.lineTo(x,y+s*2); g.lineTo(x-s,y); g.fill(); }
@@ -2244,13 +2245,14 @@ function buildTextures(th){
     cracks(g,6,.5);
     for(let i=0;i<40;i++){ g.fillStyle=`rgba(20,15,10,${rnd(.1,.3)})`; g.beginPath(); g.arc(rnd(0,TS),rnd(0,TS),rnd(2,6),0,7); g.fill(); }
   });
-  TC=makeTex(g=>{
+  if(artC) TC=makeTex(g=>paintArt(g,artC.im,th,c),.005);
+  else TC=makeTex(g=>{
     g.fillStyle="#100d0a"; g.fillRect(0,0,TS,TS); const s=TS/4;
     for(let j=0;j<4;j++) for(let i=0;i<4;i++) stoneBlock(g,i*s+1,j*s+1,s-2,s-2,rnd(c[0],c[1]),rnd(c[2],c[3]),rnd(c[4],c[5]));
   });
 }
 buildTextures(THEMES[0]);
-SPR.on(n=>{ if(n==="wall-face"||n==="floor") buildTextures(TH); if(n.indexOf("player")===0) try{ drawMap(); }catch(e){} });
+SPR.on(n=>{ if(n==="wall-face"||n==="floor"||n==="ceiling") buildTextures(TH); });
 
 let W=800,H=450,DPR=1,cx=400,cy=210,F=600,FOVK=.66,RW=480,RH=270,FI=360;
 const off=document.createElement("canvas"), octx=off.getContext("2d");
@@ -2405,18 +2407,18 @@ function drawLifeHUD(t){
   ctx.restore();
   view.heartPulse=Math.max(0,(view.heartPulse||0)-.03); view.stepPulse=Math.max(0,(view.stepPulse||0)-.03);
 }
-function drawTorch(x,y,u,t,seed,flipT){
+function drawTorch(x,y,u,t,seed){
   const fl=1+Math.sin(t*.013+seed)*.09+Math.sin(t*.031+seed*2)*.05;
   const g=ctx.createRadialGradient(x,y-u*.1,0,x,y-u*.1,u*.55*fl);
   g.addColorStop(0,`rgba(${TH.glow},.38)`); g.addColorStop(1,`rgba(${TH.glow},0)`);
   ctx.save(); ctx.globalCompositeOperation="lighter"; ctx.fillStyle=g; ctx.fillRect(x-u*.6,y-u*.7,u*1.2,u*1.25); ctx.restore();
   const tsp=SPR.get("torch");
-  if(tsp){ const h=u*.27, flip=!!flipT, b=tsp.b, w=h*b[2]/b[3];
-    SPR.draw(ctx,"torch",x,y+u*.16,h,{flip});
-    // the art's flame sits top-right of the bracket; in the other zones paint the zone's flame colour over it
-    const fx=x+(flip?-1:1)*w*.2, fy=y+u*.16-h*.8;
+  if(tsp){ const h=u*.3;
+    SPR.draw(ctx,"torch",x,y+u*.16,h);
+    // extra glow on the art's flame (top centre); in the other zones it takes the zone's flame colour
+    const fx=x, fy=y+u*.16-h*.86;
     ctx.save(); ctx.globalCompositeOperation="lighter";
-    const fg=ctx.createRadialGradient(fx,fy,0,fx,fy,u*.12*fl); fg.addColorStop(0,TH===THEMES[0]?"rgba(255,220,150,.55)":TH.flame[1]); fg.addColorStop(.35,TH===THEMES[0]?"rgba(255,150,60,.25)":TH.flame[0]); fg.addColorStop(1,"rgba(0,0,0,0)");
+    const fg=ctx.createRadialGradient(fx,fy,0,fx,fy,u*.12*fl); fg.addColorStop(0,TH===THEMES[0]?"rgba(255,220,150,.5)":TH.flame[1]); fg.addColorStop(.35,TH===THEMES[0]?"rgba(255,150,60,.22)":TH.flame[0]); fg.addColorStop(1,"rgba(0,0,0,0)");
     ctx.globalAlpha=TH===THEMES[0]?1:.85; ctx.fillStyle=fg; ctx.fillRect(fx-u*.13,fy-u*.13,u*.26,u*.26); ctx.restore();
     return; }
   ctx.strokeStyle="#2a1c10"; ctx.lineWidth=Math.max(2,u*.035); ctx.lineCap="round";
@@ -2552,7 +2554,7 @@ function drawScene(t){
   view.hits=[];
   TORCHES.forEach((T,i)=>{ const p=proj(T.x,T.y,T.z); if(!p) return;
     const cl=visClip(p.x-p.u*.12,p.x+p.u*.12,p.d,.25); if(!cl) return;
-    ctx.save(); ctx.beginPath(); ctx.rect(cl[0],0,cl[1]-cl[0],H); ctx.clip(); drawTorch(p.x,p.y,p.u,t,i*1.9,T.x>6.5); ctx.restore(); });
+    ctx.save(); ctx.beginPath(); ctx.rect(cl[0],0,cl[1]-cl[0],H); ctx.clip(); drawTorch(p.x,p.y,p.u,t,i*1.9); ctx.restore(); });
   // one skull on the floor for every death
   const nd=Math.min(getDeaths(),SKULLS.length);
   for(let i=0;i<nd;i++){ const k=SKULLS[i], p=proj(k.x,k.y,0); if(!p||p.d>9) continue;
@@ -2778,15 +2780,8 @@ function drawTrap(t){
   ctx.fillStyle=lin(0,f.b,0,n.b,["#140303","#3a0606","#120202"]); ctx.fillRect(-W,-H,W*3,H*3);
   // spikes
   const depthY=(y)=>y+ (n.b-f.b)*.15;
-  if(SPR.get("spikes")){
-    // rows of the spike-trap art, back to front, each row smaller with distance
-    for(let row=0; row<4; row++){
-      const zz=lerp(1.2,.25,row/3), Q=R(zz), y=depthY(Q.b)+(n.b-f.b)*.25, xl=lerp(cx,Q.l,inset*.95), xr=lerp(cx,Q.r,inset*.95);
-      const cnt=3+row, sw=(xr-xl)/cnt;
-      for(let i=0;i<cnt;i++) SPR.draw(ctx,"spikes",xl+sw*(i+.5),y+sw*.15,sw*.95);
-      ctx.fillStyle=`rgba(40,0,0,${.35-row*.09})`; ctx.fillRect(xl-sw,y-sw*1.2,xr-xl+sw*2,sw*1.4);
-    }
-  } else
+  const pitArt=SPR.get("spikes");
+  if(!pitArt)
   for(let row=0; row<4; row++){
     const zz=lerp(1.2,.25,row/3), Q=R(zz), y=depthY(Q.b)+(n.b-f.b)*.25, xl=lerp(cx,Q.l,inset*.95), xr=lerp(cx,Q.r,inset*.95);
     const cnt=8+row*2, sw=(xr-xl)/cnt, sh=sw*2.4;
@@ -2798,8 +2793,11 @@ function drawTrap(t){
     }
   }
   ctx.restore();
-  // broken edge
-  ctx.strokeStyle="#0a0705"; ctx.lineWidth=3; poly(P); ctx.stroke();
+  // broken edge, or (2.6) the stone spike-pit art laid over the hole
+  if(pitArt){ const xl=lerp(cx,n.l,inset), xr=lerp(cx,n.r,inset), w=(xr-xl)*1.14, b=pitArt.b, h=Math.min(w*b[3]/b[2],(n.b-f.b)*1.7);
+    ctx.fillStyle="rgba(0,0,0,.45)"; ctx.beginPath(); ctx.ellipse(cx,n.b,w*.52,h*.12,0,0,Math.PI*2); ctx.fill();
+    ctx.drawImage(pitArt.im,b[0],b[1],b[2],b[3],cx-w/2,n.b+h*.08-h,w,h); }
+  else { ctx.strokeStyle="#0a0705"; ctx.lineWidth=3; poly(P); ctx.stroke(); }
   ctx.restore();
   ctx.fillStyle=`rgba(150,0,0,${.15+k*.4})`; ctx.fillRect(0,0,W,H);
 }
@@ -2822,17 +2820,40 @@ function frame(t){
   ctx.restore();
   drawParts(dt);
   if(view.mode==="corridor"){ drawTimerUI(t); drawLifeHUD(t); drawFloats(dt); drawBanner(t); }
-  if(view.slash>0){
-    ctx.save(); ctx.strokeStyle=`rgba(200,20,20,${view.slash})`; ctx.lineCap="round"; ctx.lineWidth=Math.max(6,W*.012);
-    for(let i=0;i<3;i++){ ctx.beginPath(); ctx.moveTo(W*(.3+i*.12),H*.15); ctx.lineTo(W*(.45+i*.12),H*.85); ctx.stroke(); }
-    ctx.restore(); view.slash=Math.max(0,view.slash-.015);
-  }
   if(view.flash>0){ ctx.fillStyle=`rgba(220,30,30,${view.flash*.35})`; ctx.fillRect(0,0,W,H); view.flash=Math.max(0,view.flash-.03); }
+  if(view.slash>0) drawScar(dt); // 2.6.1: drawn over the red flash so the cut stays dark and sharp
   if(view.red>0){ ctx.fillStyle=`rgba(60,0,0,${view.red*.9})`; ctx.fillRect(0,0,W,H); }
   if(view.fade>0){ ctx.fillStyle=`rgba(0,0,0,${view.fade})`; ctx.fillRect(0,0,W,H); }
   requestAnimationFrame(frame);
 }
 
+/* 2.6.1: hit effect. Anything that sets view.slash=1 starts it; it lasts SCAR_S seconds. */
+const SCAR_S=.6;
+function drawScar(dt){
+  if(!view.scar || view.slash>=1){ // new hit: random diagonal and splatter
+    const dir=Math.random()<.5?1:-1, y0=rnd(.12,.26), y1=rnd(.74,.88), x0=dir>0?rnd(.14,.26):rnd(.74,.86), x1=dir>0?rnd(.74,.86):rnd(.14,.26), bend=rnd(-.06,.06);
+    const spots=[]; for(let i=0;i<7;i++){ const k=rnd(.12,.9), side=Math.random()<.5?-1:1; spots.push({k,off:side*rnd(.05,.14),r:rnd(.012,.03),d:rnd(0,.06)}); }
+    view.scar={x0,y0,x1,y1,bend,spots}; view.slash=.999; }
+  const S=view.scar, age=(1-view.slash)*SCAR_S, grow=Math.min(1,age/.09), a=age<.15?1:Math.pow(view.slash/(1-.15/SCAR_S),1.3);
+  const U=Math.min(W,H), X=k=>lerp(S.x0,S.x1,k)*W, Y=k=>lerp(S.y0,S.y1,k)*H+Math.sin(k*Math.PI)*S.bend*H;
+  const nx=-(S.y1-S.y0)*H, ny=(S.x1-S.x0)*W, nl=Math.hypot(nx,ny)||1, NX=nx/nl, NY=ny/nl, maxW=U*.075, N=24;
+  ctx.save(); ctx.globalAlpha=a;
+  // the scar: a tapered, slightly curved cut
+  ctx.beginPath();
+  for(let i=0;i<=N;i++){ const k=i/N*grow, w=Math.sin(Math.min(1,k/grow||0)*Math.PI)*maxW*(.75+.25*Math.sin(k*19)); ctx.lineTo(X(k)+NX*w,Y(k)+NY*w); }
+  for(let i=N;i>=0;i--){ const k=i/N*grow, w=Math.sin(Math.min(1,k/grow||0)*Math.PI)*maxW*.55; ctx.lineTo(X(k)-NX*w,Y(k)-NY*w); }
+  ctx.closePath(); ctx.fillStyle="rgba(92,0,6,.96)"; ctx.shadowColor="rgba(20,0,0,.9)"; ctx.shadowBlur=U*.025; ctx.fill(); ctx.shadowBlur=0; ctx.strokeStyle="rgba(30,0,2,.8)"; ctx.lineWidth=Math.max(1.5,U*.004); ctx.stroke();
+  // bright wet core
+  ctx.beginPath(); for(let i=0;i<=N;i++){ const k=i/N*grow; ctx.lineTo(X(k)+NX*maxW*.08,Y(k)+NY*maxW*.08); }
+  ctx.strokeStyle="rgba(255,80,70,.95)"; ctx.lineWidth=Math.max(2,U*.012); ctx.lineCap="round"; ctx.stroke();
+  // a few blood spots beside the cut
+  ctx.fillStyle="rgba(110,0,8,.95)";
+  S.spots.forEach(p=>{ if(p.k>grow) return; const sx=X(p.k)+NX*p.off*U, sy=Y(p.k)+NY*p.off*U+p.d*U*(age/SCAR_S), r=p.r*U;
+    ctx.beginPath(); ctx.arc(sx,sy,r,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(sx+NX*r*1.8,sy+NY*r*1.8,r*.4,0,Math.PI*2); ctx.fill(); });
+  ctx.restore();
+  view.slash=Math.max(0,view.slash-dt/SCAR_S); if(view.slash<=0) view.scar=null;
+}
 /* floating "+gold" numbers and the zone banner */
 function drawFloats(dt){ const F=view.floats||[]; ctx.save(); ctx.textAlign="center"; ctx.textBaseline="middle";
   for(let i=F.length-1;i>=0;i--){ const f=F[i]; f.t+=dt; if(f.t>1.6){ F.splice(i,1); continue; }
@@ -2870,11 +2891,7 @@ function drawMap(){
   c.strokeStyle="rgba(234,217,174,.55)";
   for(let i=0;i<pts.length-1;i+=2){ c.beginPath(); c.moveTo(X(pts[i][0]),Y(pts[i][1])); c.lineTo(X(pts[i+1][0]),Y(pts[i+1][1])); c.stroke(); }
   segs.forEach(s=>{ c.strokeStyle=s[4]?"#8fbf63":"#e0574e"; c.beginPath(); c.moveTo(X(s[0]),Y(s[1])); c.lineTo(X(s[2]),Y(s[3])); c.stroke(); });
-  const pn=dy<0?"player-up":dy>0?"player-down":dx<0?"player-left":"player-right", ps=SPR.get(pn,true);
-  if(ps){ const ph=Math.max(16*DPR,sc*.75), pw=ph*ps.b[2]/ps.b[3];
-    c.fillStyle="rgba(242,163,58,.45)"; c.beginPath(); c.ellipse(X(x),Y(y)+ph*.38,pw*.7,ph*.16,0,0,Math.PI*2); c.fill();
-    c.drawImage(ps.im,ps.b[0],ps.b[1],ps.b[2],ps.b[3],X(x)-pw/2,Y(y)-ph*.55,pw,ph); }
-  else { c.fillStyle="#f2a33a"; c.beginPath(); c.arc(X(x),Y(y),Math.max(3,sc*.2),0,Math.PI*2); c.fill(); }
+  c.fillStyle="#f2a33a"; c.beginPath(); c.arc(X(x),Y(y),Math.max(3,sc*.2),0,Math.PI*2); c.fill();
 }
 
 
@@ -3865,7 +3882,7 @@ try { mpBoot(); } catch (e) {}
 </script>
 <script>/* 2.5 Duel: PeerJS comes from the shared Word Detective lib (one copy for every game). Relative to this folder: official ../word-detective/lib, demo ../../word-detective/lib */
 (function(){var s=document.createElement("script"),demo=/\/demo\//.test(location.pathname);window.__gmdPeer=new Promise(function(r){s.onload=r;s.onerror=r;setTimeout(r,8000);});s.src=(demo?"../../":"../")+"word-detective/lib/peerjs.min.js";document.head.appendChild(s);})();</script>
-<script src="duel-net.js?v=2.6"></script>
-<script src="duel.js?v=2.6"></script>
+<script src="duel-net.js?v=2.6.1"></script>
+<script src="duel.js?v=2.6.1"></script>
 </body>
 </html>
