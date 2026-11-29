@@ -402,6 +402,7 @@ body.pseudo-full #app{height:100%; height:100svh; height:100dvh; padding-left:en
       <div class="warn" id="warn"></div>
       <button class="go" id="startBtn">Enter the maze</button>
       <button class="go secondary" id="mpOpenBtn" type="button">Multiplayer / <span lang="he" dir="rtl">משחק מרובה משתתפים</span></button>
+      <button class="go secondary" id="duelOpenBtn" type="button"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-4px;margin-inline-end:6px"><path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/><path d="M14.5 6.5L18 3h3v3l-3.5 3.5"/><path d="M5 14l4 4"/><path d="M7 17l-3 3"/><path d="M3 19l2 2"/></svg>Duel: player vs player / <span lang="he" dir="rtl">דו-קרב</span></button>
     </div>
   </div>
 
@@ -445,12 +446,12 @@ body.pseudo-full #app{height:100%; height:100svh; height:100dvh; padding-left:en
 
 <script src="../../js/englishia-auth.js?v=12.9"></script>
 <script>
-(function(){var demo=/\/demo\//.test(location.pathname),V="2.4";var c=document.querySelector("#startScreen .card")||document.querySelector(".overlay .card");if(!c)return;
+(function(){var demo=/\/demo\//.test(location.pathname),V="2.5";var c=document.querySelector("#startScreen .card")||document.querySelector(".overlay .card");if(!c)return;
 var d=document.createElement("p");d.id="gm-credit";d.className="noprint";d.dir="ltr";d.style.cssText="margin:14px 0 0;font-size:12px;opacity:.7;text-align:center";
 d.textContent="\u00A9 2026 Amir \u00B7 Englishia \u00B7 All rights reserved \u00B7 "+(demo?"Demo version "+V:"Version "+V);c.appendChild(d);})();
 </script>
 <script>EnglishiaAuth.init({ gameId: "grammar-maze", gameTitle: "מבוך הדקדוק", mount: "#engSlotStart" }); EnglishiaAuth.mountMenu("#engSlotEnd");</script>
-<script src="firebase-config.js?v=2.4"></script>
+<script src="firebase-config.js?v=2.5"></script>
 <script>
 const $ = id=>document.getElementById(id);
 /* Storage that never throws: in a sandboxed preview (no allow-same-origin) even reading
@@ -3720,5 +3721,9 @@ function mpBoot() {
 }
 try { mpBoot(); } catch (e) {}
 </script>
+<script>/* 2.5 Duel: PeerJS comes from the shared Word Detective lib (one copy for every game). Relative to this folder: official ../word-detective/lib, demo ../../word-detective/lib */
+(function(){var s=document.createElement("script"),demo=/\/demo\//.test(location.pathname);window.__gmdPeer=new Promise(function(r){s.onload=r;s.onerror=r;setTimeout(r,8000);});s.src=(demo?"../../":"../")+"word-detective/lib/peerjs.min.js";document.head.appendChild(s);})();</script>
+<script src="duel-net.js?v=2.5"></script>
+<script src="duel.js?v=2.5"></script>
 </body>
 </html>
