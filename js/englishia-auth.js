@@ -34,7 +34,7 @@
     messagingSenderId: "62739653603",
     appId: "1:62739653603:web:bb5d73d2a343357aa536d6"
   };
-  var VERSION = "12.8";
+  var VERSION = "12.9";
   var SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var EMAIL_DOMAIN = "englishia.app";
   var ACTIVITY_DAYS = 7;
@@ -2088,17 +2088,47 @@
     if (lbCssDone) return; lbCssDone = true;
     var st = document.createElement("style"); st.textContent = CSS_LB; document.head.appendChild(st);
   }
+  function isGameScope(id) {
+    return !!id && (id === "all" || GAME_TITLES[id] || (opts.gameId && id === opts.gameId));
+  }
+  // Current game from init() or the page path (games/<id>/, demo/<id>/, demo/games/<id>/, or /<id>/).
+  // Home, admin and preview pages are not a game — those stay on "כל אינגלישיה".
+  function gameIdFromPath() {
+    try {
+      var parts = String(location.pathname || "").split("/").filter(Boolean);
+      if (parts.length && /^index\.html?$/i.test(parts[parts.length - 1])) parts.pop();
+      var skip = { demo: 1, games: 1, admin: 1, assets: 1, js: 1, css: 1, img: 1, images: 1, "home-preview": 1 };
+      var i, id, prev;
+      for (i = 0; i < parts.length; i++) {
+        id = parts[i];
+        if (GAME_TITLES[id] || (opts.gameId && id === opts.gameId)) return id;
+      }
+      for (i = 0; i < parts.length; i++) {
+        id = parts[i];
+        if (skip[id] || !/^[a-z0-9-]{1,40}$/.test(id)) continue;
+        prev = i ? parts[i - 1] : "";
+        if (prev === "games" || prev === "demo" || (i === 0 && parts.length === 1)) return id;
+      }
+    } catch (e) {}
+    return "";
+  }
+  function currentGameId() {
+    return opts.gameId || gameIdFromPath() || "";
+  }
   function lbScopes() {
-    var s = [["all", "כל אינגלישיה"]];
-    Object.keys(GAME_TITLES).forEach(function (g) { s.push([g, GAME_TITLES[g]]); });
+    var s = [["all", "כל אינגלישיה"]], seen = { all: true };
+    Object.keys(GAME_TITLES).forEach(function (g) { s.push([g, GAME_TITLES[g]]); seen[g] = true; });
+    var extra = currentGameId();
+    if (extra && !seen[extra]) s.push([extra, opts.gameTitle || extra]);
     return s;
   }
   var lbView = null;
   openLeaderboard = function (gameId, o) {
     o = o || {};
     injectLbCSS();
-    var scope = gameId || opts.gameId || "all";
-    if (!GAME_TITLES[scope] && scope !== "all") scope = "all";
+    var scope = gameId || currentGameId() || "all";
+    if (scope !== "all" && !isGameScope(scope)) scope = currentGameId() || "all";
+    if (scope !== "all" && !isGameScope(scope)) scope = "all";
     lbView = { scope: scope, period: o.period || (lbView && lbView.period) || "d", metric: o.metric || (lbView && lbView.metric) || "score" };
     var box = openBox('<h2>' + ico("trophy") + "טבלת דירוג</h2>" +
       '<div class="eng-seg sm" data-eng="scopes" role="tablist" aria-label="משחק"></div>' +
@@ -2158,7 +2188,7 @@
     lb.type = "button"; lb.className = "eng-lbbtn" + (cls ? " " + cls : "");
     setIcoBtn(lb, "trophy", "טבלת דירוג");
     lb.setAttribute("aria-label", "טבלת דירוג");
-    lb.onclick = function () { openLeaderboard(); };
+    lb.onclick = function () { openLeaderboard(currentGameId() || "all"); };
     return lb;
   }
 
