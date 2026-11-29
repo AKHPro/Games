@@ -1,4 +1,4 @@
-/* Englishia login gate 1.0 — demo only.
+/* Englishia login gate 1.1 — demo only.
    Students who open a game from Englishia must sign in or register first.
    Invite / QR / room-code joins stay open without an account, but a name is required
    by each game's existing join form (this file also exposes cleanName / requireName).
@@ -6,13 +6,13 @@
    not count as signed in. Owner and managers pass because they have a real account.
    Does not modify englishia-auth.js. Reuses EnglishiaAuth.login / register and the
    same Hebrew field labels, large type, and colors as the 12.9 login box.
-   Include:  <script src="../js/login-gate.js?v=1.0" data-game="word-race"></script>
+   Include:  <script src="../js/login-gate.js?v=1.1" data-game="word-race"></script>
 */
 (function (global) {
   "use strict";
   if (global.EnglishiaLoginGate && global.EnglishiaLoginGate.version) return;
 
-  var VERSION = "1.0";
+  var VERSION = "1.1";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var script = document.currentScript;
   var AUTH_WAIT_MS = 12000;
@@ -319,7 +319,10 @@
         email: user.email || ""
       };
       if (global.EnglishiaBugReport && typeof EnglishiaBugReport.notifyTeacherSignup === "function") {
-        jobs.push(EnglishiaBugReport.notifyTeacherSignup(info).catch(function () {}));
+        jobs.push(EnglishiaBugReport.notifyTeacherSignup(info).catch(function (e) {
+          console.warn("englishia teacher signup", e);
+          return { signupFailed: true, error: e };
+        }));
       } else if (global.__ENG_GATE_MOCK_ROLE_WRITES) {
         global.__ENG_GATE_MOCK_ROLE_WRITES.push({ type: "teacherSignup", info: info });
       }
@@ -342,20 +345,84 @@
     };
     Auth._lgRoleWrapped = true;
   }
+  function showAuthMsg(box, text, ok) {
+    if (!box) return;
+    var m = box.querySelector(".eng-msg");
+    if (!m) { m = document.createElement("div"); box.appendChild(m); }
+    m.className = "eng-msg " + (ok ? "eng-ok" : "eng-err");
+    m.textContent = text;
+  }
+  /* The auth modal calls the *internal* register(), not EnglishiaAuth.register,
+     so wrapRegister alone never runs for the home-page login button. Intercept
+     the register submit (capture) and send it through the wrapped public API. */
+  function hookRegisterSubmit(box) {
+    if (!box || !box.querySelector("#eng-name")) return;
+    function run(ev) {
+      if (!box.querySelector("#eng-name")) return;
+      if (ev) { ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation(); }
+      var r = selectedRole(box);
+      if (r !== "student" && r !== "teacher") {
+        showAuthMsg(box, "בחרו: תלמיד או מורה.");
+        return;
+      }
+      lastRole = r;
+      var Auth = global.EnglishiaAuth;
+      if (!Auth || typeof Auth.register !== "function") {
+        showAuthMsg(box, "לא ניתן להירשם כרגע. רעננו את הדף.");
+        return;
+      }
+      wrapRegister();
+      var userEl = box.querySelector("#eng-user");
+      var passEl = box.querySelector("#eng-pass");
+      var nameEl = box.querySelector("#eng-name");
+      var rem = box.querySelector("#eng-remember");
+      var go = box.querySelector('[data-eng="go"]');
+      if (go) go.disabled = true;
+      Auth.register(
+        userEl ? userEl.value : "",
+        passEl ? passEl.value : "",
+        nameEl ? nameEl.value : "",
+        rem ? rem.checked : true,
+        r
+      ).then(function (user) {
+        var hello = (user && (user.displayName || user.username)) || "";
+        showAuthMsg(box, "נרשמתם! " + (hello ? "שלום, " + hello + "!" : ""), true);
+        setTimeout(function () { if (Auth.close) Auth.close(); }, 700);
+      }).catch(function (err) {
+        if (go) go.disabled = false;
+        showAuthMsg(box, (err && (err.heb || err.message)) || "ההרשמה נכשלה.");
+      });
+    }
+    var go = box.querySelector('[data-eng="go"]');
+    if (go && go.getAttribute("data-lg-reg-hook") !== "1") {
+      go.setAttribute("data-lg-reg-hook", "1");
+      go.addEventListener("click", run, true);
+    }
+    if (box.getAttribute("data-lg-enter-hook") !== "1") {
+      box.setAttribute("data-lg-enter-hook", "1");
+      box.addEventListener("keydown", function (ev) {
+        if (ev.key !== "Enter") return;
+        if (!box.querySelector("#eng-name")) return;
+        run(ev);
+      }, true);
+    }
+  }
   function injectRoleIntoAuthBox() {
     var box = document.querySelector(".eng-ov .eng-box");
     if (!box) return;
-    if (!box.querySelector("#eng-name") && !box.querySelector('[data-eng="tab-reg"]')) return;
-    /* Only on the register view (it has #eng-name). */
-    if (!box.querySelector("#eng-name")) return;
-    if (box.querySelector(".lg-role")) return;
-    var go = box.querySelector('[data-eng="go"]');
-    var host = document.createElement("div");
-    host.id = "eng-role-box";
-    host.innerHTML = roleFieldHtml(lastRole);
-    if (go && go.parentNode) go.parentNode.insertBefore(host, go);
-    else box.appendChild(host);
-    wireRole(host);
+    if (!box.querySelector("#eng-name")) {
+      return;
+    }
+    if (!box.querySelector(".lg-role")) {
+      var go = box.querySelector('[data-eng="go"]');
+      var host = document.createElement("div");
+      host.id = "eng-role-box";
+      host.innerHTML = roleFieldHtml(lastRole);
+      if (go && go.parentNode) go.parentNode.insertBefore(host, go);
+      else box.appendChild(host);
+      wireRole(host);
+    }
+    hookRegisterSubmit(box);
   }
   function observeAuthBox() {
     if (observeAuthBox._on) return;

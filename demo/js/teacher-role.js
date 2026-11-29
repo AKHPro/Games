@@ -1,4 +1,4 @@
-/* Englishia teacher-role 1.1
+/* Englishia teacher-role 1.2
    Approved-teacher permissions (class/host mode, teacher page, אשר grants the role).
    Does not modify englishia-auth.js. Owner/managers always can host.
    Until Amir approves, a teacher registrant has regular player permissions only.
@@ -6,7 +6,7 @@
 */
 (function (global) {
   "use strict";
-  var VERSION = "1.1";
+  var VERSION = "1.2";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var TITLE = "מורה";
   var state = {
@@ -133,7 +133,10 @@
       "#eng-tr-suggest{position:absolute;right:0;left:0;top:100%;z-index:40;background:#fff;border:3px solid #d9c9a8;border-top:0;border-radius:0 0 14px 14px;max-height:260px;overflow:auto;margin:0;padding:0;list-style:none}" +
       "#eng-tr-suggest li{margin:0}" +
       "#eng-tr-suggest button{display:block;width:100%;text-align:right;background:none;border:0;padding:12px 14px;font:inherit;font-size:20px;font-weight:700;cursor:pointer}" +
-      "#eng-tr-suggest button:hover,#eng-tr-suggest button.active{background:#fff3d6}";
+      "#eng-tr-suggest button:hover,#eng-tr-suggest button.active{background:#fff3d6}" +
+      ".eng-tr-request{display:inline-flex;align-items:center;gap:8px;margin:10px 0 0;padding:10px 16px;border:0;border-radius:14px;background:#ef8f1e;color:#fff;font:800 18px/1.2 inherit;cursor:pointer;box-shadow:0 3px 0 #a85d0b}" +
+      ".eng-tr-request:disabled{opacity:.6;cursor:not-allowed;box-shadow:none}" +
+      ".eng-tr-req-status{margin:10px 0 0;font-size:18px;font-weight:700;color:#5b5348}";
     (document.head || document.documentElement).appendChild(s);
   }
 
@@ -164,6 +167,76 @@
     return "/demo/teacher/";
   }
 
+  function isAccountProfileBox(box) {
+    return !!(box && box.querySelector('[data-eng="out"]') && box.querySelector('[data-eng="name"]') && !box.querySelector("#eng-user") && !box.querySelector("#eng-name"));
+  }
+
+  function setRequestedRole(role) {
+    if (role !== "student" && role !== "teacher") return Promise.resolve();
+    var u = currentUser();
+    if (!u || !u.uid || u.isAnonymous) return Promise.reject({ heb: "צריך להתחבר." });
+    return fb().then(function (ctx) {
+      if (!ctx) return Promise.reject({ heb: "אין חיבור לשרת." });
+      return ctx.F.updateDoc(ctx.F.doc(ctx.db, "users", u.uid), { requestedRole: role });
+    });
+  }
+
+  function writeTeacherSignup(u) {
+    u = u || currentUser() || {};
+    if (global.EnglishiaBugReport && typeof EnglishiaBugReport.notifyTeacherSignup === "function") {
+      return EnglishiaBugReport.notifyTeacherSignup({
+        name: u.displayName || u.username || "",
+        username: u.username || "",
+        email: u.email || ""
+      });
+    }
+    return fb().then(function (ctx) {
+      if (!ctx) return Promise.reject({ heb: "אין חיבור לשרת." });
+      if (!u.uid || u.isAnonymous) return Promise.reject({ heb: "צריך להתחבר." });
+      var F = ctx.F, db = ctx.db;
+      var data = {
+        uid: u.uid,
+        studentName: String(u.displayName || u.username || "מורה").slice(0, 20) || "מורה",
+        username: String(u.username || "").slice(0, 15),
+        gameId: "englishia",
+        gameVersion: "signup",
+        description: "בקשת הרשמת מורה",
+        screenshot: "",
+        hasScreenshot: false,
+        userAgent: String((typeof navigator !== "undefined" && navigator.userAgent) || "").slice(0, 400),
+        screen: String((typeof screen !== "undefined" && screen.width) || (typeof window !== "undefined" && window.innerWidth) || 0) + "x" + String((typeof screen !== "undefined" && screen.height) || (typeof window !== "undefined" && window.innerHeight) || 0),
+        roomCode: "",
+        status: "open",
+        source: (typeof location !== "undefined" && /\/demo\//.test(location.pathname)) ? "demo" : "site",
+        createdAt: F.serverTimestamp(),
+        type: "teacherSignup",
+        email: String(u.email || "").slice(0, 80)
+      };
+      var batch = F.writeBatch(db);
+      batch.set(F.doc(db, "bugReportMeta", u.uid), { lastAt: F.serverTimestamp() });
+      batch.set(F.doc(F.collection(db, "bugReports")), data);
+      return batch.commit();
+    });
+  }
+
+  function requestTeacherAccess() {
+    var u = currentUser();
+    if (!u || u.isAnonymous) return Promise.reject({ heb: "צריך להתחבר." });
+    if (state.approved) return Promise.resolve({ ok: true, already: true });
+    var m = mock();
+    if (m) {
+      state.pending = true;
+      emit();
+      return Promise.resolve({ ok: true, mocked: true });
+    }
+    if (global.EnglishiaLoginGate && typeof EnglishiaLoginGate.afterRegister === "function") {
+      return EnglishiaLoginGate.afterRegister(u, "teacher").then(function () { return loadRole(); });
+    }
+    return setRequestedRole("teacher").then(function () {
+      return writeTeacherSignup(u);
+    }).then(function () { return loadRole(); });
+  }
+
   function paintMenuExtras() {
     var slots = document.querySelectorAll("#engSlot, #engSlotStart, #engSlotEnd, .m-auth, .eng-menu");
     /* also inject into open auth/profile boxes */
@@ -179,12 +252,18 @@
         box.appendChild(hold);
       }
       var extra = "";
+      if (asProfile && isAccountProfileBox(box) && !state.staff && !state.approved) {
+        if (state.pending) {
+          extra += '<p class="eng-tr-req-status">ההרשמה כמורה ממתינה לאישור.</p>';
+        } else {
+          extra += '<button type="button" class="eng-tr-request">' + svg("users") + "<span>" +
+            (state.rejected ? "שליחה מחדש של בקשת מורה" : "בקש הרשאת מורה") + "</span></button>";
+        }
+      }
       if (asProfile && state.myTeachers && state.myTeachers.length) {
-        extra = '<div class="eng-tr-teachers"><strong>המורים שלי</strong><ul>' +
+        extra += '<div class="eng-tr-teachers"><strong>המורים שלי</strong><ul>' +
           state.myTeachers.map(function (t) { return "<li>" + escapeHtml(t.name || t.uid) + "</li>"; }).join("") +
           "</ul></div>";
-      } else if (asProfile && !state.myTeachers.length && !html) {
-        extra = "";
       }
       hold.innerHTML = html + (canHost() && !box.querySelector("a.eng-tr-link") ? link : (canHost() ? link : "")) + extra;
     }
@@ -658,6 +737,21 @@
     if (document.body) obs.observe(document.body, { childList: true, subtree: true });
     else document.addEventListener("DOMContentLoaded", function () { obs.observe(document.body, { childList: true, subtree: true }); });
     document.addEventListener("click", function (ev) {
+      var req = ev.target && ev.target.closest && ev.target.closest(".eng-tr-request");
+      if (req) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (req.disabled) return;
+        req.disabled = true;
+        var label = req.querySelector("span") || req;
+        requestTeacherAccess().then(function () {
+          if (label) label.textContent = "הבקשה נשלחה. ממתינים לאישור.";
+        }).catch(function (err) {
+          req.disabled = false;
+          alert((err && (err.heb || err.message)) || "השליחה נכשלה.");
+        });
+        return;
+      }
       if (canHost()) return;
       var el = ev.target;
       while (el && el !== document) {
@@ -711,6 +805,7 @@
     applyHostGates: applyHostGates,
     chipHtml: chipHtml,
     teacherPageHref: teacherPageHref,
+    requestTeacherAccess: requestTeacherAccess,
     filterHomeButtons: function (btns) {
       if (canHost()) return btns;
       return (btns || []).filter(function (b) {
