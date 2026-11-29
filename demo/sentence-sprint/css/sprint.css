@@ -292,7 +292,7 @@ a.pill,button.pill{cursor:pointer}
 .sbar.full .slots{animation:shake .3s}
 /* power button + jump + keys */
 .pwr{width:112px;height:112px;border-radius:50%;background:#fff;box-shadow:0 6px 0 #b9c4e0,0 12px 22px rgba(18,40,110,.26);display:grid;place-items:center;position:relative}
-.pwr img{width:80px;height:80px;border-radius:22px;display:block}
+.pwr img{width:80px;height:80px;border-radius:0;display:block}
 .pwr .e{position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;border-radius:9px;padding:1px 9px;font:800 13px var(--ui);white-space:nowrap;display:flex;gap:5px;align-items:center}
 .pwr .e kbd{font:700 12px var(--fred);background:#fff;color:var(--navy);border-radius:4px;padding:0 4px}
 .pwr.empty img{opacity:.25;filter:grayscale(1)}
@@ -721,7 +721,7 @@ html[lang=ru] .d .set-c .set-tg .sub{white-space:normal;line-height:1.1}
 #game.ltr.gp .jcol{flex-direction:row-reverse}
 /* power-up button ~21% bigger (112 -> 136) + an invisible ring that widens the tap area */
 .pwr,.gp .pwr{width:136px;height:136px}
-.pwr img{width:98px;height:98px;border-radius:26px}
+.pwr img{width:98px;height:98px;border-radius:0}
 .pwr .e{font-size:15px;padding:2px 11px;bottom:-8px}
 .pwr::after{content:"";position:absolute;inset:-12px;border-radius:50%}
 .pwr{touch-action:manipulation;-webkit-tap-highlight-color:transparent}

@@ -11,15 +11,17 @@
    1.3.3: graphics setting is auto / high / low. Low turns off extra effects and caps DPR at 1.5, baked from the
    full-resolution backdrop so it stays sharp. Auto (the default) starts high and drops to low if FPS stays under 45
    for a few seconds. The game loop uses a fixed timestep so a slow frame does not slow the run itself.
+   1.3.4: Imagina's new power-up VFX (spritesheet loops and one-shots) and transparent HUD icons; trap vs rocket
+   are chosen by the power that hit, not the shared stun flag. Low graphics keeps the new effects at a lower size/fps.
    Rooms work like Word Race: online room or presentation mode (code + QR on the projector), host-authoritative
    over the same PeerJS / signaling relay / ntfy transport (net.js). Each device runs its own runner; the host
    checks sentences, gives points and power-ups, aims attacks at the player directly ahead and relays positions.
    © 2026 Amir · Englishia · All rights reserved */
-import { check, pretty, disp, gloss, knownWord, GEN, LENS, findOrder, diagnose } from "./grammar.js?v=1.3.3";
-import { buildLevel } from "./level.js?v=1.3.3";
-import { createGame, loadImages, img, PU, PU_KEYS, DUR, F, CHAR_COLORS, BUBBLE, BUBBLE_GOLD } from "./game.js?v=1.3.3";
+import { check, pretty, disp, gloss, knownWord, GEN, LENS, findOrder, diagnose } from "./grammar.js?v=1.3.4";
+import { buildLevel } from "./level.js?v=1.3.4";
+import { createGame, loadImages, img, PU, PU_KEYS, DUR, F, CHAR_COLORS, BUBBLE, BUBBLE_GOLD } from "./game.js?v=1.3.4";
 
-const VERSION = "1.3.3", GAME_ID = "sentence-sprint", MAX_PLAYERS = 30;
+const VERSION = "1.3.4", GAME_ID = "sentence-sprint", MAX_PLAYERS = 30;
 const DEMO = /\/demo\//.test(location.pathname);
 const HUB = DEMO ? "../" : "../../";
 const URLP = new URLSearchParams(location.search);
@@ -125,7 +127,7 @@ let QZ = null, QZP = null;
 function ensureQuiz() {
   if (QZ) return Promise.resolve(QZ);
   if (!QZP) QZP = new Promise((res) => { if (window.WD) return res(); const sc = document.createElement("script"); sc.src = "../word-detective/js/data.js"; sc.onload = sc.onerror = () => res(); document.head.appendChild(sc); })
-    .then(() => import("./quiz.js?v=1.3.3")).then((m) => (QZ = m)).catch((e) => { QZP = null; throw e; });
+    .then(() => import("./quiz.js?v=1.3.4")).then((m) => (QZ = m)).catch((e) => { QZP = null; throw e; });
   return QZP;
 }
 /* points: clearly progressive by length (2 words = 4, each extra word worth more), times level, combo and golden word */
@@ -572,7 +574,7 @@ function hostPos(p, m) {
   if (t < H.startAt) x = Math.min(x, H.L.start);
   const dt = p.posT ? (t - p.posT) / 1000 : 1, maxV = (GEN[H.set.level] || GEN.normal).speed * 1.6;
   if (x > p.x + maxV * dt + 160) x = p.x + maxV * dt + 160;
-  p.x = Math.max(p.x - 400, x); p.y = Math.max(-200, Math.min(760, y)); p.f = (Number(m.f) | 0) & 16383; p.posT = t;
+  p.x = Math.max(p.x - 400, x); p.y = Math.max(-200, Math.min(760, y)); p.f = (Number(m.f) | 0) & 0x3ffff; p.posT = t;   // 1.3.4: room for F.rocket (16384) and F.bolt (32768)
   if (p.shieldUntil > t) p.f |= F.shield;
   if (!p.fin && p.x >= H.L.finish && t >= H.startAt) { hostFinish(p); if (p.q) { p.q = null; toPlayer(p, { t: "q", r: H.race, q: 0 }); projQ(p); } }
 }

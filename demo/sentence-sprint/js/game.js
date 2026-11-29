@@ -1,9 +1,11 @@
-/* Sentence Sprint 1.3.3 — canvas engine (1.3: analog joystick input, a short dash after a correct answer,
+/* Sentence Sprint 1.3.4 — canvas engine (1.3: analog joystick input, a short dash after a correct answer,
    the track can sit under a top question bar in landscape too): draws the level, word bubbles and runners, runs the local
    runner's physics, and smooths the other runners from the host's snapshots (interpolation with
    dead-reckoning, so slow links still look smooth). Background tiles, atlas cells and flags are baked at
    the current scale; a fixed 1/60 timestep keeps play speed when a frame is late. Low graphics turns off
-   extra effects and caps DPR at 1.5 (still from the full-resolution backdrop, so it stays sharp). © 2026 Amir · Englishia */
+   extra effects and caps DPR at 1.5 (still from the full-resolution backdrop, so it stays sharp).
+   1.3.4: Imagina's power VFX are drawn from preloaded spritesheets (229×229, feet at 256,400; flipped when
+   facing left). Trap and rocket no longer share a banana icon — each uses its own power. © 2026 Amir · Englishia */
 import { VIEW_TOP, VIEW_H, TILE, PHYS, step } from "./level.js?v=1.3.1";
 import { disp } from "./grammar.js?v=1.3.1";
 import { RUN_FRAMES } from "./frames.js?v=1.3.1";
@@ -26,13 +28,26 @@ export const PU_KEYS = Object.keys(PU);
 // how long each effect lasts (s)
 export const DUR = { dash: 1.1, speed: 3.2, magnet: 6, dj: 9, shield: 12, lightning: 2.6, freeze: 1.6, trap: 1.3, rocket: 1.2, wrong: 0.5, cheer: 0.9 };
 // snapshot flag bits
-export const F = { shield: 1, speed: 2, stun: 4, slow: 8, magnet: 16, dj: 32, air: 64, fin: 128, frozen: 256, drop: 512, cheer: 1024, rise: 2048, left: 4096, walk: 8192 };
+export const F = { shield: 1, speed: 2, stun: 4, slow: 8, magnet: 16, dj: 32, air: 64, fin: 128, frozen: 256, drop: 512, cheer: 1024, rise: 2048, left: 4096, walk: 8192, rocket: 16384, bolt: 32768 };
 
+/* Imagina 1.3.4 power VFX: horizontal 512×N spritesheets. Draw at 229 world px, feet anchor (256, 400). */
+export const FX = {
+  speed: { img: "fx-speed", n: 12, fps: 16, loop: 1 },
+  shield: { img: "fx-shield", n: 12, fps: 12, loop: 1 },
+  magnet: { img: "fx-magnet", n: 12, fps: 16, loop: 1 },
+  dj: { img: "fx-double-jump", n: 12, fps: 16, loop: 1 },
+  lightning: { img: "fx-lightning", n: 10, fps: 20, loop: 0 },
+  freeze: { img: "fx-freeze", n: 12, fps: 12, loop: 1 },
+  trap: { img: "fx-trap", n: 10, fps: 16, loop: 1 },
+  rocket: { img: "fx-rocket", n: 10, fps: 20, loop: 0 },
+  "rocket-proj": { img: "fx-rocket-proj", n: 8, fps: 16, loop: 1 }
+};
 const IMG = {};
 export function loadImages(base, low) {
   const names = ["level", "level-low", "seam-l", "seam-r", "podium"];
   for (const c of Object.keys(CHAR_COLORS)) names.push("run-" + c, "cheer-" + c, "head-" + c);
   for (const k of PU_KEYS) names.push(PU[k].img);
+  for (const k of Object.keys(FX)) names.push(FX[k].img);
   for (const c of RUN_FRAMES.chars || []) names.push("run-cycle/" + c);
   return Promise.all(names.map((n) => new Promise((res) => {
     if (IMG[n]) return res();
@@ -81,10 +96,12 @@ export function createGame(canvas, o) {
     cache.clear();
     bgTiles = null;
     atlasCells.clear();
+    fxCells.clear();
     flagCvs = { k: 0 };
   };
   const cache = new Map();
   const atlasCells = new Map();
+  const fxCells = new Map();
   let bgTiles = null, flagCvs = { k: 0 };
 
   /* bake the 1280x720 level art (normal + flipped) at the current scale; sky and ground are cheap strips, not a full-screen canvas */
@@ -335,7 +352,7 @@ export function createGame(canvas, o) {
   G.flags = function () {
     let f = 0; const me = G.me; if (!me) return 0;
     if (G.shield) f |= F.shield; if (G.active("speed") || G.active("dash")) f |= F.speed; if (G.active("magnet")) f |= F.magnet; if (G.active("dj")) f |= F.dj;
-    if (G.active("trap") || G.active("rocket")) f |= F.stun; if (G.active("freeze")) f |= F.frozen; if (G.active("lightning") || G.active("wrong")) f |= F.slow;
+    if (G.active("trap")) f |= F.stun; if (G.active("rocket")) f |= F.stun | F.rocket; if (G.active("freeze")) f |= F.frozen; if (G.active("lightning")) f |= F.slow | F.bolt; if (G.active("wrong")) f |= F.slow;
     if (!me.ground) f |= F.air; if (me.fin) f |= F.fin; if (me.dropY != null) f |= F.drop; if (!me.ground && me.vy < 0) f |= F.rise;
     if (G.active("cheer")) f |= F.cheer; if (me.face < 0) f |= F.left; if (Math.abs(me.vx) > 20) f |= F.walk;
     return f;
@@ -528,7 +545,6 @@ export function createGame(canvas, o) {
     c.save();
     c.translate(x, y + 5);
     if (!G.low && !air) { c.fillStyle = "rgba(20,30,70,.22)"; c.beginPath(); c.ellipse(0, -2, 30, 7, 0, 0, 7); c.fill(); }
-    if (f & F.speed && !G.low) { c.strokeStyle = "rgba(255,190,60,.85)"; c.lineWidth = 4; for (let i = 0; i < 3; i++) { const yy = -30 - i * 18, len = 40 + ((t * 9 + i) % 1) * 30; c.beginPath(); c.moveTo(-34, yy); c.lineTo(-34 - len, yy); c.stroke(); } }
     // phase from the distance run, so every device animates the same runner the same way
     const ph = ((f & F.left) ? -x : x) / 26 + pid * 1.7;
     let rot = 0, bob = 0, sx = 1, sy = 1, legF = 0, legB = 0;
@@ -568,15 +584,56 @@ export function createGame(canvas, o) {
       c.drawImage(P.body, -w / 2, top, w, P.body.height * k);
     } else if (im) c.drawImage(im, -w / 2, -h * 0.9625 - bob, w, h);
     c.restore();
-    c.save(); c.translate(x, y);
-    if (f & F.frozen) { c.fillStyle = "rgba(150,220,255,.55)"; rr(c, -36, -112, 72, 112, 12); c.fill(); c.strokeStyle = "rgba(255,255,255,.9)"; c.lineWidth = 3; c.stroke(); }
-    if (f & F.shield) { c.strokeStyle = "rgba(95,227,224,.95)"; c.fillStyle = "rgba(95,227,224,.18)"; c.lineWidth = 4; c.beginPath(); c.ellipse(0, -56, 50, 66, 0, 0, 7); c.fill(); c.stroke(); }
-    const icon = (n, dx, dy, s) => { const im2 = IMG[n]; if (im2) c.drawImage(im2, dx - s / 2, dy - s / 2, s, s); };
-    if (f & F.slow) icon("pu-attack-lightning", 30, -110, 30);
-    if (f & F.magnet) icon("pu-boost-magnet", -34, -110, 28);
-    if (f & F.dj) icon("pu-boost-double-jump", -30, -14, 26);
-    if (f & F.stun) icon("pu-attack-trap", 22, -12, 30);
+    /* power VFX after the runner, anchored on the feet; chosen by the actual power, not a shared stun/slow bit */
+    const left = !!(f & F.left);
+    if (f & F.speed) drawPu(c, "speed", x, y, left, t, 0);
+    if (f & F.shield) drawPu(c, "shield", x, y, left, t, 0);
+    if (f & F.magnet) drawPu(c, "magnet", x, y, left, t, 0);
+    if (f & F.dj) drawPu(c, "dj", x, y, left, t, 0);
+    if (f & F.frozen) drawPu(c, "freeze", x, y, left, t, fxBorn("freeze", pid, t));
+    if ((f & F.stun) && !(f & F.rocket)) drawPu(c, "trap", x, y, left, t, fxBorn("trap", pid, t));
+    if (f & F.bolt) drawPu(c, "lightning", x, y, left, t, fxBorn("lightning", pid, t));
+    if (f & F.rocket) {
+      const e = findFx("rocket", pid), born = e ? e.t + 0.6 : fxBorn("rocket", pid, t);
+      if (!e || (t - e.t) >= 0.6) drawPu(c, "rocket", x, y, left, t, born);
+    }
+  }
+  function findFx(kind, pid) {
+    const fx = G.fx;
+    for (let i = 0; i < fx.length; i++) { const e = fx[i]; if (e.kind === kind && e.b === pid) return e; }
+    return null;
+  }
+  function fxBorn(kind, pid, t) {
+    const e = findFx(kind, pid); if (e) return e.t;
+    if (G.me && pid === G.myPid && G.eff[kind]) return G.eff[kind] - (DUR[kind] || 0);
+    return t;
+  }
+  /* draw a 512 cell at 229×229 (184 in low), feet of the frame (256, 400) on (x, y); flip around the feet when facing left */
+  function drawPu(c, key, x, y, faceLeft, t, t0) {
+    const spec = FX[key], sheet = spec && IMG[spec.img]; if (!sheet) return;
+    const low = !!G.low, size = low ? 184 : 229, dx = size * 0.5, dy = size * 0.78125;
+    const step = low ? 2 : 1;
+    let i;
+    if (spec.loop) i = ((Math.floor((t - (t0 || 0)) * spec.fps / step) * step) % spec.n + spec.n) % spec.n;
+    else {
+      i = Math.floor((t - t0) * spec.fps / step) * step;
+      if (i < 0) return;
+      if (i >= spec.n) i = spec.n - step; if (i < 0) i = 0;
+    }
+    c.save();
+    c.translate(x, y);
+    if (faceLeft) c.scale(-1, 1);
+    c.drawImage(puCell(sheet, i, size), -dx, -dy, size, size);
     c.restore();
+  }
+  function puCell(sheet, i, size) {
+    const px = Math.max(1, Math.round(size * G.k));
+    const key = (sheet.src || "") + ":" + i + ":" + px;
+    let cv = fxCells.get(key); if (cv) return cv;
+    cv = document.createElement("canvas"); cv.width = px; cv.height = px;
+    const g = cv.getContext("2d"); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+    g.drawImage(sheet, i * 512, 0, 512, 512, 0, 0, px, px);
+    fxCells.set(key, cv); return cv;
   }
   function sparkle(c, x, y, r) {
     c.fillStyle = "#fffbe0"; c.beginPath();
@@ -610,16 +667,22 @@ export function createGame(canvas, o) {
     }
     const A = posOf(e.a), B = posOf(e.b); if (!B) return;
     if (e.kind === "rocket" && A) {
-      const v = Math.min(1, u / 0.6); const x = A.x + (B.x - A.x) * v, y = (A.y - 60) + (B.y - 60 - (A.y - 60)) * v - Math.sin(v * Math.PI) * 80;
-      if (v < 1) { const im = IMG["pu-attack-rocket"]; if (im) c.drawImage(im, x - 24, y - 24, 48, 48); }
-      else boom(c, B, u - 0.6, "#ff7a00");
-    } else if (e.kind === "lightning") {
-      if (u < 0.5) { c.strokeStyle = "#ffe066"; c.lineWidth = 7; c.beginPath(); let x = B.x, y = VIEW_TOP; c.moveTo(x, y); while (y < B.y - 70) { y += 40; x += (Math.random() - 0.5) * 40; c.lineTo(x, y); } c.stroke(); }
-    } else if (e.kind === "freeze") boom(c, B, u, "#bfeaff");
-    else if (e.kind === "trap") { const im = IMG["pu-attack-trap"]; if (im && u < 1) c.drawImage(im, B.x - 20, B.y - 34, 40, 40); }
-    else if (e.kind === "blocked") { c.strokeStyle = "#5fe3e0"; c.lineWidth = 6; c.globalAlpha = Math.max(0, 1 - u * 2); c.beginPath(); c.arc(B.x, B.y - 56, 60 + u * 60, 0, 7); c.stroke(); c.globalAlpha = 1; }
+      const v = Math.min(1, u / 0.6);
+      const x = A.x + (B.x - A.x) * v, y = (A.y - 60) + (B.y - 60 - (A.y - 60)) * v - Math.sin(v * Math.PI) * 80;
+      if (v < 1) {
+        const spec = FX["rocket-proj"], sheet = IMG[spec.img];
+        if (sheet) {
+          const step = G.low ? 2 : 1, i = ((Math.floor(u * spec.fps / step) * step) % spec.n + spec.n) % spec.n;
+          const sz = G.low ? 58 : 72;
+          const ang = Math.atan2((B.y - A.y) - Math.cos(v * Math.PI) * Math.PI * 80, B.x - A.x);
+          c.save(); c.translate(x, y); c.rotate(ang - 0.6981317);   // sheet points ~40° up-right
+          c.drawImage(puCell(sheet, i, sz), -sz / 2, -sz / 2, sz, sz);
+          c.restore();
+        }
+      }
+      /* explosion is drawn on the target in drawRunner once the rocket flag is on (after 0.6s) */
+    } else if (e.kind === "blocked") { c.strokeStyle = "#5fe3e0"; c.lineWidth = 6; c.globalAlpha = Math.max(0, 1 - u * 2); c.beginPath(); c.arc(B.x, B.y - 56, 60 + u * 60, 0, 7); c.stroke(); c.globalAlpha = 1; }
   }
-  function boom(c, B, u, col) { if (u > 0.6) return; c.fillStyle = col; c.globalAlpha = Math.max(0, 0.8 - u); c.beginPath(); c.arc(B.x, B.y - 50, 20 + u * 140, 0, 7); c.fill(); c.globalAlpha = 1; }
 
   /* ---------- loop: fixed 1/60 timestep, consume leftover time so a slow frame does not slow the run ---------- */
   const STEP = 1 / 60;
