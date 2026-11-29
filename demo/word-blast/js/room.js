@@ -1,8 +1,8 @@
 /* Word Blast 1.1 - online classroom (פיצוץ מילים בכיתה).
    The teacher opens "projection" (הקרנה על הלוח) on the board; every student joins with the room code / QR and plays solo on a phone.
    Same proven room stack as Word Race and Sentence Sprint (js/net.js: PeerJS WebRTC, then the PeerJS signalling relay, then ntfy.sh).
-   The projector is the host and is authoritative for the room: it picks the content for everyone (same seed = same tasks in the same
-   order), times the round, ranks the players and draws every player's live board from the small state the phone streams (never video).
+   The projector is the host and is authoritative for the room: it picks the content for everyone (a shuffle-bag sequence, sent to every
+   phone so no device re-picks on its own), times the round, ranks the players and draws every player's live board from the small state the phone streams (never video).
    (c) 2026 Amir - Englishia - All rights reserved */
 import { drawMini, MCOLORS } from "./mini.js?v=1.1";
 
@@ -48,15 +48,25 @@ export function initRoom(A) {
   const avatar = (col, size) => `<img class="rav" src="img/ball-${MCOLORS[col] || "blue"}-plain.png?v=${A.VERSION}" width="${size}" height="${size}" alt="">`;
   const codeFmt = (c) => String(c || "").slice(0, 3) + " " + String(c || "").slice(3);
 
-  /* ---------- the task list: the same seed gives every device the same tasks in the same order (content.js is not changed) ---------- */
-  function roomPrompts(set, seed, items) {
-    if (set.type === "teacher") return A.buildLevel({ type: "teacher", level: set.level, age: set.age, seed, teacher: { items: items || [] } }).slice(0, set.n);
-    const out = [], seen = new Set();
-    for (let k = 0; k < 10 && out.length < set.n; k++) {
-      const ps = A.buildLevel({ type: set.type, level: set.level, age: set.age, seed: ((seed + k * 7919) >>> 0) || 1 });
-      for (const p of ps) { const key = (p.text + "|" + p.ans).toLowerCase(); if (seen.has(key)) continue; seen.add(key); out.push(p); if (out.length >= set.n) break; }
-    }
+  /* ---------- the task list: the host deals one shuffle-bag sequence and sends it to every phone ---------- */
+  function slimPrompts(list) {
+    const out = (list || []).map((p) => ({ type: p.type, lead: p.lead, text: p.text, native: !!p.native, ans: p.ans, wrong: (p.wrong || []).slice(), accepted: (p.accepted || []).slice(), item: p.item, topic: p.topic, say: p.say || "" }));
+    if (list && list.fillers) out.fillers = list.fillers.slice();
     return out;
+  }
+  function sessionOpts(set, seed, items) {
+    return { type: set.type, level: set.level, age: set.age, seed: seed || 1, teacher: { items: items || [] } };
+  }
+  function dealRoomPrompts(set, seed, items, session) {
+    const opts = sessionOpts(set, seed, items);
+    const bag = session || A.createSession(opts);
+    return takeWithFillers(bag, set.n || 10, opts);
+  }
+  function takeWithFillers(session, n, opts) {
+    return A.takePrompts(session, n, opts);
+  }
+  function roomPrompts(set, seed, items) {
+    return dealRoomPrompts(set, seed, items, null);
   }
   const shotsFor = (set) => Math.round(A.levelOf(set.level).shots * Math.max(1, set.n / 10));
   const typeHe = (k) => (k === "teacher" ? "רשימה של המורה" : A.typeOf(k).he);
@@ -163,7 +173,7 @@ export function initRoom(A) {
   const ranked = () => [...H.players.values()].sort((a, b) => pScore(b) - pScore(a) || accOf(b.ok, b.bad) - accOf(a.ok, a.bad) || (a.doneAt || 9e15) - (b.doneAt || 9e15) || a.pid - b.pid);
   function resetStats(p) { Object.assign(p, { bs: null, ok: 0, bad: 0, spd: 0, i: 0, done: 0, doneAt: 0, round: H.round, fx: null, dirty: true }); }
   function goMsg(p) {
-    return { t: "go", r: H.round, seed: H.seed, set: H.set, items: H.items, left: H.endsAt ? Math.max(0, H.endsAt - now()) : 0, shots: H.set.lim === "shots" ? shotsFor(H.set) : 0,
+    return { t: "go", r: H.round, seed: H.seed, set: H.set, items: H.items, prompts: slimPrompts(H.prompts), left: H.endsAt ? Math.max(0, H.endsAt - now()) : 0, shots: H.set.lim === "shots" ? shotsFor(H.set) : 0,
       res: p.round === H.round && (p.ok || p.bad || p.bs) ? { ok: p.ok, bad: p.bad, spd: p.spd, s: p.bs ? p.bs.s : null, d: p.done } : null };
   }
   function hostRecv(m, cid) {
@@ -215,7 +225,10 @@ export function initRoom(A) {
     if (!H || !H.players.size) return;
     H.round++; H.seed = ((Math.random() * 4294967295) >>> 0) || 7;
     H.items = H.set.type === "teacher" ? A.teacherList().items.map((x) => ({ text: x.text, ans: x.ans, wrong: x.wrong })) : null;
-    H.prompts = roomPrompts(H.set, H.seed, H.items);
+    const opts = sessionOpts(H.set, H.seed, H.items);
+    const skey = A.sessionKey(opts);
+    if (!H.session || H.session.key !== skey) H.session = A.createSession(opts);
+    H.prompts = A.takePrompts(H.session, H.set.n || 10, opts);
     if (!H.prompts.length) { A.toast(T_("אין משימות לרשימה הזאת"), "bad"); return; }
     const lim = limOf(H.set.lim);
     H.ph = "play"; H.t0 = now(); H.endsAt = lim.sec ? H.t0 + lim.sec * 1000 : 0; H.allDoneAt = 0; H.zoom = 0; H.lastEnd = null;
@@ -655,7 +668,7 @@ export function initRoom(A) {
   function onGo(m) {
     if (m.r === PS.round && (PS.playing || PS.done)) return;   // already in this round
     PS.round = m.r; PS.done = "";
-    const prompts = roomPrompts(m.set, m.seed, m.items);
+    const prompts = (Array.isArray(m.prompts) && m.prompts.length) ? slimPrompts(m.prompts) : roomPrompts(m.set, m.seed, m.items);
     if (!prompts.length) return;
     const res = m.res || null;
     if (res && res.d) { PS.playing = false; PS.done = "x"; PS.doneStats = { ok: res.ok, bad: res.bad, spd: res.spd, n: prompts.length }; doneScreen(res.d === 2 ? "shots" : res.d === 3 ? "time" : "all"); return; }

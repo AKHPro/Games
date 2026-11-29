@@ -1,12 +1,12 @@
-/* Word Blast 1.1 · פיצוץ מילים - English bubble shooter for the classroom (projector) and phones.
+/* Word Blast 1.1.2 · פיצוץ מילים - English bubble shooter for the classroom (projector) and phones.
    1.1: online classroom (room.js): the teacher projects the room, every student plays solo on a phone, live boards + leaderboard.
    Design: Imagina (handoff/README.md). (c) 2026 Amir · Englishia · All rights reserved */
 import { ICONS } from "./icons.js?v=1.1";
-import { LEVELS, levelOf, AGES, TYPES, typeOf, buildLevel, parseTeacher, TEACHER_SAMPLE, sameWord, PROMPTS_PER_LEVEL } from "./content.js?v=1.1";
+import { LEVELS, levelOf, AGES, TYPES, typeOf, buildLevel, parseTeacher, TEACHER_SAMPLE, sameWord, PROMPTS_PER_LEVEL, createSession, takePrompts, sessionKey } from "./content.js?v=1.1.2";
 import { createBoard, COLORS } from "./board.js?v=1.1";
-import { initRoom, speedBonus, roomScore, SCORE } from "./room.js?v=1.1";
+import { initRoom, speedBonus, roomScore, SCORE } from "./room.js?v=1.1.2";
 
-const VERSION = "1.1.1";
+const VERSION = "1.1.2";
 const GAME_ID = "word-blast";
 const DEMO = /\/demo\//.test(location.pathname);
 const HUB = DEMO ? "../" : "../../";
@@ -278,9 +278,14 @@ function teacherScreen() {
 
 /* ================= GAME ================= */
 let G = null, board = null, raf = 0, lastT = 0;
+let SOLO_SESSION = null;
 function startLevel(again) {
   const L = levelOf(PREF.level);
-  const prompts = buildLevel({ type: PREF.type, level: PREF.level, age: PREF.age, seed: (Date.now() ^ (stageOf() * 7919)) >>> 0, teacher: teacherList() });
+  const opts = { type: PREF.type, level: PREF.level, age: PREF.age, seed: (Date.now() ^ (stageOf() * 7919)) >>> 0, teacher: teacherList() };
+  const key = sessionKey(opts);
+  if (!SOLO_SESSION || SOLO_SESSION.key !== key) SOLO_SESSION = createSession(opts);
+  const n = PREF.type === "teacher" ? Math.min(40, (teacherList().items || []).length) : PROMPTS_PER_LEVEL;
+  const prompts = takePrompts(SOLO_SESSION, n, opts);
   if (!prompts.length) { toast("אין משימות לרשימה הזאת", "bad"); return; }
   G = { L, prompts, i: 0, score: 0, streak: 0, bestStreak: 0, correct: 0, firstTry: 0, wordHits: 0, mistakes: 0, tries: 0, hints: L.hints, practised: [], review: [],
     start: now(), pausedFor: 0, pauseAt: 0, paused: false, over: false, qStart: now(), stage: stageOf(), key: keyOf(), type: PREF.type, timeLeft: L.timer || 0, wrongOnThis: false };
@@ -676,7 +681,7 @@ function syncCloud(push) {
 
 /* ---------- boot ---------- */
 const RM = initRoom({ $, $$, esc, stage, LS, SFX, ICONS, ico, IMG, VERSION, DEMO, HUB, FWD, BACK, fmtN, mmss,
-  LEVELS, levelOf, AGES, TYPES, typeOf, buildLevel, teacherList,
+  LEVELS, levelOf, AGES, TYPES, typeOf, buildLevel, createSession, takePrompts, sessionKey, teacherList,
   mobile: () => MOBILE, scale: () => SCALE, mh: () => MH, view: () => VIEW, show, lock: (on) => { LOCK = !!on; fit(); },
   toast, credit, bokeh, backBtn, mountShared, confetti, owl, menuScreen, startRoomGame, endGame, roomRank,
   muted: () => MUTE, setMuted: (v) => { MUTE = !!v; LS.set("wb-mute", MUTE); } });

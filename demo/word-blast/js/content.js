@@ -1,4 +1,4 @@
-/* Word Blast 1.0.2 - prompts and answers.
+/* Word Blast 1.1.2 / 1.0.3 - prompts and answers.
    Sources (existing Englishia banks, same files the other games use):
    - Mila Quest word banks by age (../../mila-quest/js/data.js + age.js): vocabulary and gap sentences;
    - Word Detective content (../word-detective/js/data.js, classic script -> window.WD): word-family gaps and the irregular verb table;
@@ -224,35 +224,131 @@ function teacherPrompts(list, n, rnd, L) {
 }
 
 /* one level = PROMPTS_PER_LEVEL prompts (teacher list: all its lines, up to 40).
-   out.fillers = words for the other bubbles (this level's answers and wrong answers, plus short vocabulary words) */
+   out.fillers = words for the other bubbles (this level's answers and wrong answers, plus short vocabulary words).
+   1.1.2 / 1.0.3: a session shuffle-bag deals every unique item once before reshuffling,
+   and keeps the last few items out of the start of the new bag. The same bag is shared
+   across levels in one sitting, and the online host deals one sequence for every student. */
 export const SHORT = 8;
 const short = (q) => [q.ans, ...(q.wrong || [])].every((w) => String(w).length <= SHORT);
-export function buildLevel(o) {
-  const out = buildPrompts(o), rnd = rng((o.seed || 1) + 17);
-  const f = new Set(); out.forEach((p) => [p.ans, ...p.wrong].forEach((w) => f.add(w)));
-  if (f.size < 30) for (const w of shuffle(milaVocab(o.type === "teacher" ? "vz" : o.age || "vz").map((x) => x.en).filter((w) => w.length <= 7), rnd)) { if (f.size >= 30) break; f.add(w); }
-  out.fillers = [...f].filter((w) => o.type === "teacher" || String(w).length <= 10);
-  return out;
+export const AVOID_LAST = 3;
+
+export function promptKey(p) {
+  if (!p) return "";
+  if (p.type === "question") {
+    const lemma = String(p.item || "").replace(/^(V2|V3)\s+/i, "");
+    return "q:" + norm(lemma || p.text);
+  }
+  if (p.type === "trans") return "t:" + norm(p.ans);
+  if (p.type === "gap") return "g:" + gapKey(p.text);
+  return "x:" + gapKey(p.text) + "|" + norm(p.ans);
 }
-function buildPrompts({ type, level, age, seed, teacher }) {
-  const rnd = rng(seed || Date.now()), L = levelOf(level), N = PROMPTS_PER_LEVEL;
-  if (type === "teacher") return teacherPrompts((teacher && teacher.items) || [], 40, rnd, L);
-  let out = [];
+
+export function sessionKey(o) {
+  const teach = o.type === "teacher" ? ((o.teacher && o.teacher.items) || []).map((x) => (x.text || "") + "|" + (x.ans || "")).join("\n") : "";
+  return [o.type || "gap", o.level || "normal", o.age || "vz", teach].join("\t");
+}
+
+function tag(p) { p.key = promptKey(p); return p; }
+
+/* the full unique pool for these settings (not limited to 10). */
+export function buildPool(o, rnd) {
+  rnd = rnd || rng(o.seed || 1);
+  const L = levelOf(o.level), type = o.type;
+  if (type === "teacher") return teacherPrompts((o.teacher && o.teacher.items) || [], 40, rnd, L).map(tag);
+  const out = [], seen = new Set();
+  const add = (p) => { if (!p) return; const k = promptKey(p); if (!k || seen.has(k)) return; seen.add(k); p.key = k; out.push(p); };
   if (type === "gap") {
-    const mila = byLv(milaGaps(age), L.lv[0], L.lv[1], 8);
+    const mila = byLv(milaGaps(o.age), L.lv[0], L.lv[1], 8);
     const wd = byLv(wdGaps(), L.wd[0], L.wd[1], 8, "wlv");
-    const all = shuffle(mila.concat(wd), rnd), sh = all.filter((g) => short({ ans: g.ans, wrong: g.wrong }));
-    const pool = sh.length >= N ? sh : sh.concat(all.filter((g) => !sh.includes(g))); const seen = new Set();
-    for (const g of pool) { if (out.length >= N) break; if (seen.has(g.text)) continue; seen.add(g.text); out.push(gapPrompt(g, L, rnd)); }
+    const all = mila.concat(wd);
+    const sh = all.filter((g) => short({ ans: g.ans, wrong: g.wrong }));
+    const list = sh.length ? sh.concat(all.filter((g) => !sh.includes(g))) : all;
+    for (const g of list) add(gapPrompt(g, L, rnd));
   } else if (type === "question") {
-    const pool = shuffle(irregular(), rnd);
-    for (const r of pool) { if (out.length >= N) break; const q = verbPrompt(r, L, rnd); q.wrong = q.wrong.filter((w) => w.length <= SHORT + 2); if (q.wrong.length) out.push(q); }
+    for (const r of irregular()) {
+      const q = verbPrompt(r, L, rnd);
+      q.wrong = q.wrong.filter((w) => w.length <= SHORT + 2);
+      if (q.wrong.length) add(q);
+    }
   } else {
-    const all0 = milaVocab(age), all8 = all0.filter((w) => w.en.length <= SHORT), all = all8.length >= 40 ? all8 : all0, V = byLv(all, L.lv[0], L.lv[1], 24);
-    const pool = shuffle(V.slice(), rnd); const seen = new Set();
-    for (const w of pool) { if (out.length >= N) break; if (seen.has(norm(w.en))) continue; seen.add(norm(w.en)); out.push(transPrompt(w, V.length >= 10 ? V : all, L, rnd)); }
+    const all0 = milaVocab(o.age), all8 = all0.filter((w) => w.en.length <= SHORT), all = all8.length >= 40 ? all8 : all0;
+    const V = byLv(all, L.lv[0], L.lv[1], 24);
+    const wrongPool = V.length >= 10 ? V : all;
+    for (const w of V) add(transPrompt(w, wrongPool, L, rnd));
   }
   return out;
+}
+
+function avoidCount(len) {
+  if (len <= 1) return 0;
+  return Math.min(AVOID_LAST, len - 1);
+}
+
+function refillBag(session) {
+  const n = avoidCount(session.pool.length);
+  const avoid = new Set(session.last.slice(-n));
+  let rest = session.pool.filter((p) => !avoid.has(p.key));
+  let blocked = session.pool.filter((p) => avoid.has(p.key));
+  if (!rest.length) { rest = session.pool.slice(); blocked = []; }
+  shuffle(rest, session.rnd);
+  shuffle(blocked, session.rnd);
+  session.bag = blocked.concat(rest);
+  session.cycles++;
+}
+
+export function createSession(o) {
+  const rnd = rng(o.seed || Date.now());
+  return {
+    key: sessionKey(o),
+    type: o.type,
+    level: o.level,
+    age: o.age,
+    teacher: o.teacher,
+    pool: buildPool(o, rnd),
+    bag: [],
+    last: [],
+    rnd,
+    cycles: 0,
+    nTaken: 0
+  };
+}
+
+function attachFillers(out, o, rnd) {
+  const f = new Set();
+  out.forEach((p) => [p.ans, ...(p.wrong || [])].forEach((w) => f.add(w)));
+  const type = (o && o.type) || "gap", age = (o && o.age) || "vz";
+  if (f.size < 30) for (const w of shuffle(milaVocab(type === "teacher" ? "vz" : age).map((x) => x.en).filter((w) => w.length <= 7), rnd)) { if (f.size >= 30) break; f.add(w); }
+  out.fillers = [...f].filter((w) => type === "teacher" || String(w).length <= 10);
+  return out;
+}
+
+export function takePrompts(session, n, o) {
+  const need = Math.max(0, n | 0);
+  const out = [];
+  if (!session || !session.pool.length || !need) return attachFillers(out, o || session, (session && session.rnd) || rng(1));
+  while (out.length < need) {
+    if (!session.bag.length) refillBag(session);
+    const p = session.bag.pop();
+    if (!p) break;
+    out.push(p);
+    session.last.push(p.key);
+    const keep = avoidCount(session.pool.length) + 2;
+    if (session.last.length > keep) session.last.splice(0, session.last.length - keep);
+    session.nTaken++;
+  }
+  return attachFillers(out, o || session, session.rnd);
+}
+
+export function buildLevel(o) {
+  const n = o.n != null ? o.n : (o.type === "teacher" ? 40 : PROMPTS_PER_LEVEL);
+  const session = o.session || createSession(o);
+  return takePrompts(session, n, o);
+}
+
+function buildPrompts(o) {
+  const session = createSession(o);
+  const n = o.n != null ? o.n : (o.type === "teacher" ? 40 : PROMPTS_PER_LEVEL);
+  return takePrompts(session, n, o);
 }
 export const sameWord = (a, b) => norm(a) === norm(b);
 export function isAccepted(given, p) {
