@@ -53,6 +53,10 @@
 .pe-host{font-size:18px}
   .ti{width:1.1em;height:1.1em;vertical-align:-.15em}
   .ico-tab{display:inline-flex;align-items:center;gap:6px}
+  .tabs a.bugs-tab{font-weight:700;font-size:20px;line-height:1.2;font-family:inherit;min-height:50px;padding:10px 18px;border:0;border-radius:14px;background:#e8dcc4;color:#2b2418;cursor:pointer;box-shadow:0 3px 0 #b9a782;display:none;align-items:center;gap:8px;text-decoration:none;position:relative}
+  .tabs a.bugs-tab.show{display:inline-flex}
+  .tabs a.bugs-tab .eng-br-count-badge,#bugs-tab-badge{position:relative;top:auto;right:auto;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#ff3b30;color:#fff;-webkit-text-fill-color:#fff;font:700 12px/18px -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;text-align:center;border:2px solid #fff;display:none;margin-inline-start:4px}
+  .tabs a.bugs-tab .eng-br-count-badge.on,#bugs-tab-badge.on{display:inline-block}
   section.card{overflow-x:auto;max-width:100%}
   .rkico-btn{display:inline-flex;align-items:center;gap:6px;min-width:64px;justify-content:center}
   #stale{background:#ffe1dc;color:#8a1c12;font-weight:700}
@@ -61,7 +65,7 @@
 <body>
 <header>
   <h1>🛠️ ניהול אינגלישיה</h1>
-  <div class="row"><span id="who"></span><a href="bugs.html" id="bugs-link" class="hidden">דיווחי תקלות</a><a href="../">← לאתר (דמו)</a></div>
+  <div class="row"><span id="who"></span><a href="../">← לאתר (דמו)</a></div>
 </header>
 <main>
   <div class="card" id="gate">
@@ -73,6 +77,7 @@
 
   <div id="app" class="hidden">
     <div class="tabs">
+      <a href="bugs.html" id="bugs-tab" class="bugs-tab ico-tab hidden" hidden><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3.6h14A3.4 3.4 0 0 1 22.4 7v7.8A3.4 3.4 0 0 1 19 18.2h-5.05l-5.85 3.7c-.72.46-1.65-.2-1.58-1.05l.18-2.65H5A3.4 3.4 0 0 1 1.6 14.8V7A3.4 3.4 0 0 1 5 3.6z"/></svg> דיווחי תקלות<span id="bugs-tab-badge" class="eng-br-count-badge" hidden></span></a>
       <button data-tab="users" class="on" data-need="view">👥 תלמידים</button>
       <button data-tab="activity" data-need="view">🕒 פעילות (7 ימים)</button>
       <button data-tab="boards">🏆 טבלאות שיאים</button>
@@ -132,6 +137,7 @@
   </div>
 </main>
 <script src="../js/englishia-auth.js?v=12.9"></script>
+<script src="../js/bug-report.js?v=1.2"></script>
 <script>
 (function () {
   "use strict";
@@ -185,7 +191,7 @@
     if (!E.isAdmin) { $("gate-msg").textContent = "לחשבון " + (u.username || "הזה") + " אין הרשאות ניהול (החשבון אינו חשבון מנהל)."; $("gate-login").classList.add("hidden"); $("app").classList.add("hidden"); $("gate").classList.remove("hidden"); return; }
     $("gate").classList.add("hidden"); $("app").classList.remove("hidden");
     $("who").innerHTML = "מחובר/ת: " + esc(u.displayName) + " " + (E.isOwner ? '<span class="tag">בעל האתר</span>' : '<span class="tag mgr">מנהל</span>');
-    var bl = $("bugs-link"); if (bl) bl.classList.toggle("hidden", !E.isOwner);
+    var bt = $("bugs-tab"); if (bt) { var on = !!E.isOwner; bt.hidden = !on; bt.classList.toggle("hidden", !on); bt.classList.toggle("show", on); }
     Array.prototype.forEach.call(document.querySelectorAll("[data-need]"), function (b) { b.classList.toggle("hidden", !E.can(b.getAttribute("data-need"))); });
     A.cleanupActivity().catch(function () {});
     R.tiers().then(function (t) { tiers = t; });

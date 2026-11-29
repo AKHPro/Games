@@ -1,5 +1,5 @@
 /* Englishia bug report — shared side button + dialog + Firebase write.
-   Version 1.1. Include with a relative path, e.g. <script src="../js/bug-report.js?v=1.1"></script>
+   Version 1.2. Include with a relative path, e.g. <script src="../js/bug-report.js?v=1.2"></script>
    Optional: data-game="word-race" data-version="1.0.8"
    Games may listen for "englishia-bugreport-pause" / "englishia-bugreport-resume"
    / "englishia-bugreport-capture" (redraw before the screenshot).
@@ -9,7 +9,7 @@
   "use strict";
   if (global.EnglishiaBugReport && global.EnglishiaBugReport._v) return;
 
-  var VERSION = "1.1";
+  var VERSION = "1.2";
   var MAX_DESC = 300;
   var MAX_EDGE = 960;
   var MAX_DATA_URL = 700000;
@@ -66,9 +66,19 @@
     + "  touch-action: none; user-select: none; -webkit-user-select: none;"
     + "}"
     + "#eng-br-btn:hover, #eng-br-btn:focus-visible { background: #1c1612; outline: 2px solid #ffd43b; outline-offset: 2px; }"
-    + "#eng-br-btn.eng-br-dragging { cursor: grabbing; background: #1c1612; }"
-    + "#eng-br-btn svg { width: 28px; height: 28px; display: block; pointer-events: none; }"
+    + "#eng-br-btn.eng-br-dragging { cursor: grabbing; background: #1c1612; transition: none; }"
+    + "#eng-br-icon { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; pointer-events: none; }"
+    + "#eng-br-btn svg { width: 28px; height: 28px; display: block; overflow: visible; pointer-events: none; flex: none; }"
     + "#eng-br-btn.eng-br-hide { visibility: hidden; pointer-events: none; }"
+    + "#eng-br-badge, .eng-br-count-badge {"
+    + "  position: absolute; top: -5px; right: -5px; z-index: 1;"
+    + "  min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;"
+    + "  background: #ff3b30; color: #fff; -webkit-text-fill-color: #fff;"
+    + "  font: 700 11px/16px -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;"
+    + "  text-align: center; border: 2px solid #1c1612; box-sizing: border-box;"
+    + "  pointer-events: none; display: none;"
+    + "}"
+    + "#eng-br-badge.on, .eng-br-count-badge.on { display: inline-block; }"
     + "#eng-br-dlg {"
     + "  position: fixed; inset: 0; z-index: 2147483000;"
     + "  background: rgba(8,8,10,.62); display: flex; align-items: center; justify-content: center;"
@@ -91,8 +101,17 @@
     + "#eng-br-card textarea {"
     + "  width: 100%; min-height: 110px; font: 20px/1.4 inherit; padding: 10px 12px;"
     + "  border: 2px solid #d9c9a8; border-radius: 12px; resize: vertical; background: #fff;"
+    + "  color: #111 !important; -webkit-text-fill-color: #111 !important; caret-color: #111; opacity: 1;"
     + "}"
-    + "#eng-br-card textarea:focus { outline: 3px solid #ef8f1e; border-color: #ef8f1e; }"
+    + "#eng-br-card textarea:focus {"
+    + "  outline: 3px solid #ef8f1e; border-color: #ef8f1e;"
+    + "  color: #111 !important; -webkit-text-fill-color: #111 !important;"
+    + "}"
+    + "#eng-br-card textarea::placeholder,"
+    + "#eng-br-card textarea::-webkit-input-placeholder,"
+    + "#eng-br-card textarea::-moz-placeholder {"
+    + "  color: #666 !important; -webkit-text-fill-color: #666 !important; opacity: 1;"
+    + "}"
     + "#eng-br-count { font-size: 16px; color: #5b5348; text-align: left; direction: ltr; margin: 4px 0 10px; }"
     + "#eng-br-count.over { color: #a51111; font-weight: 700; }"
     + "#eng-br-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }"
@@ -115,9 +134,15 @@
     + "}";
 
   var BUG_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true">'
-    + '<path d="M12 3.4L22.3 21.2c.28.5-.07 1.15-.66 1.15H2.36c-.59 0-.94-.65-.66-1.15L12 3.4z" fill="#ffcc33" stroke="#1a140c" stroke-width="1.15" stroke-linejoin="round"/>'
-    + '<path d="M12 9.2v5.4" fill="none" stroke="#1a140c" stroke-width="2.15" stroke-linecap="round"/>'
-    + '<circle cx="12" cy="17.55" r="1.25" fill="#1a140c"/>'
+    + '<path d="M12 1.15L21.55 16.85c.32.56-.08 1.25-.74 1.25H3.19c-.66 0-1.06-.69-.74-1.25L12 1.15z" fill="#ffcc33" stroke="#1a140c" stroke-width="1.15" stroke-linejoin="round"/>'
+    + '<path d="M12 6.7v4.45" fill="none" stroke="#1a140c" stroke-width="2.15" stroke-linecap="round"/>'
+    + '<circle cx="12" cy="13.5" r="1.2" fill="#1a140c"/>'
+    + "</svg>";
+  var CHAT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true">'
+    + '<path fill="#fff" d="M5 3.6h14A3.4 3.4 0 0 1 22.4 7v7.8A3.4 3.4 0 0 1 19 18.2h-5.05l-5.85 3.7c-.72.46-1.65-.2-1.58-1.05l.18-2.65H5A3.4 3.4 0 0 1 1.6 14.8V7A3.4 3.4 0 0 1 5 3.6z"/>'
+    + '<circle cx="8.2" cy="10.9" r="1.3" fill="#1c1612"/>'
+    + '<circle cx="12" cy="10.9" r="1.3" fill="#1c1612"/>'
+    + '<circle cx="15.8" cy="10.9" r="1.3" fill="#1c1612"/>'
     + "</svg>";
 
   var mockWriter = null;
@@ -257,12 +282,24 @@
     ".jump", ".down", ".hud.jd", ".hud.br", ".jdock", ".keys",
     ".choice", ".choices", "#btnL", "#btnR", "#btnM", "#pauseBtn",
     "#bSwap", "#bHint", "#bExit", ".exitbtn",
+    ".dl-opt", "#dlOpts", ".dl-opts", "[data-act='ans']", "#duel .dl-opts",
     "button", "[role='button']", "a.eng-hub-btn"
   ].join(",");
   var userMoved = false;
   var dragging = false;
+  var snapping = false;
   var dragStart = null;
   var DRAG_THRESH = 10;
+  var SNAP_MS = 200;
+  var LONG_MS = 550;
+  var longTimer = 0;
+  var longFired = false;
+  var mockOwner = null;
+  var mockOpenCount = null;
+  var mockCountFn = null;
+  var countQueries = 0;
+  var lastOpenCount = 0;
+  var countTimer = 0;
   function viewSize() {
     return {
       w: window.innerWidth || document.documentElement.clientWidth || 0,
@@ -294,14 +331,130 @@
     btn.style.right = "auto";
     btn.style.bottom = "auto";
     btn.style.transform = "none";
+    return p;
+  }
+  function edgeBounds() {
+    var btn = $("eng-br-btn");
+    var size = (btn && btn.offsetWidth) || 48;
+    var safe = readSafe();
+    var pad = 8;
+    var vs = viewSize();
+    var minL = pad + safe.left, minT = pad + safe.top;
+    var maxL = vs.w - size - pad - safe.right;
+    var maxT = vs.h - size - pad - safe.bottom;
+    if (maxL < minL) maxL = minL;
+    if (maxT < minT) maxT = minT;
+    return { size: size, minL: minL, minT: minT, maxL: maxL, maxT: maxT, w: vs.w, h: vs.h };
+  }
+  function controlRects() {
+    var vs = viewSize();
+    var nodes, out = [];
+    try { nodes = document.querySelectorAll(CONTROL_SEL); } catch (e) { return out; }
+    for (var i = 0; i < nodes.length; i++) {
+      var r = visibleBox(nodes[i]);
+      if (!r) continue;
+      if (r.width > vs.w * 0.9 && r.height > vs.h * 0.45) continue;
+      out.push(r);
+    }
+    return out;
+  }
+  function overlapsControls(left, top, size, gap) {
+    gap = gap == null ? 8 : gap;
+    var box = { left: left, top: top, right: left + size, bottom: top + size };
+    var rects = controlRects();
+    for (var i = 0; i < rects.length; i++) {
+      if (rectsOverlap(box, rects[i], gap)) return rects[i];
+    }
+    return null;
+  }
+  function avoidControls(left, top, edge) {
+    var b = edgeBounds();
+    var size = b.size, gap = 8;
+    if (!overlapsControls(left, top, size, gap)) return { left: left, top: top };
+    var candidates = [];
+    function tryPos(L, T) {
+      var p = { left: Math.min(b.maxL, Math.max(b.minL, L)), top: Math.min(b.maxT, Math.max(b.minT, T)) };
+      if (!overlapsControls(p.left, p.top, size, gap)) candidates.push(p);
+    }
+    if (edge === "left" || edge === "right") {
+      var hit = overlapsControls(left, top, size, gap);
+      if (hit) {
+        tryPos(left, hit.top - size - gap);
+        tryPos(left, hit.bottom + gap);
+      }
+      tryPos(left, b.minT);
+      tryPos(left, b.maxT);
+    } else {
+      var hit2 = overlapsControls(left, top, size, gap);
+      if (hit2) {
+        tryPos(hit2.left - size - gap, top);
+        tryPos(hit2.right + gap, top);
+      }
+      tryPos(b.minL, top);
+      tryPos(b.maxL, top);
+    }
+    if (!candidates.length) return { left: left, top: top };
+    var best = candidates[0], bestD = 1e9, i;
+    for (i = 0; i < candidates.length; i++) {
+      var d = Math.abs(candidates[i].left - left) + Math.abs(candidates[i].top - top);
+      if (d < bestD) { bestD = d; best = candidates[i]; }
+    }
+    return best;
+  }
+  function snapTargetFrom(left, top) {
+    var b = edgeBounds();
+    var dL = left - b.minL, dR = b.maxL - left, dT = top - b.minT, dB = b.maxT - top;
+    var min = Math.min(dL, dR, dT, dB);
+    var edge, L = left, T = top;
+    if (min === dL) { edge = "left"; L = b.minL; }
+    else if (min === dR) { edge = "right"; L = b.maxL; }
+    else if (min === dT) { edge = "top"; T = b.minT; }
+    else { edge = "bottom"; T = b.maxT; }
+    L = Math.min(b.maxL, Math.max(b.minL, L));
+    T = Math.min(b.maxT, Math.max(b.minT, T));
+    var p = avoidControls(L, T, edge);
+    p.edge = edge;
+    return p;
+  }
+  function clearSnapTransition() {
+    var btn = $("eng-br-btn");
+    if (btn) btn.style.transition = "";
+    snapping = false;
+    if (clearSnapTransition._t) { clearTimeout(clearSnapTransition._t); clearSnapTransition._t = 0; }
+  }
+  function animateSnap(to) {
+    var btn = $("eng-br-btn");
+    if (!btn || !to) return;
+    snapping = true;
+    btn.style.transition = "left " + SNAP_MS + "ms ease-out, top " + SNAP_MS + "ms ease-out";
+    applyPos(to.left, to.top);
+    if (clearSnapTransition._t) clearTimeout(clearSnapTransition._t);
+    clearSnapTransition._t = setTimeout(clearSnapTransition, SNAP_MS + 30);
+  }
+  function cancelLongPress() {
+    if (longTimer) { clearTimeout(longTimer); longTimer = 0; }
   }
   function onBtnPointerDown(e) {
     if (e.button != null && e.button !== 0) return;
     if (openState && openState.open) return;
     var btn = $("eng-br-btn");
+    if (!btn) return;
+    clearSnapTransition();
+    btn.style.transition = "none";
     var r = btn.getBoundingClientRect();
     dragStart = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, left: r.left, top: r.top, moved: false };
     dragging = false;
+    longFired = false;
+    cancelLongPress();
+    if (isOwnerUser()) {
+      longTimer = setTimeout(function () {
+        longTimer = 0;
+        if (!dragStart || dragStart.moved) return;
+        longFired = true;
+        try { btn.releasePointerCapture(e.pointerId); } catch (err) {}
+        openDialog();
+      }, LONG_MS);
+    }
     try { btn.setPointerCapture(e.pointerId); } catch (err) {}
   }
   function onBtnPointerMove(e) {
@@ -311,8 +464,12 @@
     dragStart.moved = true;
     userMoved = true;
     dragging = true;
+    cancelLongPress();
     var btn = $("eng-br-btn");
-    if (btn) btn.classList.add("eng-br-dragging");
+    if (btn) {
+      btn.style.transition = "none";
+      btn.classList.add("eng-br-dragging");
+    }
     applyPos(dragStart.left + dx, dragStart.top + dy);
     if (e.cancelable) e.preventDefault();
   }
@@ -321,19 +478,36 @@
     var moved = dragStart.moved;
     var btn = $("eng-br-btn");
     try { if (btn) btn.releasePointerCapture(e.pointerId); } catch (err) {}
+    cancelLongPress();
     dragStart = null;
     dragging = false;
     if (btn) btn.classList.remove("eng-br-dragging");
     if (moved && btn) {
       var r = btn.getBoundingClientRect();
-      applyPos(r.left, r.top);
+      animateSnap(snapTargetFrom(r.left, r.top));
     }
+    return moved;
+  }
+  function adminBugsUrl() {
+    try {
+      var src = (script && script.src) ? script.src.replace(/[#?].*$/, "") : (scriptDir + "bug-report.js");
+      return new URL("../admin/bugs.html", src).href;
+    } catch (e) {
+      return (scriptDir ? new URL("../admin/bugs.html", scriptDir).href : "bugs.html");
+    }
+  }
+  function goToAdmin() {
+    try { location.href = adminBugsUrl(); } catch (e) {}
+  }
+  function onBtnActivate() {
+    if (isOwnerUser()) goToAdmin();
+    else openDialog();
   }
   function placeButton() {
     var btn = $("eng-br-btn");
     if (!btn || btn.hidden || btn.classList.contains("eng-br-hide")) return;
     if (openState && openState.open) return;
-    if (dragging) return;
+    if (dragging || snapping) return;
     var vw = window.innerWidth || document.documentElement.clientWidth || 0;
     var vh = window.innerHeight || document.documentElement.clientHeight || 0;
     if (!vw || !vh) return;
@@ -400,7 +574,9 @@
     var root = document.createElement("div");
     root.id = "eng-br-root";
     root.innerHTML = ""
-      + '<button type="button" id="eng-br-btn" aria-label="דיווח על תקלה" title="דיווח על תקלה">' + BUG_SVG + "</button>"
+      + '<button type="button" id="eng-br-btn" aria-label="דיווח על תקלה" title="דיווח על תקלה">'
+      + '<span id="eng-br-icon">' + BUG_SVG + "</span>"
+      + '<span id="eng-br-badge" hidden></span></button>'
       + '<div id="eng-br-dlg" hidden dir="rtl" lang="he" role="dialog" aria-modal="true" aria-labelledby="eng-br-title">'
       + '  <div id="eng-br-card">'
       + "    <h2 id=\"eng-br-title\">דיווח על תקלה</h2>"
@@ -427,17 +603,21 @@
     btn.addEventListener("pointerdown", onBtnPointerDown);
     btn.addEventListener("pointermove", onBtnPointerMove);
     btn.addEventListener("pointerup", function (e) {
-      var moved = !!(dragStart && dragStart.moved);
-      onBtnPointerUp(e);
-      if (moved) ignoreClick = true;
-      else openDialog();
+      var wasLong = longFired;
+      var moved = onBtnPointerUp(e);
+      if (moved || wasLong) ignoreClick = true;
+      else onBtnActivate();
     });
-    btn.addEventListener("pointercancel", function (e) { ignoreClick = !!(dragStart && dragStart.moved); onBtnPointerUp(e); });
+    btn.addEventListener("pointercancel", function (e) {
+      ignoreClick = !!(dragStart && dragStart.moved) || longFired;
+      cancelLongPress();
+      onBtnPointerUp(e);
+    });
     btn.addEventListener("click", function (e) {
       if (ignoreClick) { e.preventDefault(); e.stopPropagation(); ignoreClick = false; }
     });
     btn.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDialog(); }
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onBtnActivate(); }
     });
     $("eng-br-cancel").addEventListener("click", function () { closeDialog(); });
     $("eng-br-send").addEventListener("click", function () { submit(); });
@@ -786,10 +966,127 @@
     });
   }
 
+  function isOwnerUser() {
+    if (mockOwner === true) return true;
+    if (mockOwner === false) return false;
+    try { return !!(global.EnglishiaAuth && global.EnglishiaAuth.isOwner); } catch (e) { return false; }
+  }
+  function formatBadge(n) {
+    n = Math.max(0, Math.floor(+n || 0));
+    if (n <= 0) return "";
+    if (n > 99) return "99+";
+    return String(n);
+  }
+  function badgeTargets(el) {
+    if (el) return [el];
+    var out = [];
+    var b = $("eng-br-badge"); if (b) out.push(b);
+    var t = $("bugs-tab-badge"); if (t) out.push(t);
+    try {
+      var extras = document.querySelectorAll("[data-eng-br-badge]");
+      for (var i = 0; i < extras.length; i++) out.push(extras[i]);
+    } catch (e) {}
+    return out;
+  }
+  function setBadge(n, el) {
+    lastOpenCount = Math.max(0, Math.floor(+n || 0));
+    var text = formatBadge(lastOpenCount);
+    var els = badgeTargets(el);
+    for (var j = 0; j < els.length; j++) {
+      var node = els[j];
+      if (!node) continue;
+      if (!text) { node.hidden = true; node.classList.remove("on"); node.textContent = ""; }
+      else { node.hidden = false; node.classList.add("on"); node.textContent = text; }
+    }
+  }
+  function fallbackOpenCount(F, db) {
+    var q = F.query(F.collection(db, "bugReports"), F.orderBy("createdAt", "desc"), F.limit(200));
+    return F.getDocs(q).then(function (snap) {
+      var n = 0;
+      snap.forEach(function (doc) {
+        var d = doc.data() || {};
+        var open = d.status ? (d.status === "open") : (d.handled !== true);
+        if (open) n++;
+      });
+      return n;
+    });
+  }
+  function fetchOpenCount() {
+    if (!isOwnerUser()) return Promise.resolve(0);
+    countQueries += 1;
+    if (mockOpenCount != null) return Promise.resolve(mockOpenCount);
+    if (typeof mockCountFn === "function") return Promise.resolve(mockCountFn());
+    return getDbForUser().then(function (ctx) {
+      var F = ctx.F, db = ctx.db;
+      var col = F.collection(db, "bugReports");
+      if (F.getCountFromServer && F.where) {
+        var q = F.query(col, F.where("status", "==", "open"));
+        return F.getCountFromServer(q).then(function (snap) {
+          return (snap.data && snap.data().count) || 0;
+        }).catch(function () { return fallbackOpenCount(F, db); });
+      }
+      return fallbackOpenCount(F, db);
+    }).catch(function () { return lastOpenCount; });
+  }
+  function refreshCount() {
+    if (!isOwnerUser()) { setBadge(0); return Promise.resolve(0); }
+    return fetchOpenCount().then(function (n) { setBadge(n); return n; });
+  }
+  function startCountWatch() {
+    if (!isOwnerUser()) return;
+    refreshCount();
+    if (countTimer) return;
+    countTimer = setInterval(function () { refreshCount(); }, 60000);
+  }
+  function stopCountWatch() {
+    if (countTimer) { clearInterval(countTimer); countTimer = 0; }
+  }
+  function applyOwnerChrome() {
+    var btn = $("eng-br-btn");
+    var icon = $("eng-br-icon");
+    var owner = isOwnerUser();
+    if (btn) {
+      btn.setAttribute("data-owner", owner ? "1" : "0");
+      if (owner) {
+        if (icon) icon.innerHTML = CHAT_SVG;
+        btn.setAttribute("aria-label", "דיווחי תקלות");
+        btn.setAttribute("title", "דיווחי תקלות");
+      } else {
+        if (icon) icon.innerHTML = BUG_SVG;
+        btn.setAttribute("aria-label", "דיווח על תקלה");
+        btn.setAttribute("title", "דיווח על תקלה");
+      }
+    }
+    var tab = $("bugs-tab");
+    if (tab) {
+      tab.hidden = !owner;
+      tab.classList.toggle("hidden", !owner);
+      tab.classList.toggle("show", !!owner);
+    }
+    if (owner) startCountWatch();
+    else { stopCountWatch(); setBadge(0); }
+  }
+  function whenRoleKnown(cb) {
+    var E = global.EnglishiaAuth;
+    if (mockOwner !== null) { cb(); return; }
+    if (!E || typeof E.ready !== "function") { cb(); return; }
+    var done = false;
+    function go() { if (done) return; done = true; cb(); }
+    Promise.resolve(E.ready()).then(go).catch(go);
+    setTimeout(go, 2500);
+  }
+
   function boot() {
-    if (isAdminPage()) return;
-    ensureUi();
-    startPlacing();
+    injectCss();
+    if (!isAdminPage()) {
+      ensureUi();
+      startPlacing();
+    }
+    whenRoleKnown(function () { applyOwnerChrome(); });
+    var E = global.EnglishiaAuth;
+    if (E && typeof E.onChange === "function") {
+      try { E.onChange(function () { applyOwnerChrome(); }); } catch (err) {}
+    }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
@@ -807,9 +1104,21 @@
     markDone: markDone,
     compress: compress,
     useMock: function (opts) {
-      mockWriter = opts && opts.write || null;
-      mockList = opts && opts.list || null;
+      opts = opts || {};
+      if ("write" in opts) mockWriter = opts.write || null;
+      if ("list" in opts) mockList = opts.list || null;
+      if ("isOwner" in opts) mockOwner = opts.isOwner == null ? null : !!opts.isOwner;
+      if ("openCount" in opts) mockOpenCount = (opts.openCount == null) ? null : opts.openCount;
+      if ("count" in opts) mockCountFn = opts.count || null;
+      if (opts.resetQueries) countQueries = 0;
+      applyOwnerChrome();
     },
-    placeButton: placeButton
+    placeButton: placeButton,
+    adminBugsUrl: adminBugsUrl,
+    openCount: function () { return lastOpenCount; },
+    countQueries: function () { return countQueries; },
+    refreshCount: refreshCount,
+    snapTargetFrom: snapTargetFrom,
+    isOwner: isOwnerUser
   };
 })(window);
