@@ -1,5 +1,5 @@
 /* Englishia bug report — shared side button + dialog + Firebase write.
-   Version 1.4. Include with a relative path, e.g. <script src="../js/bug-report.js?v=1.4"></script>
+   Version 1.5. Include with a relative path, e.g. <script src="../js/bug-report.js?v=1.5"></script>
    Optional: data-game="word-race" data-version="1.0.8"
    Games may listen for "englishia-bugreport-pause" / "englishia-bugreport-resume"
    / "englishia-bugreport-capture" (redraw before the screenshot).
@@ -9,7 +9,7 @@
   "use strict";
   if (global.EnglishiaBugReport && global.EnglishiaBugReport._v) return;
 
-  var VERSION = "1.4";
+  var VERSION = "1.5";
   var MAX_DESC = 300;
   var MAX_EDGE = 960;
   var MAX_DATA_URL = 700000;
@@ -70,13 +70,17 @@
     + "#eng-br-icon { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; pointer-events: none; }"
     + "#eng-br-btn svg { width: 28px; height: 28px; display: block; overflow: visible; pointer-events: none; flex: none; }"
     + "#eng-br-btn.eng-br-hide { visibility: hidden; pointer-events: none; }"
+    + "#eng-br-root, #eng-br-btn { overflow: visible !important; }"
     + "#eng-br-badge, .eng-br-count-badge {"
-    + "  position: absolute; top: -5px; right: -5px; z-index: 1;"
-    + "  min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;"
+    + "  position: absolute; top: -6px; left: -6px; right: auto; z-index: 2;"
+    + "  min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px;"
     + "  background: #ff3b30; color: #fff; -webkit-text-fill-color: #fff;"
-    + "  font: 700 11px/16px -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;"
+    + "  font: 700 12px/18px -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;"
     + "  text-align: center; border: 2px solid #1c1612; box-sizing: border-box;"
     + "  pointer-events: none; display: none;"
+    + "}"
+    + "#eng-br-btn.eng-br-edge-left #eng-br-badge, .eng-br-count-badge.eng-br-edge-left {"
+    + "  left: auto; right: -6px;"
     + "}"
     + "#eng-br-badge.on, .eng-br-count-badge.on { display: inline-block; }"
     + "#eng-br-dlg {"
@@ -322,6 +326,14 @@
       top: Math.min(maxT, Math.max(minT, top))
     };
   }
+  function markBadgeEdge() {
+    var btn = $("eng-br-btn");
+    if (!btn) return;
+    var r = btn.getBoundingClientRect();
+    var vw = window.innerWidth || document.documentElement.clientWidth || 0;
+    var mid = r.left + r.width / 2;
+    btn.classList.toggle("eng-br-edge-left", vw > 0 && mid < vw / 2);
+  }
   function applyPos(left, top) {
     var btn = $("eng-br-btn");
     if (!btn) return;
@@ -331,6 +343,7 @@
     btn.style.right = "auto";
     btn.style.bottom = "auto";
     btn.style.transform = "none";
+    markBadgeEdge();
     return p;
   }
   function edgeBounds() {
@@ -496,8 +509,18 @@
       return (scriptDir ? new URL("../admin/bugs.html", scriptDir).href : "bugs.html");
     }
   }
+  function sameOriginPath() {
+    try { return location.pathname + location.search + location.hash; } catch (e) { return ""; }
+  }
   function goToAdmin() {
-    try { location.href = adminBugsUrl(); } catch (e) {}
+    try {
+      var url = adminBugsUrl();
+      var from = sameOriginPath();
+      if (from && !/\/admin\/bugs\.html$/i.test(location.pathname)) {
+        url += (url.indexOf("?") >= 0 ? "&" : "?") + "from=" + encodeURIComponent(from);
+      }
+      location.href = url;
+    } catch (e) {}
   }
   function onBtnActivate() {
     if (isOwnerUser()) goToAdmin();
@@ -526,6 +549,7 @@
     btn.style.left = "auto";
     btn.style.transform = "none";
     btn.style.right = right + "px";
+    markBadgeEdge();
     btn.style.bottom = bottom + "px";
     var br = btn.getBoundingClientRect();
     var need = bottom;
@@ -985,8 +1009,9 @@
   function applyRoleDecision(rec, dec) {
     rec = rec || {};
     if (!isTeacherSignup(rec)) return Promise.resolve();
+    if (dec !== "approved" && dec !== "rejected") return Promise.resolve();
     if (global.EnglishiaTeacher && typeof EnglishiaTeacher.applyOwnerDecision === "function") {
-      return EnglishiaTeacher.applyOwnerDecision(rec, dec || "rejected");
+      return EnglishiaTeacher.applyOwnerDecision(rec, dec);
     }
     return Promise.resolve();
   }
@@ -1096,7 +1121,9 @@
       if (F.getCountFromServer && F.where) {
         var q = F.query(col, F.where("status", "==", "open"));
         return F.getCountFromServer(q).then(function (snap) {
-          return (snap.data && snap.data().count) || 0;
+          var n = snap && snap.data ? snap.data().count : null;
+          if (typeof n !== "number" || n < 0) return fallbackOpenCount(F, db);
+          return n;
         }).catch(function () { return fallbackOpenCount(F, db); });
       }
       return fallbackOpenCount(F, db);

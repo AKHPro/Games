@@ -12,6 +12,10 @@
   header h1{margin:0;font-size:28px;display:flex;align-items:center;gap:10px}
   header h1 svg{width:32px;height:32px;flex:none}
   header a{color:#ffe9a0}
+  .back-game,.back-x{display:inline-flex;align-items:center;gap:8px;font:700 20px/1.2 inherit;min-height:48px;padding:8px 14px;border-radius:14px;text-decoration:none;color:#1d1a16;background:#ffd43b;box-shadow:0 3px 0 #b8960f;border:0;cursor:pointer;font-family:inherit}
+  .back-game svg,.back-x svg{width:22px;height:22px;flex:none}
+  .back-x{padding:8px 12px;background:#ffe9a0}
+  .back-game[hidden],.back-x[hidden]{display:none !important}
   main{max-width:1100px;margin:18px auto;padding:0 14px}
   .card{background:#fffaf0;border-radius:20px;padding:18px 20px;margin-bottom:16px;box-shadow:0 6px 24px rgba(0,0,0,.3)}
   .hint{font-size:17px;color:#5b5348;margin:2px 0 8px}
@@ -60,7 +64,13 @@
     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6L5 3M16 6l3-3M8 18l-3 3M16 18l3 3"/><rect x="7" y="7" width="10" height="10" rx="4"/><path d="M12 7V4M4 12h3M17 12h3M12 12v5M9 12c0 2 .5 3.5 3 3.5S15 14 15 12"/></svg>
     דיווחי תקלות
   </h1>
-  <div class="row"><span id="who"></span><a href="index.html">לעמוד הניהול</a><a href="../">לאתר (דמו)</a></div>
+  <div class="row">
+    <a id="back-game" class="back-game" hidden href="../"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>חזרה למשחק</a>
+    <button type="button" id="close-reports" class="back-x" hidden aria-label="סגירה"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <span id="who"></span>
+    <a href="index.html">לעמוד הניהול</a>
+    <a href="../">לאתר (דמו)</a>
+  </div>
 </header>
 <main>
   <div class="card" id="gate">
@@ -149,8 +159,8 @@
 })();
 </script>
 <script src="../js/englishia-auth.js?v=12.9"></script>
-<script src="../js/bug-report.js?v=1.4"></script>
-<script src="../js/teacher-role.js?v=1.0"></script>
+<script src="../js/bug-report.js?v=1.5"></script>
+<script src="../js/teacher-role.js?v=1.1"></script>
 <script>
 (function () {
   "use strict";
@@ -278,7 +288,7 @@
           + (r.email ? " · " + esc(r.email) : "")
           + "</p>"
           + '<div class="row"><span class="tag' + decCls + '">' + esc(dec) + "</span>" + actions + "</div>"
-          + (r.decision === "approved" ? '<p class="hint">הבקשה סומנה כמאושרת. אין באתר תפקיד מורה נפרד, לכן הרשאות ניהול לא ניתנו אוטומטית.</p>' : "")
+          + (r.decision === "approved" ? '<p class="hint">אושר. המורה קיבל/ה הרשאות מורה (מצב כיתה ודף המורה) והתג «מורה».</p>' : "")
           + "</div></article>";
       }
       var shot = r.hasScreenshot && r.screenshot ? '<img class="thumb" data-full="1" src="' + esc(r.screenshot) + '" alt="צילום מסך">' : '<div class="nothumb">בלי צילום</div>';
@@ -342,7 +352,7 @@
         render();
       }).catch(function (err) {
         decBtn.disabled = false;
-        alert("העדכון נכשל: " + ((err && err.message) || err));
+        alert("העדכון נכשל: " + ((err && (err.heb || err.message)) || err));
       });
       return;
     }
@@ -364,7 +374,7 @@
       render();
     }).catch(function (err) {
       btn.disabled = false;
-      alert("העדכון נכשל: " + ((err && err.message) || err));
+      alert("העדכון נכשל: " + ((err && (err.heb || err.message)) || err));
     });
   });
   $("lightbox").addEventListener("click", function () { $("lightbox").hidden = true; $("lightbox").querySelector("img").removeAttribute("src"); });
@@ -383,4 +393,75 @@
 })();
 </script>
 </body>
+
+<script>
+(function () {
+  "use strict";
+  function demoHome() {
+    try { return new URL("../", location.href).href; } catch (e) { return "/demo/"; }
+  }
+  function safeReturnUrl() {
+    var raw = "";
+    try { raw = new URLSearchParams(location.search).get("from") || ""; } catch (e) { raw = ""; }
+    if (raw) {
+      try {
+        var u = new URL(raw, location.origin);
+        if (u.origin === location.origin && (u.protocol === "http:" || u.protocol === "https:")) {
+          var path = u.pathname + u.search + u.hash;
+          if (path && !/\/admin\/bugs\.html$/i.test(u.pathname)) return path;
+        }
+      } catch (e2) {}
+    }
+    try {
+      if (document.referrer) {
+        var r = new URL(document.referrer);
+        if (r.origin === location.origin && !/\/admin\/bugs\.html$/i.test(r.pathname)) {
+          return r.pathname + r.search + r.hash;
+        }
+      }
+    } catch (e3) {}
+    return "";
+  }
+  function isGamePath(path) {
+    if (!path) return false;
+    var p = path.split("?")[0].split("#")[0];
+    if (/\/admin(\/|$)/.test(p) || /\/teacher(\/|$)/.test(p)) return false;
+    if (/\/demo\/?$/.test(p) || /\/demo\/index\.html$/.test(p)) return false;
+    return /\/demo\//.test(p);
+  }
+  function goBack() {
+    var dest = safeReturnUrl();
+    if (dest) { location.href = dest; return; }
+    try {
+      if (document.referrer) {
+        var r = new URL(document.referrer);
+        if (r.origin === location.origin) { history.back(); return; }
+      }
+    } catch (e) {}
+    location.href = demoHome();
+  }
+  var dest = safeReturnUrl();
+  var back = document.getElementById("back-game");
+  var closeBtn = document.getElementById("close-reports");
+  if (back) {
+    if (dest && isGamePath(dest)) {
+      back.hidden = false;
+      back.href = dest;
+    } else if (dest) {
+      back.hidden = false;
+      back.href = dest;
+      back.lastChild.nodeValue = "חזרה";
+    }
+    back.addEventListener("click", function (e) {
+      e.preventDefault();
+      goBack();
+    });
+  }
+  if (closeBtn) {
+    closeBtn.hidden = !(dest || isGamePath(dest));
+    if (dest) closeBtn.hidden = false;
+    closeBtn.addEventListener("click", function () { goBack(); });
+  }
+})();
+</script>
 </html>

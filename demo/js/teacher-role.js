@@ -1,4 +1,4 @@
-/* Englishia teacher-role 1.0
+/* Englishia teacher-role 1.1
    Approved-teacher permissions (class/host mode, teacher page, אשר grants the role).
    Does not modify englishia-auth.js. Owner/managers always can host.
    Until Amir approves, a teacher registrant has regular player permissions only.
@@ -6,7 +6,7 @@
 */
 (function (global) {
   "use strict";
-  var VERSION = "1.0";
+  var VERSION = "1.1";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var TITLE = "מורה";
   var state = {
@@ -30,7 +30,11 @@
   function isStaff() {
     var A = authApi();
     if (!A) return false;
-    try { return !!(A.isAdmin || A.isOwner); } catch (e) { return false; }
+    try {
+      var admin = typeof A.isAdmin === "function" ? A.isAdmin() : A.isAdmin;
+      var owner = typeof A.isOwner === "function" ? A.isOwner() : A.isOwner;
+      return !!(admin || owner);
+    } catch (e) { return false; }
   }
   function currentUser() {
     var A = authApi();
@@ -310,7 +314,8 @@
     var name = rec.studentName || rec.name || rec.username || "";
     if (!uid) return Promise.resolve();
     if (decision === "approved") return grantTeacher(uid, name);
-    return revokeTeacher(uid);
+    if (decision === "rejected") return revokeTeacher(uid, name);
+    return Promise.resolve();
   }
 
   function grantTeacher(uid, name) {
@@ -345,7 +350,7 @@
     });
   }
 
-  function revokeTeacher(uid) {
+  function revokeTeacher(uid, nameHint) {
     var m = mock();
     if (m) {
       if (m.onRevoke) m.onRevoke({ uid: uid });
@@ -355,11 +360,18 @@
       if (!ctx) return Promise.reject({ heb: "אין חיבור לשרת." });
       var F = ctx.F, db = ctx.db, A = authApi();
       var me = (A && A.user && A.user.uid) || "";
-      return F.getDoc(F.doc(db, "teachers", uid)).then(function (s) {
+      return Promise.all([
+        F.getDoc(F.doc(db, "teachers", uid)),
+        F.getDoc(F.doc(db, "teacherRequests", uid))
+      ]).then(function (r) {
         var jobs = [];
-        if (s && s.exists && s.exists()) jobs.push(F.deleteDoc(F.doc(db, "teachers", uid)));
+        if (r[0] && r[0].exists && r[0].exists()) jobs.push(F.deleteDoc(F.doc(db, "teachers", uid)));
+        var prev = (r[1] && r[1].exists && r[1].exists()) ? (r[1].data() || {}) : {};
+        var name = String(prev.name || nameHint || "").slice(0, 20) || "מורה";
         jobs.push(F.setDoc(F.doc(db, "teacherRequests", uid), {
           status: "rejected",
+          requestedAt: prev.requestedAt || F.serverTimestamp(),
+          name: name,
           decidedAt: F.serverTimestamp(),
           decidedBy: me
         }, { merge: true }));
