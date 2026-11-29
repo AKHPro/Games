@@ -1,10 +1,12 @@
-/* Word Blast 1.0 · פיצוץ מילים - English bubble shooter for the classroom (projector) and phones.
+/* Word Blast 1.1 · פיצוץ מילים - English bubble shooter for the classroom (projector) and phones.
+   1.1: online classroom (room.js): the teacher projects the room, every student plays solo on a phone, live boards + leaderboard.
    Design: Imagina (handoff/README.md). (c) 2026 Amir · Englishia · All rights reserved */
-import { ICONS } from "./icons.js?v=1.0.2";
-import { LEVELS, levelOf, AGES, TYPES, typeOf, buildLevel, parseTeacher, TEACHER_SAMPLE, sameWord, PROMPTS_PER_LEVEL } from "./content.js?v=1.0.2";
-import { createBoard, COLORS } from "./board.js?v=1.0.2";
+import { ICONS } from "./icons.js?v=1.1";
+import { LEVELS, levelOf, AGES, TYPES, typeOf, buildLevel, parseTeacher, TEACHER_SAMPLE, sameWord, PROMPTS_PER_LEVEL } from "./content.js?v=1.1";
+import { createBoard, COLORS } from "./board.js?v=1.1";
+import { initRoom, speedBonus, roomScore, SCORE } from "./room.js?v=1.1";
 
-const VERSION = "1.0.2";
+const VERSION = "1.1";
 const GAME_ID = "word-blast";
 const DEMO = /\/demo\//.test(location.pathname);
 const HUB = DEMO ? "../" : "../../";
@@ -151,7 +153,8 @@ function fit() {
 let VIEW = { name: "", render: null };
 function show(name, render) { VIEW = { name, render }; render(); stage.scrollTop = 0; }
 let rsz = 0;
-window.addEventListener("resize", () => { clearTimeout(rsz); rsz = setTimeout(() => { const ch = fit(); if (VIEW.name === "game") relayout(); else if (ch && VIEW.render) VIEW.render(); }, 120); });
+window.addEventListener("resize", () => { clearTimeout(rsz); rsz = setTimeout(() => { const ch = fit(); if (VIEW.name === "game") relayout(); else if (ch && VIEW.render && !typing()) VIEW.render(); }, 120); });
+const typing = () => { const a = document.activeElement; return !!(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA")); };
 
 /* ---------- shared top parts ---------- */
 function mountShared() {
@@ -173,7 +176,8 @@ const deco = (w, c, x, y, s, r) => `<div class="deco" style="left:${x}px;top:${y
 
 /* ================= MENU ================= */
 function menuScreen() {
-  LOCK = false; fit(); stopLoop();
+  if (RM && RM.inRoom()) RM.leaveAll();
+  LOCK = false; fit(); stopLoop(); G = null;
   show("menu", () => {
     const tl = teacherList();
     const types = TYPES.map((t) => {
@@ -185,13 +189,13 @@ function menuScreen() {
     const ages = AGES.map((a) => `<button class="agebtn${PREF.age === a.k ? " on" : ""}" data-age="${a.k}">${a.he}</button>`).join("");
     const how = `<div class="how glass"><div class="kick">${ico("help", MOBILE ? 18 : 24)}<span>איך משחקים</span></div><div class="how-steps"><span><b>1</b>קוראים</span><span><b>2</b>מכוונים</span><span><b>3</b>קולעים במילה</span></div></div>`;
     const decoBalls = MOBILE ? deco("went", "orange", 300, 96, 64, 10) + deco("because", "blue", 8, 120, 66, -12) :
-      deco("because", "blue", 40, 260, 168, -10) + deco("went", "orange", 930, 150, 140, 12) + deco("early", "teal", 980, 520, 120, 0) + deco("bright", "green", 50, 740, 130, 8) + deco("have", "red", 610, 820, 120, -8) + deco("always", "violet", 350, 580, 100, 14);
+      deco("because", "blue", 40, 260, 168, -10) + deco("went", "orange", 930, 150, 140, 12) + deco("early", "teal", 980, 520, 120, 0) + deco("bright", "green", 40, 470, 110, 8) + deco("have", "red", 200, 600, 96, -8) + deco("always", "violet", 350, 580, 100, 14);
     stage.innerHTML = `<section class="scr on menu" id="s-menu">${bokeh()}
       <div class="topbar"><div class="grp">${backBtn()}${MOBILE ? "" : '<span id="engSlot"></span>'}</div><div class="grp">${soundBtn()}<span id="langSlot"></span></div></div>
       ${decoBalls}
       <div class="logo"><div class="lg1 en" translate="no">Word</div><div class="lg2 en" translate="no">Blast</div><div class="lgsub">פיצוץ מילים</div></div>
       <img class="owl-menu" src="${owl("idle", MOBILE)}" alt="Lexi">
-      ${MOBILE ? "" : how}
+      ${MOBILE ? "" : how + RM.menuCard()}
       <div class="panel glass">
         <div class="kick">${ico("puzzle", MOBILE ? 18 : 26)}<span>סוג המשימה</span></div>
         <div class="types" role="radiogroup">${types}</div>
@@ -202,7 +206,7 @@ function menuScreen() {
         <button class="btn orange play" id="bPlay">${ico("play", MOBILE ? 26 : 40, 3)}<span>שחקו!</span></button>
         <div class="bestline" id="bestLine"></div>
       </div>
-      ${MOBILE ? how + '<div class="m-acc"><span id="engSlot"></span></div>' : ""}
+      ${MOBILE ? RM.menuCard() + how + '<div class="m-acc"><span id="engSlot"></span></div>' : ""}
       ${credit()}
     </section>`;
     mountShared(); wireSound(); paintBest();
@@ -211,6 +215,7 @@ function menuScreen() {
     $$(".agebtn").forEach((b) => (b.onclick = () => { SFX.tap(); PREF.age = b.dataset.age; savePref(); VIEW.render(); }));
     $("#bTeacher").onclick = () => { SFX.tap(); teacherScreen(); };
     $("#bPlay").onclick = () => { SFX.tap(); startLevel(); };
+    RM.menuWire();
   });
   if (SHARED_LOADED) { SHARED_LOADED = false; setTimeout(() => toast("רשימה של המורה נטענה מהקישור", "ok"), 300); }
 }
@@ -297,15 +302,16 @@ function boardLayout() {
   const pivotY = bh - D * P.shooterPad * k - (MOBILE ? 4 : 8);
   const bw2 = D * P.basketW;
   return { bx, by, bw, bh, L: Object.assign({}, P, { D, W: bw, H: bh, mx, top: MOBILE ? 6 : 10, pivotY, scale: SCALE, showAim: true,
-    baskets: [{ x: mx + bw2 * 0.5, y: bh - bw2 * 0.42, w: bw2 }, { x: bw - mx - bw2 * 0.5, y: bh - bw2 * 0.42, w: bw2 }], basketPts: Math.round(P.basketPts * G.L.mul) }) };
+    baskets: [{ x: mx + bw2 * 0.5, y: bh - bw2 * 0.42, w: bw2 }, { x: bw - mx - bw2 * 0.5, y: bh - bw2 * 0.42, w: bw2 }], basketPts: G.room ? 0 : Math.round(P.basketPts * G.L.mul) }) };
 }
 function gameScreen() {
   const { bx, by, bw, bh, L } = boardLayout();
+  const R = G.room, exitB = (sz) => `<button class="gbtn iconbtn exitbtn" id="bExit" aria-label="יציאה מהמשחק" title="יציאה מהמשחק"><svg class="ico" width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg></button>`;
   const promptBox = MOBILE ? { x: 6, y: by + bh + 8, w: 378, h: PH_PROMPT } : LAYOUT.desk.prompt;
   const hud = MOBILE ? `
-      <div class="topbar mtop"><div class="grp">${backBtn()}</div><div class="grp mstat"><div class="pill sc">${ico("star", 18)}<b class="en" id="hScore">0</b></div><div class="pill prog">${ico("target", 18)}<b class="en" id="hProg">0/${G.prompts.length}</b></div><button class="gbtn iconbtn" id="bPause" aria-label="השהיה" title="השהיה">${ico("pause", 22)}</button></div></div>` : `
+      <div class="topbar mtop"><div class="grp">${R ? exitB(22) : backBtn()}</div><div class="grp mstat"><div class="pill sc">${ico("star", 18)}<b class="en" id="hScore">0</b></div><div class="pill prog">${ico("target", 18)}<b class="en" id="hProg">0/${G.prompts.length}</b></div>${R ? `${R.endsAt ? `<div class="pill rtime">${ico("clock", 18)}<b class="en" id="hTime">00:00</b></div>` : `<div class="pill rrank">${ico("trophy", 18)}<b class="en" id="hRank">-</b></div>`}` : `<button class="gbtn iconbtn" id="bPause" aria-label="השהיה" title="השהיה">${ico("pause", 22)}</button>`}</div></div>` : `
       <div class="lcol">
-        <div class="grp">${soundBtn()}<button class="gbtn iconbtn" id="bPause" aria-label="השהיה" title="השהיה">${ico("pause", 30)}</button><button class="gbtn iconbtn" id="bFull" aria-label="מסך מלא" title="מסך מלא">${ico("maximize", 28)}</button></div>
+        <div class="grp">${soundBtn()}${R ? exitB(30) : `<button class="gbtn iconbtn" id="bPause" aria-label="השהיה" title="השהיה">${ico("pause", 30)}</button>`}<button class="gbtn iconbtn" id="bFull" aria-label="מסך מלא" title="מסך מלא">${ico("maximize", 28)}</button></div>
         <div id="langSlot" class="lslot"></div>
         <div class="card glass nextcard"><div class="kick">${ico("circle-dot", 24)}<span>הכדור הבא</span></div><div class="nextrow"><img id="nextBall" alt=""><button class="gbtn swapbtn" id="bSwap">${ico("swap", 26)}<span>החלפה</span></button></div></div>
         <button class="btn yellow hintbtn" id="bHint">${ico("lightbulb", 30)}<span>רמז</span><b class="en hn" id="hHints">${G.hints}</b></button>
@@ -313,9 +319,9 @@ function gameScreen() {
       </div>
       <div class="rcol">
         ${backBtn()}
-        <div class="card glass"><div class="kick">${ico("star", 24)}<span>ניקוד</span></div><div class="big en" id="hScore">0</div><div class="sub"><span>שיא:</span> <b class="en">${fmtN(bestOf())}</b></div></div>
-        <div class="card glass"><div class="kick">${ico("gauge", 24)}<span>רמת קושי</span></div><div class="lvrow"><span class="lvchip" style="--c:${G.L.color}">${G.L.he}</span><span class="stg"><span>שלב</span> <b class="en">${G.stage}</b></span></div>
-          <div class="timer"><span class="kick sm">${ico("clock", 22)}<span>זמן</span></span><b class="en" id="hTime">00:00</b></div></div>
+        <div class="card glass"><div class="kick">${ico("star", 24)}<span>ניקוד</span></div><div class="big en" id="hScore">0</div><div class="sub">${R ? `<span>מקום</span> <b class="en" id="hRank">-</b>` : `<span>שיא:</span> <b class="en">${fmtN(bestOf())}</b>`}</div></div>
+        <div class="card glass"><div class="kick">${ico("gauge", 24)}<span>רמת קושי</span></div><div class="lvrow"><span class="lvchip" style="--c:${G.L.color}">${G.L.he}</span>${R ? `<span class="stg"><span>חדר</span> <b class="en">${R.code.slice(0, 3)} ${R.code.slice(3)}</b></span>` : `<span class="stg"><span>שלב</span> <b class="en">${G.stage}</b></span>`}</div>
+          <div class="timer"><span class="kick sm">${ico("clock", 22)}<span>${R && R.endsAt ? "זמן שנשאר" : "זמן"}</span></span><b class="en" id="hTime">00:00</b></div></div>
         <div class="card glass"><div class="kick">${ico("target", 24)}<span>${G.type === "gap" ? "משפטים" : "משימות"}</span><b class="en pr" id="hProg">0/${G.prompts.length}</b></div><div class="bar"><i id="hBar"></i></div><div class="stars" id="hStars">${[0, 1, 2].map(() => ico("star", 34, 2.4)).join("")}</div></div>
       </div>`;
   const mBottom = MOBILE ? `<div class="mbottom" style="top:${promptBox.y + promptBox.h + 8}px;height:${PH_BOTTOM}px">
@@ -333,7 +339,7 @@ function gameScreen() {
   const cv = $("#cv");
   board = createBoard(cv, IMG, { result: onResult, sound: (k) => SFX[k] && SFX[k]() });
   board.layout(L);
-  board.reset({ colors: G.L.colors, aimHelp: G.L.aimHelp, shots: G.L.shots, rows: Math.min(G.L.rows, (MOBILE ? LAYOUT.phone : LAYOUT.desk).startRows), filler: null });   // 1.0.2: only the answer and its few wrong options carry words
+  board.reset({ colors: G.L.colors, aimHelp: G.L.aimHelp, shots: R ? G.shotsStart : G.L.shots, rows: Math.min(G.L.rows, (MOBILE ? LAYOUT.phone : LAYOUT.desk).startRows), filler: null });   // 1.0.1: only the answer and its few wrong options carry words
   wireGame(cv);
   nextPrompt(true);
   startLoop();
@@ -368,13 +374,13 @@ function wireGame(cv) {
   $("#bSwap").onclick = () => { if (G.over || G.paused) return; board.swap(); SFX.tap(); paintNext(); };
   $("#bHint").onclick = () => { if (G.over || G.paused || G.hints <= 0) return; G.hints--; G.usedHint = true; board.flashHint(); SFX.tap(); $("#hHints").textContent = G.hints; $("#bHint").disabled = G.hints <= 0; owlPose("happy", 1); };
   $("#bHint").disabled = G.hints <= 0;
-  $("#bPause").onclick = () => pause(true);
+  const bp = $("#bPause"); if (bp) bp.onclick = () => pause(true);
   const fl = $("#bFull"); if (fl) fl.onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) {} };
 }
 function shoot() { if (board.fire()) { G.tries++; paintNext(); paintHud(); } }
 document.addEventListener("keydown", (e) => {
   if (VIEW.name !== "game" || !G || G.over) return;
-  if (e.key === "Escape" || e.key === "p") { pause(!G.paused); return; }
+  if (e.key === "Escape" || e.key === "p") { if (!G.room) pause(!G.paused); return; }
   if (G.paused) return;
   const step = (e.shiftKey ? 0.6 : 2.5) * Math.PI / 180;
   if (e.key === "ArrowLeft") { board.aim = board.clampAim(board.aim - step); e.preventDefault(); }
@@ -428,6 +434,7 @@ function rec(p, ok, given) {
 function onResult(r) {
   if (!G || G.over) return;
   const p = cur(), mul = G.L.mul;
+  if (G.room) { roomResult(r, p); return; }
   if (r.kind === "correct") {
     G.wordHits++; G.correct++; G.streak++; G.bestStreak = Math.max(G.bestStreak, G.streak);
     if (!G.wrongOnThis) G.firstTry++;
@@ -462,9 +469,9 @@ function onResult(r) {
   if (r.danger) { loseBy("line"); return; }
   if (board.shots <= 0) setTimeout(() => { if (G && !G.over) loseBy("shots"); }, 500);
 }
-function loseBy(why) { if (!G || G.over) return; G.over = true; G.lostBy = why; board.frozen = true; SFX.lose(); owlPose("sad", 3); setTimeout(() => endLevel(false), 900); }
+function loseBy(why) { if (!G || G.over) return; if (G.room) { roomRefill(why); return; } G.over = true; G.lostBy = why; board.frozen = true; SFX.lose(); owlPose("sad", 3); setTimeout(() => endLevel(false), 900); }
 function pause(on) {
-  if (!G || G.over) return;
+  if (!G || G.over || G.room) return;
   G.paused = on; board.frozen = on;
   const ov = $("#ov");
   if (on) { G.pauseAt = now(); ov.hidden = false; ov.innerHTML = `<div class="ovcard glass"><h2>${ico("pause", 40)}<span>הפסקה</span></h2><button class="btn green" id="oResume">${ico("play", 34, 3)}<span>המשך</span></button><button class="btn wbtn sm" id="oRestart">${ico("rotate", 26)}<span>מתחילים מחדש</span></button><button class="btn gbtn sm" id="oMenu">${ico("home", 26)}<span>לתפריט</span></button>${MOBILE ? `<div class="ovmeta"><span>${G.L.he}</span> · <span>שלב</span> <b class="en">${G.stage}</b></div><div class="ovtools">${soundBtn()}<span id="langSlot"></span></div>` : ""}</div>`;
@@ -475,7 +482,7 @@ function pause(on) {
 const elapsed = () => (G ? (G.paused ? G.pauseAt : now()) - G.start - G.pausedFor : 0);
 
 /* ---------- loop ---------- */
-function startLoop() { stopLoop(); lastT = now(); const tick = () => { raf = requestAnimationFrame(tick); const t = now(), dt = Math.min(0.05, t - lastT); lastT = t; if (!board) return; if (!G || !G.paused) board.step(dt); board.draw(); tickHud(dt); }; raf = requestAnimationFrame(tick); }
+function startLoop() { stopLoop(); lastT = now(); const tick = () => { raf = requestAnimationFrame(tick); const t = now(), dt = Math.min(0.05, t - lastT); lastT = t; if (!board) return; if (!G || !G.paused) board.step(dt); board.draw(); tickHud(dt); if (G && G.room && !G.over) RM.gameTick(dt, snapBoard); }; raf = requestAnimationFrame(tick); }
 function stopLoop() { if (raf) cancelAnimationFrame(raf); raf = 0; }
 let hudAcc = 0;
 function tickHud(dt) {
@@ -487,11 +494,117 @@ function tickHud(dt) {
       G.timeLeft = G.L.timer; G.mistakes++; G.streak = 0; G.wrongOnThis = true; SFX.no(); owlPose("sad");
       feedback("bad", `${ico("clock", 26)}<span>נגמר הזמן</span>`, 1400);
       if (G.mistakes % G.L.drop === 0 && board.canDrop()) { const lost = board.insertRow(); SFX.drop(); if (lost) { loseBy("line"); return; } }
+      if (G.room) RM.gameTick(0, snapBoard, true);
       paintHud();
     }
   }
+  if (G.room && G.room.endsAt) { const left = (G.room.endsAt - Date.now()) / 1000; if (left <= 0) { roomFinish("time"); return; } if (hudAcc > 0.25) { hudAcc = 0; const t = $("#hTime"); if (t) { t.textContent = mmss(Math.ceil(left)); t.parentNode.classList.toggle("low", left < 30); } const pt = $("#pTime b"); if (pt) { pt.textContent = Math.max(0, Math.ceil(G.timeLeft)); pt.parentNode.classList.toggle("low", G.timeLeft < 6); } } return; }
   if (hudAcc > 0.25) { hudAcc = 0; const t = $("#hTime"); if (t) t.textContent = mmss(elapsed()); const pt = $("#pTime b"); if (pt) { pt.textContent = Math.max(0, Math.ceil(G.timeLeft)); pt.parentNode.classList.toggle("low", G.timeLeft < 6); } }
 }
+
+/* ================= ONLINE CLASSROOM ROUND (1.1) =================
+   Same board and prompts as solo; only the round rules differ: the room score (room.js SCORE) is shown, there is no pause,
+   a full board or an empty cannon gives a fresh board (time rounds), and the round ends on all tasks, the time, or (shots rounds) the last shot. */
+function startRoomGame(o) {
+  const L = levelOf(o.level), res = o.res || {};
+  const shotsRound = o.lim === "shots";
+  G = { L, prompts: o.prompts, i: res.ok | 0, score: 0, streak: 0, bestStreak: 0, correct: res.ok | 0, firstTry: 0, wordHits: 0, mistakes: 0, tries: 0, hints: L.hints, practised: [], review: [],
+    start: now(), pausedFor: 0, pauseAt: 0, paused: false, over: false, qStart: now(), stage: 1, key: "room", type: o.set.type, timeLeft: L.timer || 0, wrongOnThis: false,
+    room: o, wrong: res.bad | 0, spd: res.spd | 0, resets: 0, shotsStart: shotsRound ? (res.s != null ? Math.max(0, res.s | 0) : o.shots || L.shots) : L.shots, recorded: false };
+  G.score = roomScore(G.correct, G.wrong, G.spd);
+  if (G.i >= G.prompts.length) { roomFinish("all"); return; }
+  LOCK = true; fit();
+  show("game", gameScreen);
+  setTimeout(() => toast(G.correct ? "ממשיכים מאיפה שהפסקת" : "מתחילים! בהצלחה", "ok"), 200);
+}
+function roomStats() { return { ok: G.correct, bad: G.wrong, spd: G.spd, n: G.prompts.length, snap: snapBoard(true) }; }
+/* the small board state the phone streams to the projector (room.js / mini.js draw it) */
+function snapBoard(final) {
+  if (!board || !G || !board.L) return null;
+  const B = board, rows = [], words = [], D = B.L.D;
+  for (let r = 0; r < B.grid.length; r++) {
+    const w = ((r + B.shift) & 1) ? B.cols - 1 : B.cols; let line = "";
+    for (let c = 0; c < w; c++) { const b = B.grid[r][c]; line += b ? Math.max(0, COLORS.indexOf(b.color)) : "-"; if (b && b.word) words.push([r, c, String(b.word).slice(0, 18), b.st === "wrong" ? 2 : b.st === "hint" ? 3 : b.st === "ok" || b.st === "teach" ? 1 : 0]); }
+    rows.push(line.replace(/-+$/, ""));
+  }
+  while (rows.length && !rows[rows.length - 1]) rows.pop();
+  const f = B.shot ? B.shot.res.pts[B.shot.i] : null;
+  return { g: rows.join("/"), w: words, h: B.shift, c: B.cols, m: B.maxR, py: +((B.L.pivotY - B.L.top) / D).toFixed(2), a: +B.aim.toFixed(3),
+    l: COLORS.indexOf(B.loaded), n: COLORS.indexOf(B.next), f: f ? [+((f[0] - B.L.mx) / D).toFixed(2), +((f[1] - B.L.top) / D).toFixed(2), COLORS.indexOf(B.shot.color)] : 0,
+    s: B.shots, sm: B.shotsMax, i: G.i, ok: G.correct, bad: G.wrong, spd: G.spd, d: final ? (G.doneWhy || 0) : 0 };
+}
+function roomResult(r, p) {
+  if (r.kind === "correct") {
+    const secs = Math.max(0, now() - G.qStart), bonus = G.wrongOnThis ? 0 : speedBonus(secs);
+    G.wordHits++; G.correct++; G.streak++; G.bestStreak = Math.max(G.bestStreak, G.streak); G.spd += bonus;
+    G.score = roomScore(G.correct, G.wrong, G.spd);
+    board.floatText(r.x, r.y - board.L.D * 0.6, "+" + (SCORE.ok + bonus), "#ffe680", board.L.D * 0.5);
+    for (let i = 0; i <= Math.min(r.popped, 6); i++) SFX.pop(i);
+    SFX.ok(); owlPose("happy");
+    feedback("ok", `${ico("check", MOBILE ? 18 : 28, 3)}<span>מצוין!</span> <b class="en">${esc(p.ans)}</b>${bonus ? ` · <b class="en">+${bonus}</b> <span>מהירות</span>` : ""}`);
+    rec(p, true, r.word);
+    paintPrompt(true); paintHud();
+    if (p.say) setTimeout(() => speak(p.say), 250);
+    RM.gameTick(0, snapBoard, true);
+    if (G.correct >= G.prompts.length) { G.over = true; board.frozen = true; setTimeout(() => roomFinish("all"), 1300); return; }
+    G.i++;
+    board.frozen = true;
+    setTimeout(() => { if (G && !G.over && G.room) { nextPrompt(); board.frozen = false; } }, 900);
+    return;
+  }
+  if (r.kind === "wrong") {
+    G.wordHits++; G.streak = 0; G.mistakes++; G.wrong++; G.wrongOnThis = true;
+    G.score = roomScore(G.correct, G.wrong, G.spd);
+    SFX.no(); owlPose("sad");
+    board.floatText(r.x, r.y - board.L.D * 0.6, "−" + SCORE.wrong, "#ff8aa0", board.L.D * 0.45);
+    feedback("bad", `${ico("x", MOBILE ? 18 : 28, 3)}<span>לא נכון. נסו שוב</span>${MOBILE ? "" : ` · <span>המילה הנכונה מהבהבת</span>`}`, 1800);
+    rec(p, false, r.word);
+    if (G.mistakes % G.L.drop === 0 && !r.danger) { setTimeout(() => { if (!G || G.over || !G.room) return; if (!board.canDrop()) return; const lost = board.insertRow(); SFX.drop(); toast("הרשת ירדה שורה", "bad"); if (lost) roomRefill("line"); }, 700); }
+  } else {
+    G.streak = 0;
+    feedback("", `${ico("crosshair", MOBILE ? 18 : 28, 3)}<span>פספוס. כוונו אל כדור עם מילה</span>`, 1400);
+  }
+  paintHud(); RM.gameTick(0, snapBoard, true);
+  if (r.danger) { roomRefill("line"); return; }
+  if (board.shots <= 0) setTimeout(() => { if (G && !G.over && G.room && board.shots <= 0) roomRefill("shots"); }, 500);
+}
+/* a full board or an empty cannon: a fresh board with the same task (time rounds); in a shots round the last shot ends the round */
+function roomRefill(why) {
+  if (!G || G.over || !G.room) return;
+  if (why === "shots" && G.room.lim === "shots") { roomFinish("shots"); return; }
+  const shots = G.room.lim === "shots" ? board.shots : G.L.shots;
+  G.resets++; SFX.drop();
+  board.reset({ colors: G.L.colors, aimHelp: G.L.aimHelp, shots, rows: Math.min(G.L.rows, (MOBILE ? LAYOUT.phone : LAYOUT.desk).startRows), filler: null });
+  board.frozen = false;
+  const p = cur(); if (p) board.setChoices(p.ans, p.wrong.slice(0, 4), 1);
+  paintNext(); paintHud();
+  toast(why === "line" ? "לוח חדש: הכדורים הגיעו לקו" : "לוח חדש: נגמרו היריות", "bad");
+  RM.gameTick(0, snapBoard, true);
+}
+function roomFinish(why) {
+  if (!G || !G.room) return;
+  const first = !G.finished; G.finished = true;
+  G.over = true; if (board) board.frozen = true;
+  G.doneWhy = why === "all" ? 1 : why === "shots" ? 2 : 3;
+  if (!first) return;
+  if (why === "all") SFX.win(); else SFX.lose();
+  const st = roomStats();
+  roomRecord();
+  stopLoop();
+  RM.playerDone(why, st);
+}
+/* the account keeps the room round like any session (answers were recorded one by one) */
+function roomRecord() {
+  if (!G || G.recorded) return; G.recorded = true;
+  try { if (authUser()) { EnglishiaAuth.recordSession(GAME_ID, G.score, Math.max(1, Math.round(now() - G.start)), progressData()); if (EnglishiaAuth.flushAnswers) EnglishiaAuth.flushAnswers(); } } catch (e) {}
+}
+/* the round ended on the projector (or the player left): stop the board */
+function endGame(silent) {
+  if (G && G.room) { G.over = true; if (!G.finished && G.correct + G.wrong > 0) roomRecord(); }
+  stopLoop(); if (board) board.frozen = true;
+  if (!silent) menuScreen();
+}
+function roomRank(rk, n) { const el = $("#hRank"); if (el && rk) el.textContent = `${rk}/${n}`; }
 
 /* ================= END ================= */
 function endLevel(win) {
@@ -562,6 +675,11 @@ function syncCloud(push) {
 }
 
 /* ---------- boot ---------- */
+const RM = initRoom({ $, $$, esc, stage, LS, SFX, ICONS, ico, IMG, VERSION, DEMO, HUB, FWD, BACK, fmtN, mmss,
+  LEVELS, levelOf, AGES, TYPES, typeOf, buildLevel, teacherList,
+  mobile: () => MOBILE, scale: () => SCALE, mh: () => MH, view: () => VIEW, show, lock: (on) => { LOCK = !!on; fit(); },
+  toast, credit, bokeh, backBtn, mountShared, confetti, owl, menuScreen, startRoomGame, endGame, roomRank,
+  muted: () => MUTE, setMuted: (v) => { MUTE = !!v; LS.set("wb-mute", MUTE); } });
 window.__WB = { get view() { return VIEW.name; }, get G() { return G; }, get board() { return board; }, LAYOUT, last: null, menu: () => menuScreen(), start: () => startLevel() };
 fit();
-Promise.all([loadImages(), document.fonts && document.fonts.load ? Promise.all([document.fonts.load("600 30px Fredoka"), document.fonts.load("700 30px Heebo")]).catch(() => {}) : 0]).then(() => menuScreen());
+Promise.all([loadImages(), document.fonts && document.fonts.load ? Promise.all([document.fonts.load("600 30px Fredoka"), document.fonts.load("700 30px Heebo")]).catch(() => {}) : 0]).then(() => { if (!RM.boot()) menuScreen(); });
