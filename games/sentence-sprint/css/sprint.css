@@ -605,3 +605,109 @@ html[lang=ru] .d .set-c .set-tg .sub{white-space:normal;line-height:1.1}
 .hud.tr.pj .row{display:flex;gap:9px;justify-content:flex-end}
 .hud.tr.pj .row.r2{margin-top:2px}
 @media (max-width:900px),(max-height:480px){.hud.tr:not(.pj) #bExit span{display:none}.hud.tr:not(.pj) #bExit{padding-left:12px;padding-right:12px}}
+
+/* wait mark on Continue, shown while the join step is accepted */
+.join-spin{display:inline-block;width:18px;height:18px;margin-inline-end:8px;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:joinSpin .7s linear infinite;vertical-align:middle}
+@keyframes joinSpin{to{transform:rotate(360deg)}}
+
+/* ================= 1.3: joystick, question bar at the top, power-up strip, race-position HUD ================= */
+/* place pill: the only "score" on screen */
+.hp.place{padding:6px 16px;font-size:18px}
+.hp.place b{font-size:26px;color:var(--o2)}
+.hp.place .ico{color:var(--navy)}
+/* round joystick (left thumb) */
+.joy{width:196px;height:196px;display:grid;place-items:center;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;cursor:grab}
+.joy-base{position:relative;width:176px;height:176px;border-radius:50%;background:radial-gradient(circle at 50% 42%,rgba(255,255,255,.92),rgba(225,236,255,.86));border:5px solid #fff;box-shadow:0 6px 0 #b9c4e0,0 10px 22px rgba(18,40,110,.3),inset 0 0 0 3px rgba(29,35,80,.12);pointer-events:none}
+.joy .ja{position:absolute;color:var(--navy);opacity:.55;display:grid;place-items:center;transition:opacity .1s,color .1s}
+.joy .ja.l{left:8px;top:50%;transform:translateY(-50%)}
+.joy .ja.r{right:8px;top:50%;transform:translateY(-50%)}
+.joy .ja.d{bottom:6px;left:50%;transform:translateX(-50%);opacity:.35}
+.joy.l .ja.l,.joy.r .ja.r{opacity:1;color:var(--o2)}
+.joy-knob{position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;background:linear-gradient(180deg,var(--o1),var(--o2));border:4px solid #fff;box-shadow:0 5px 0 var(--od),0 8px 16px rgba(18,40,110,.35);transition:transform .12s ease-out}
+.joy.on .joy-knob{transition:none;filter:brightness(1.08)}
+.gd .joy{display:none}
+#game.touch.gd .joy{display:grid}
+#game.touch.gd .jcol{display:flex}
+#game.touch.gd .jump{display:inline-flex}
+#game.touch.gd .keys{display:none}
+.gp .joy{width:178px;height:178px}
+.gp .joy-base{width:164px;height:164px}
+.gm .hud.bl{gap:8px}
+.gm .joy{width:184px;height:184px}
+.gm .joy-base{width:168px;height:168px}
+.gp .hud.bc{bottom:calc(186px*var(--k))}
+.pwr.got{animation:pwrGot .6s ease-out}
+@keyframes pwrGot{30%{transform:scale(1.25)}60%{transform:scale(.95)}}
+/* question bar: a big white card at the top, its own band (the track starts under it) */
+.hud.qtop{left:50%;top:calc(66px*var(--k));transform:translateX(-50%) scale(var(--k));transform-origin:50% 0;z-index:12}
+.gp .hud.qtop{top:calc(166px*var(--k))}
+.qcard{width:min(860px,calc(100vw / var(--k) - 40px));height:136px;box-sizing:border-box;background:#fff;border:4px solid var(--navy);border-radius:22px;box-shadow:0 6px 0 rgba(29,35,80,.35),0 12px 22px rgba(18,40,110,.25);padding:6px 14px 8px;display:flex;flex-direction:column;align-items:stretch;gap:2px;overflow:hidden}
+.gp .qcard{width:calc(100vw / var(--k) - 24px);height:176px}
+.qhead{display:flex;align-items:center;gap:10px;min-height:28px}
+.qlead{display:inline-flex;align-items:center;gap:6px;font:900 17px var(--ui);color:var(--pd,#7c4dff);white-space:nowrap}
+.qhint{flex:1;font:700 15px var(--ui);color:var(--navy2);opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.qcard .qskip{margin-inline-start:auto}
+.qcard .qtx{flex:1 1 auto;display:flex;align-items:center;justify-content:center;text-align:center;font:600 34px/1.1 var(--fred);color:var(--navy);min-height:0}
+.qcard .qtx b.en{font:700 40px var(--fred);color:#0d47c4}
+.qcard .qtx.n .nat{font:900 34px/1.1 var(--ui);color:var(--navy)}
+.qcard .qtx.long,.qcard .qtx.long .nat{font-size:26px}
+.qcard .qtx.long b.en{font-size:30px}
+.qcard .qtx.xlong,.qcard .qtx.xlong .nat{font-size:21px}
+.qcard .qtx.wait{color:#9aa3c7}
+.gp .qcard .qtx{font-size:30px}
+.gp .qcard .qtx b.en{font-size:36px}
+.gp .qcard .qtx.n .nat{font-size:30px}
+.gp .qcard .qtx.long,.gp .qcard .qtx.long .nat{font-size:23px}
+.gp .qcard .qtx.xlong,.gp .qcard .qtx.xlong .nat{font-size:19px}
+.qopts{display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:nowrap;min-height:44px}
+.qo{display:inline-flex;align-items:center;height:42px;padding:0 18px 3px;border-radius:999px;background:linear-gradient(180deg,var(--c1),var(--c2));box-shadow:0 4px 0 var(--cd);color:#fff;font:600 26px var(--fred);white-space:nowrap;text-shadow:0 2px 0 rgba(0,0,0,.18);transition:opacity .2s,transform .2s}
+.qo.gold{color:#5a3b00;text-shadow:none}
+.qo.out{opacity:.25;transform:scale(.9);text-decoration:line-through}
+.qo.right{outline:4px solid #14b05a;outline-offset:2px}
+.qopts.many{gap:8px}
+.qopts.many .qo{font-size:21px;padding:0 12px 3px;height:38px}
+.gp .qopts{flex-wrap:wrap;row-gap:6px}
+.qcard.qnew{animation:qnew .5s ease-out}
+@keyframes qnew{0%{transform:scale(.96);box-shadow:0 0 0 8px rgba(255,200,58,.9)}100%{transform:scale(1)}}
+.qcard.shake{animation:shake .4s}
+#game.qm .rot{display:none}
+#game.qm .toast{top:calc(var(--qb,120px) + 8px)}
+/* the power-up strip: small, at the top, never blocks the game */
+.pus{position:absolute;left:50%;top:calc(84px*var(--k));transform:translateX(-50%) scale(var(--k));transform-origin:50% 0;z-index:41;pointer-events:none;display:flex;align-items:center;gap:10px;background:linear-gradient(180deg,var(--g1),var(--g2));color:#fff;border-radius:999px;padding:5px 8px 5px 18px;box-shadow:0 5px 0 var(--gd),0 10px 18px rgba(18,40,110,.25);font:900 21px var(--ui);white-space:nowrap;animation:pusIn .25s ease-out}
+.gp .pus{top:calc(var(--bandTop) + 8px)}
+#game.qm .pus{top:calc(var(--qb,120px) + 8px)}
+.pus.gold{background:linear-gradient(180deg,#ffe680,#ffb800);color:#5a3b00;box-shadow:0 5px 0 #b88400}
+.pus .pc{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.25);display:grid;place-items:center}
+.pus.gold .pc{background:#14b05a}
+.pus .pd{display:inline-flex;align-items:center;gap:4px;background:rgba(255,255,255,.22);border-radius:999px;padding:2px 10px;font-size:17px}
+.pus .pw{width:46px;height:46px;border-radius:14px;background:#fff;display:grid;place-items:center;box-shadow:inset 0 0 0 3px rgba(29,35,80,.15)}
+.pus .pw img{width:40px;height:40px;border-radius:10px;display:block}
+.pus.won .pw{animation:pwrGot .5s ease-out;box-shadow:inset 0 0 0 3px #ffc83a}
+.pus .pl{font-size:18px;padding-inline-end:10px}
+.pus .pl b{font-weight:900}
+.pus.out{opacity:0;transform:translateX(-50%) translateY(-14px) scale(var(--k));transition:opacity .3s,transform .3s}
+@keyframes pusIn{from{opacity:0;transform:translateX(-50%) translateY(-12px) scale(var(--k))}}
+/* projector board + results: distance / finish time instead of points */
+.lb .rr .s.pr{font:700 18px var(--fred);color:var(--b2);direction:ltr}
+.lb .rr .s.fin{color:#14b05a;display:inline-flex}
+.feed .fi b.fz{display:inline-flex;color:#ff9f1a}
+.pod .pp{display:inline-flex;align-items:center;gap:4px;justify-content:center}
+.pod .pp small,.rr .s small{font:700 12px var(--ui);margin-inline-start:3px}
+.rr .s{display:inline-flex;align-items:center;gap:3px}
+/* a phone host's join dock goes under the question bar */
+#game.qm .hud.jd.host{top:calc(var(--qb,120px) + 6px)}
+#game.qm.gp .hud.jd.host .jdock{margin-top:0}
+
+/* ================= 1.3.1: jump button above the down button; a bigger power-up button ================= */
+/* the jump button is now first in .jcol: landscape (column) = jump on top, down below;
+   portrait (side by side) keeps the old places: jump at the screen edge, down next to it */
+.gp .jcol{flex-direction:row}
+#game.ltr.gp .jcol{flex-direction:row-reverse}
+/* power-up button ~21% bigger (112 -> 136) + an invisible ring that widens the tap area */
+.pwr,.gp .pwr{width:136px;height:136px}
+.pwr img{width:98px;height:98px;border-radius:26px}
+.pwr .e{font-size:15px;padding:2px 11px;bottom:-8px}
+.pwr::after{content:"";position:absolute;inset:-12px;border-radius:50%}
+.pwr{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.gm .hud.bl{gap:14px}
+.gp .hud.bl{gap:18px}
