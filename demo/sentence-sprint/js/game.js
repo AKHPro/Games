@@ -1,4 +1,4 @@
-/* Sentence Sprint 1.3.6 — canvas engine (1.3: analog joystick input, a short dash after a correct answer,
+/* Sentence Sprint 1.3.7 — canvas engine (1.3: analog joystick input, a short dash after a correct answer,
    the track can sit under a top question bar in landscape too): draws the level, word bubbles and runners, runs the local
    runner's physics, and smooths the other runners from the host's snapshots (interpolation with
    dead-reckoning, so slow links still look smooth). Background tiles, atlas cells and flags are baked at
@@ -7,7 +7,8 @@
    1.3.4: Imagina's power VFX are drawn from preloaded spritesheets (229×229, feet at 256,400; flipped when
    facing left). Trap and rocket no longer share a banana icon — each uses its own power.
    1.3.6: the shield uses Imagina's redesigned 12-frame loop and plays the 8-frame, 20 fps 'shield up' pop once on
-   activation, then the loop. Low graphics skips the pop and goes straight to the loop. © 2026 Amir · Englishia */
+   activation, then the loop. Low graphics skips the pop and goes straight to the loop.
+   1.3.7: race and FX images load only when leaving the menu (low graphics skips FX sheets); FX uses WebP. © 2026 Amir · Englishia */
 import { VIEW_TOP, VIEW_H, TILE, PHYS, step } from "./level.js?v=1.3.1";
 import { disp } from "./grammar.js?v=1.3.1";
 import { RUN_FRAMES } from "./frames.js?v=1.3.1";
@@ -47,17 +48,37 @@ export const FX = {
   "rocket-proj": { img: "fx-rocket-proj", n: 8, fps: 16, loop: 1 }
 };
 const IMG = {};
-export function loadImages(base, low) {
-  const names = ["level", "level-low", "seam-l", "seam-r", "podium"];
-  for (const c of Object.keys(CHAR_COLORS)) names.push("run-" + c, "cheer-" + c, "head-" + c);
-  for (const k of PU_KEYS) names.push(PU[k].img);
-  for (const k of Object.keys(FX)) names.push(FX[k].img);
-  for (const c of RUN_FRAMES.chars || []) names.push("run-cycle/" + c);
+/* 1.3.7: load in phases so the menu is not blocked by ~8.5 MB of race/FX art.
+   phase "run" = track, characters, power icons; phase "fx" = VFX spritesheets (skipped in low graphics).
+   FX sheets prefer WebP (PNG fallback). Cache-bust with ?v=1.3.7. */
+export function loadImages(base, opts) {
+  const low = (opts && typeof opts === "object") ? !!opts.low : !!opts;
+  const phase = (opts && typeof opts === "object" && opts.phase) || "all";
+  const ver = "1.3.7";
+  const run = ["level", "level-low", "seam-l", "seam-r", "podium"];
+  for (const c of Object.keys(CHAR_COLORS)) run.push("run-" + c, "cheer-" + c, "head-" + c);
+  for (const k of PU_KEYS) run.push(PU[k].img);
+  for (const c of RUN_FRAMES.chars || []) run.push("run-cycle/" + c);
+  const fx = [];
+  if (!low) for (const k of Object.keys(FX)) fx.push(FX[k].img);
+  let names = [];
+  if (phase === "run") names = run;
+  else if (phase === "fx") names = fx;
+  else if (phase === "menu") names = [];
+  else names = run.concat(fx);
+  const isFx = new Set(Object.keys(FX).map((k) => FX[k].img));
   return Promise.all(names.map((n) => new Promise((res) => {
     if (IMG[n]) return res();
     const im = new Image(); im.decoding = "async";
-    im.onload = () => { IMG[n] = im; res(); }; im.onerror = () => res();
-    im.src = base + n + (/^level|^menu/.test(n) ? ".jpg" : /^run-cycle\//.test(n) ? ".webp" : ".png");
+    const ext = /^level|^menu/.test(n) ? ".jpg" : /^run-cycle\//.test(n) ? ".webp" : isFx.has(n) ? ".webp" : ".png";
+    im.onload = () => { IMG[n] = im; res(); };
+    im.onerror = () => {
+      if (ext === ".webp") {
+        im.onerror = () => res();
+        im.src = base + n + ".png?v=" + ver;
+      } else res();
+    };
+    im.src = base + n + ext + "?v=" + ver;
   })));
 }
 export const img = (n) => IMG[n];

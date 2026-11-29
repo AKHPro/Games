@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Grammar Maze 2 – Classroom Edition</title>
 <script src="../../js/englishia-lang.js?v=1.0" data-mount="#startScreen .card" data-prepend></script>
-<script src="../../js/bug-report.js?v=1.5" data-game="grammar-maze" data-version="2.6.4"></script>
+<script src="../../js/bug-report.js?v=1.5" data-game="grammar-maze" data-version="2.6.5"></script>
 <script src="../../js/login-gate.js?v=1.1" data-game="grammar-maze"></script>
 <script src="../../js/teacher-role.js?v=1.2" data-game="grammar-maze"></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -519,7 +519,7 @@ body.pseudo-full #app{height:100%; height:100svh; height:100dvh; padding-left:en
 
 <script src="../../js/englishia-auth.js?v=12.9"></script>
 <script>
-(function(){var demo=/\/demo\//.test(location.pathname),V="2.6.4";var c=document.querySelector("#startScreen .card")||document.querySelector(".overlay .card");if(!c)return;
+(function(){var demo=/\/demo\//.test(location.pathname),V="2.6.5";var c=document.querySelector("#startScreen .card")||document.querySelector(".overlay .card");if(!c)return;
 var d=document.createElement("p");d.id="gm-credit";d.className="noprint";d.dir="ltr";d.style.cssText="margin:14px 0 0;font-size:12px;opacity:.7;text-align:center";
 d.textContent="\u00A9 2026 Amir \u00B7 Englishia \u00B7 All rights reserved \u00B7 "+(demo?"Demo version "+V:"Version "+V);c.appendChild(d);})();
 </script>
@@ -1868,6 +1868,7 @@ function setAnswers(q,three){
 function sideText(sd){ return sd==="L"?"left":sd==="R"?"right":"straight"; }
 
 function startGame(){
+  if(window.__gmLoadHi) window.__gmLoadHi();
   refreshBank();
   const {pool}=buildPool();
   if(pool.length<2){ $("warn").textContent = settings.custom==="only" ? "Write at least 2 of your own questions first (under More options)." : "Choose more topics or question types."; return; }
@@ -2246,7 +2247,10 @@ const SPR=(function(){
   // 2.6.3: the 128 px set loads first (fast); sharp copies replace it as they arrive, so phones at DPR 3 and projectors stay crisp
   const HI=["spikes","chest","wall-face","floor","ceiling","coin"];          // 256 px
   const XL=["monster-1","monster-2","monster-3","torch","skull","coin-pile"]; // 512 px (Imagina's masters)
-  BIG.forEach(n=>load("128",n)); SMALL.forEach(n=>load("64",n)); HI.forEach(n=>load("256",n)); XL.forEach(n=>load("512",n));
+  BIG.forEach(n=>load("128",n)); SMALL.forEach(n=>load("64",n));
+  // 2.6.5: 256/512 masters wait until the player starts (or 2.5s on the start screen), so the menu is not 1.7 MB + bbox work
+  function loadHi(){ if(loadHi.ok) return; loadHi.ok=1; HI.forEach(n=>load("256",n)); XL.forEach(n=>load("512",n)); }
+  setTimeout(loadHi, 2500); window.__gmLoadHi=loadHi;
   return {
     get(n,small){ return (small?S["64"+n]:(S["512"+n]||S["256"+n]||S["128"+n]))||null; },
     on(f){ cb.push(f); },

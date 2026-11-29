@@ -19,9 +19,9 @@
    © 2026 Amir · Englishia · All rights reserved */
 import { check, pretty, disp, gloss, knownWord, GEN, LENS, findOrder, diagnose } from "./grammar.js?v=1.3.4";
 import { buildLevel } from "./level.js?v=1.3.4";
-import { createGame, loadImages, img, PU, PU_KEYS, DUR, F, CHAR_COLORS, BUBBLE, BUBBLE_GOLD } from "./game.js?v=1.3.6";
+import { createGame, loadImages, img, PU, PU_KEYS, DUR, F, CHAR_COLORS, BUBBLE, BUBBLE_GOLD } from "./game.js?v=1.3.7";
 
-const VERSION = "1.3.6", GAME_ID = "sentence-sprint", MAX_PLAYERS = 30;
+const VERSION = "1.3.7", GAME_ID = "sentence-sprint", MAX_PLAYERS = 30;
 const DEMO = /\/demo\//.test(location.pathname);
 const HUB = DEMO ? "../" : "../../";
 const URLP = new URLSearchParams(location.search);
@@ -446,6 +446,7 @@ function joinScreen(code, err) {
 
 /* ---------- 03 character + name ---------- */
 function characterScreen(o) {
+  ensureRunImages();
   let name = LS.get("ss-name", "");
   try { if (!name && window.EnglishiaAuth && EnglishiaAuth.user) name = cleanName(EnglishiaAuth.user.displayName || EnglishiaAuth.user.username); } catch (e) {}
   let ch = LS.get("ss-ch", "zik"); if (!CH[ch]) ch = "zik";
@@ -873,6 +874,7 @@ function leaveToMenu() {
 const qrAttr = () => (H ? ` role="button" tabindex="0" aria-label="${T_("הגדלת קוד ה-QR")}" title="${T_("הגדלת קוד ה-QR")}"` : "");
 const qrZoom = () => (H ? `<span class="qr-zoom">${ico("zoom-in", MOBILE ? 14 : 20, 2.8, "#fff")}</span>` : "");
 function lobbyScreen() {
+  ensureRunImages();
   show("lobby", () => {
     const d = lobbyData(), code = d.code, url = H ? joinURL() : location.origin + location.pathname + "?code=" + code;
     const shown = url.replace(/^https?:\/\//, "").replace(/\?.*$/, "").replace(/\/(index\.html)?$/, "");
@@ -1053,7 +1055,13 @@ function stopGame() {
   document.body.classList.remove("ingame");
 }
 function playersMap(st) { const m = new Map(); for (const p of st.pl) m.set(p[0], { name: p[1], ch: p[2], rank: p[9] }); return m; }
+let gameScreenWait = 0;
 function gameScreen(st, projector) {
+  if (!runImgsReady) {
+    const n = ++gameScreenWait;
+    ensureRunImages().then(() => { if (n === gameScreenWait) gameScreen(st, projector); });
+    return;
+  }
   stopGame();
   VIEW = { name: "game", render: null };
   vp.style.display = "none";
@@ -2068,11 +2076,20 @@ document.addEventListener("englishia-bugreport-resume", () => {
 document.addEventListener("englishia-bugreport-capture", () => {
   try { if (GAME && GAME.G && GAME.G.redraw) GAME.G.redraw(); } catch (e) {}
 });
+let runImgsP = null, runImgsReady = false;
+function ensureRunImages() {
+  if (!runImgsP) {
+    runImgsP = loadImages(IMG_BASE, { phase: "run" }).then(() => loadImages(IMG_BASE, { phase: "fx", low: LOW })).then(() => { runImgsReady = true; });
+  } else if (!LOW) {
+    runImgsP = runImgsP.then(() => loadImages(IMG_BASE, { phase: "fx", low: false }));
+  }
+  return runImgsP;
+}
 function boot() {
   fit();
-  loadImages(IMG_BASE);
   const code = (URLP.get("code") || "").replace(/\D/g, "").slice(0, 6);
   if (code.length === 6) {
+    ensureRunImages();
     const r = LS.get("ss-join", null);
     if (r && r.code === code && r.name && now() - (r.at || 0) < 3 * 3600e3) playerJoin(code, r.name, CH[r.ch] ? r.ch : "zik");
     else characterScreen({ code });
