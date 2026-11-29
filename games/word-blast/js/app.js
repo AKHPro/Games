@@ -1,10 +1,10 @@
 /* Word Blast 1.0 · פיצוץ מילים - English bubble shooter for the classroom (projector) and phones.
    Design: Imagina (handoff/README.md). (c) 2026 Amir · Englishia · All rights reserved */
-import { ICONS } from "./icons.js?v=1.0.1";
-import { LEVELS, levelOf, AGES, TYPES, typeOf, buildLevel, parseTeacher, TEACHER_SAMPLE, sameWord, PROMPTS_PER_LEVEL } from "./content.js?v=1.0.1";
-import { createBoard, COLORS } from "./board.js?v=1.0.1";
+import { ICONS } from "./icons.js?v=1.0.2";
+import { LEVELS, levelOf, AGES, TYPES, typeOf, buildLevel, parseTeacher, TEACHER_SAMPLE, sameWord, PROMPTS_PER_LEVEL } from "./content.js?v=1.0.2";
+import { createBoard, COLORS } from "./board.js?v=1.0.2";
 
-const VERSION = "1.0.1";
+const VERSION = "1.0.2";
 const GAME_ID = "word-blast";
 const DEMO = /\/demo\//.test(location.pathname);
 const HUB = DEMO ? "../" : "../../";
@@ -17,7 +17,7 @@ const LAYOUT = {
     stageW: 1920, stageH: 1080,
     board: { x: 455, y: 14, w: 1010, h: 962 },   // the glass play area (design px)
     prompt: { x: 455, y: 988, w: 1010, h: 84 },
-    D: 112, cols: 6,                              // bubble diameter and bubbles per row (one less on the offset rows). 1.0.1: 112 x 6 (was 140 x 7)
+    D: 112, cols: 6,                              // bubble diameter and bubbles per row (one less on the offset rows). 1.0.2: 112 x 6 (was 140 x 7)
     startRows: 3, pad: 24,                        // most rows at the start (levels ask for 2 or 3); glass padding around the grid
     cannon: 0.8, loaded: 1.0,                     // shooter sprite scale (x D) and loaded-ball size (x D)
     wordFs: 0.26, wordMin: 22, labelMax: 1.75,    // word size (x D), smallest word size in px, widest label (x D) for long words
@@ -25,7 +25,7 @@ const LAYOUT = {
   },
   phone: {
     stageW: 390,
-    D: 62, Dmin: 54, cols: 5, startRows: 2, pad: 12, // 1.0.1: 62px bubbles (was 72) in a narrower glass; D shrinks to Dmin only on short screens
+    D: 62, Dmin: 54, cols: 5, startRows: 2, pad: 12, // 1.0.2: 62px bubbles (was 72) in a narrower glass; D shrinks to Dmin only on short screens
     cannon: 0.8, loaded: 1.0, wordFs: 0.25, wordMin: 13, labelMax: 1.8,
     dangerGap: 0.8, dotGap: 0.24, speed: 125, basketW: 1.15, basketPts: 50, shooterPad: 1.36
   }
@@ -333,7 +333,7 @@ function gameScreen() {
   const cv = $("#cv");
   board = createBoard(cv, IMG, { result: onResult, sound: (k) => SFX[k] && SFX[k]() });
   board.layout(L);
-  board.reset({ colors: G.L.colors, aimHelp: G.L.aimHelp, shots: G.L.shots, rows: Math.min(G.L.rows, (MOBILE ? LAYOUT.phone : LAYOUT.desk).startRows), filler: null });   // 1.0.1: only the answer and its few wrong options carry words
+  board.reset({ colors: G.L.colors, aimHelp: G.L.aimHelp, shots: G.L.shots, rows: Math.min(G.L.rows, (MOBILE ? LAYOUT.phone : LAYOUT.desk).startRows), filler: null });   // 1.0.2: only the answer and its few wrong options carry words
   wireGame(cv);
   nextPrompt(true);
   startLoop();
@@ -387,7 +387,7 @@ const cur = () => G.prompts[G.i];
 function nextPrompt(first) {
   const p = cur(); if (!p) return;
   G.qStart = now(); G.timeLeft = G.L.timer || 0; G.wrongOnThis = false; G.usedHint = false;
-  board.setChoices(p.ans, p.wrong.slice(0, 4), 1);   // 1.0.1: one correct bubble, at most 5 words in all
+  board.setChoices(p.ans, p.wrong.slice(0, 4), 1);   // 1.0.2: one correct bubble, at most 5 words in all
   paintPrompt(); paintNext(); paintHud();
   if (!first) owlPose("idle");
 }
