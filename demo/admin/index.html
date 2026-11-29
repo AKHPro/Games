@@ -61,7 +61,7 @@
 <body>
 <header>
   <h1>🛠️ ניהול אינגלישיה</h1>
-  <div class="row"><span id="who"></span><a href="../">← לאתר (דמו)</a></div>
+  <div class="row"><span id="who"></span><a href="bugs.html" id="bugs-link" class="hidden">דיווחי תקלות</a><a href="../">← לאתר (דמו)</a></div>
 </header>
 <main>
   <div class="card" id="gate">
@@ -185,6 +185,7 @@
     if (!E.isAdmin) { $("gate-msg").textContent = "לחשבון " + (u.username || "הזה") + " אין הרשאות ניהול (החשבון אינו חשבון מנהל)."; $("gate-login").classList.add("hidden"); $("app").classList.add("hidden"); $("gate").classList.remove("hidden"); return; }
     $("gate").classList.add("hidden"); $("app").classList.remove("hidden");
     $("who").innerHTML = "מחובר/ת: " + esc(u.displayName) + " " + (E.isOwner ? '<span class="tag">בעל האתר</span>' : '<span class="tag mgr">מנהל</span>');
+    var bl = $("bugs-link"); if (bl) bl.classList.toggle("hidden", !E.isOwner);
     Array.prototype.forEach.call(document.querySelectorAll("[data-need]"), function (b) { b.classList.toggle("hidden", !E.can(b.getAttribute("data-need"))); });
     A.cleanupActivity().catch(function () {});
     R.tiers().then(function (t) { tiers = t; });

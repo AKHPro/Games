@@ -4,7 +4,7 @@
    © 2026 Amir · Englishia · All rights reserved */
 import { LEVELS, levelOf, AGES, QTYPES, buildRace, publicQ, localize } from "./questions.js";
 
-const VERSION = "1.0.7", GAME_ID = "word-race", MAX_PLAYERS = 30;
+const VERSION = "1.0.8", GAME_ID = "word-race", MAX_PLAYERS = 30;
 const DEMO = /\/demo\//.test(location.pathname);
 /* absolute (from this script's own URL) so the address bar can show /word-race/ without moving the Englishia link */
 const HUB = new URL(DEMO ? "../../" : "../../../", import.meta.url).href;

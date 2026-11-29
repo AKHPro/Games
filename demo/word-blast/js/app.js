@@ -6,7 +6,7 @@ import { LEVELS, levelOf, AGES, TYPES, typeOf, buildLevel, parseTeacher, TEACHER
 import { createBoard, COLORS } from "./board.js?v=1.1";
 import { initRoom, speedBonus, roomScore, SCORE } from "./room.js?v=1.1";
 
-const VERSION = "1.1";
+const VERSION = "1.1.1";
 const GAME_ID = "word-blast";
 const DEMO = /\/demo\//.test(location.pathname);
 const HUB = DEMO ? "../" : "../../";
@@ -683,3 +683,23 @@ const RM = initRoom({ $, $$, esc, stage, LS, SFX, ICONS, ico, IMG, VERSION, DEMO
 window.__WB = { get view() { return VIEW.name; }, get G() { return G; }, get board() { return board; }, LAYOUT, last: null, menu: () => menuScreen(), start: () => startLevel() };
 fit();
 Promise.all([loadImages(), document.fonts && document.fonts.load ? Promise.all([document.fonts.load("600 30px Fredoka"), document.fonts.load("700 30px Heebo")]).catch(() => {}) : 0]).then(() => { if (!RM.boot()) menuScreen(); });
+
+document.addEventListener("englishia-bugreport-pause", () => {
+  try {
+    if (!G || G.over || G._brPause) return;
+    G._brPause = true;
+    G._brWasPaused = !!G.paused;
+    if (!G.paused) { G.paused = true; if (board) board.frozen = true; if (!G.pauseAt) G.pauseAt = now(); }
+  } catch (e) {}
+});
+document.addEventListener("englishia-bugreport-resume", () => {
+  try {
+    if (!G || !G._brPause) return;
+    const stay = G._brWasPaused;
+    G._brPause = false;
+    if (stay) return;
+    G.paused = false;
+    if (board) board.frozen = false;
+    if (G.pauseAt) { G.pausedFor += now() - G.pauseAt; G.pauseAt = 0; }
+  } catch (e) {}
+});

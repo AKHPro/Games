@@ -1,4 +1,4 @@
-/* Sentence Sprint 1.3.1 — canvas engine (1.3: analog joystick input, a short dash after a correct answer,
+/* Sentence Sprint 1.3.2 — canvas engine (1.3: analog joystick input, a short dash after a correct answer,
    the track can sit under a top question bar in landscape too): draws the level, word bubbles and runners, runs the local
    runner's physics, and smooths the other runners from the host's snapshots (interpolation with
    dead-reckoning, so slow links still look smooth). Light by design: one background image per tile,
@@ -272,10 +272,10 @@ export function createGame(canvas, o) {
   };
 
   /* ---------- input ---------- */
-  G.jump = function () { if (!G.me || G.me.fin) return; G.buf = 0.14; };
+  G.jump = function () { if (G._held || !G.me || G.me.fin) return; G.buf = 0.14; };
   /* drop through the platform under you to the floor below (not through the ground floor) */
   G.drop = function () {
-    const me = G.me; if (!me || me.fin || !G.running || performance.now() < G.startAt) return false;
+    const me = G.me; if (G._held || !me || me.fin || !G.running || performance.now() < G.startAt) return false;
     if (!me.ground || !me.fl) { if (!me.ground && me.vy < 0) me.vy = 0; return false; }
     me.dropY = me.onY; me.dropFl = me.fl; me.ground = false; me.onY = null; me.vy = 260; me.y += 4; me.jumps = 1; o.sfx && o.sfx("drop");
     return true;
@@ -561,6 +561,7 @@ export function createGame(canvas, o) {
   let last = 0, raf = 0, acc = 0;
   function frame(ts) {
     raf = requestAnimationFrame(frame);
+    if (G._held) { draw(G._holdAt || performance.now()); return; }
     if (!last) last = ts;
     let dt = (ts - last) / 1000;
     if (G.low) { acc += dt; if (acc < 1 / 31) return; dt = acc; acc = 0; }
@@ -569,6 +570,23 @@ export function createGame(canvas, o) {
     update(dt, now); draw(now);
     G.tick++;
   }
+  /* silent freeze for the bug-report button: the picture stays as it was, no pause overlay, time is shifted on resume */
+  G.hold = function (on) {
+    if (on) {
+      if (G._held) return;
+      G._held = true; G._holdAt = performance.now(); G.input = { l: 0, r: 0, ax: 0 };
+      return;
+    }
+    if (!G._held) return;
+    const dt = performance.now() - G._holdAt, sec = dt / 1000;
+    G.startAt += dt; if (G.finAt) G.finAt += dt;
+    for (const k of Object.keys(G.eff || {})) G.eff[k] += sec;
+    for (const e of G.fx || []) if (e.t) e.t += sec;
+    const sets = []; if (G.qb) sets.push(G.qb); if (G.qbs) for (const q of G.qbs.values()) sets.push(q);
+    for (const set of sets) { if (set.born) set.born += sec; if (set.wait) set.wait += dt; if (set.doneT) set.doneT += dt; }
+    last = 0; G._held = false; G._holdAt = 0;
+  };
+  G.redraw = function () { draw(G._held ? G._holdAt : performance.now()); };
   G.start = function (startAt) { G.startAt = startAt; G.running = true; if (!raf) { last = 0; raf = requestAnimationFrame(frame); } };
   G.stop = function () { G.running = false; cancelAnimationFrame(raf); raf = 0; };
   G.progress = function (x) { return Math.max(0, Math.min(1, (x - L.start) / (L.finish - L.start))); };

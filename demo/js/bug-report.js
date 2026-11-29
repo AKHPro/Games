@@ -1,0 +1,715 @@
+/* Englishia bug report — shared side button + dialog + Firebase write.
+   Version 1.0. Include with a relative path, e.g. <script src="../js/bug-report.js?v=1.0"></script>
+   Optional: data-game="word-race" data-version="1.0.8"
+   Games may listen for "englishia-bugreport-pause" / "englishia-bugreport-resume"
+   / "englishia-bugreport-capture" (redraw before the screenshot).
+   No emoji. Relative paths only. Does not modify englishia-auth.js.
+*/
+(function (global) {
+  "use strict";
+  if (global.EnglishiaBugReport && global.EnglishiaBugReport._v) return;
+
+  var VERSION = "1.0";
+  var MAX_DESC = 300;
+  var MAX_EDGE = 960;
+  var MAX_DATA_URL = 700000;
+  var RATE_MS = 60000;
+  var SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
+  var CONFIG = (global.ENGLISHIA_FIREBASE_CONFIG) || {
+    apiKey: "AIzaSyA38gQO5qAOlApqcEYiyssa2MCJKJbyjJ0",
+    authDomain: "englishia-amirk.firebaseapp.com",
+    projectId: "englishia-amirk",
+    storageBucket: "englishia-amirk.firebasestorage.app",
+    messagingSenderId: "62739653603",
+    appId: "1:62739653603:web:bb5d73d2a343357aa536d6"
+  };
+
+  var script = document.currentScript;
+  var scriptDir = (function () {
+    try {
+      var src = script && script.src ? script.src : "";
+      return src ? src.replace(/[#?].*$/, "").replace(/[^/]+$/, "") : "";
+    } catch (e) { return ""; }
+  })();
+  var ds = (script && script.dataset) || {};
+  var cfgGame = ds.game || "";
+  var cfgVersion = ds.version || "";
+
+  /* Patch WebGL as early as possible so a later toDataURL is not blank. */
+  try {
+    var proto = (typeof HTMLCanvasElement !== "undefined") && HTMLCanvasElement.prototype;
+    if (proto && proto.getContext && !proto.getContext._engBr) {
+      var origGet = proto.getContext;
+      proto.getContext = function (type, attrs) {
+        var t = String(type || "").toLowerCase();
+        if (t === "webgl" || t === "webgl2" || t === "experimental-webgl") {
+          attrs = Object.assign({}, attrs || {}, { preserveDrawingBuffer: true });
+        }
+        return origGet.call(this, type, attrs);
+      };
+      proto.getContext._engBr = true;
+    }
+  } catch (e) {}
+
+  var CSS = ""
+    + "#eng-br-root, #eng-br-root * { box-sizing: border-box; }"
+    + "#eng-br-btn {"
+    + "  position: fixed; top: auto; left: auto; transform: none;"
+    + "  right: max(8px, env(safe-area-inset-right, 0px));"
+    + "  bottom: max(8px, env(safe-area-inset-bottom, 0px));"
+    + "  z-index: 2147480000; width: 48px; height: 48px; padding: 0;"
+    + "  border: 0; border-radius: 50%; cursor: pointer;"
+    + "  background: rgba(196, 30, 30, 0.94); color: #fff;"
+    + "  box-shadow: 0 2px 10px rgba(0,0,0,.35);"
+    + "  display: flex; align-items: center; justify-content: center;"
+    + "  -webkit-tap-highlight-color: transparent;"
+    + "}"
+    + "#eng-br-btn:hover, #eng-br-btn:focus-visible { background: #c41e1e; outline: 2px solid #ffd43b; outline-offset: 2px; }"
+    + "#eng-br-btn svg { width: 24px; height: 24px; display: block; }"
+    + "#eng-br-btn.eng-br-hide { visibility: hidden; pointer-events: none; }"
+    + "#eng-br-dlg {"
+    + "  position: fixed; inset: 0; z-index: 2147483000;"
+    + "  background: rgba(8,8,10,.62); display: flex; align-items: center; justify-content: center;"
+    + "  padding: max(12px, env(safe-area-inset-top, 0px)) 12px max(12px, env(safe-area-inset-bottom, 0px));"
+    + "  font: 20px/1.45 'Segoe UI', 'Noto Sans Hebrew', Arial, sans-serif; color: #1d1a16; direction: rtl;"
+    + "}"
+    + "#eng-br-dlg[hidden], #eng-br-btn[hidden] { display: none !important; }"
+    + "#eng-br-card {"
+    + "  background: #fffaf0; color: #1d1a16; width: min(520px, 100%);"
+    + "  max-height: 100%; overflow: auto; border-radius: 20px;"
+    + "  padding: 18px 18px 16px; box-shadow: 0 10px 40px rgba(0,0,0,.4);"
+    + "}"
+    + "#eng-br-card h2 { margin: 0 0 10px; font-size: 24px; line-height: 1.3; }"
+    + "#eng-br-preview {"
+    + "  display: block; width: auto; height: auto; max-width: 100%; max-height: 220px;"
+    + "  object-fit: contain; background: #1d1a16; border-radius: 12px;"
+    + "  margin: 0 auto 8px;"
+    + "}"
+    + "#eng-br-noshot { background: #eee6d4; border-radius: 12px; padding: 18px; text-align: center; color: #5b5348; margin-bottom: 8px; }"
+    + "#eng-br-card textarea {"
+    + "  width: 100%; min-height: 110px; font: 20px/1.4 inherit; padding: 10px 12px;"
+    + "  border: 2px solid #d9c9a8; border-radius: 12px; resize: vertical; background: #fff;"
+    + "}"
+    + "#eng-br-card textarea:focus { outline: 3px solid #ef8f1e; border-color: #ef8f1e; }"
+    + "#eng-br-count { font-size: 16px; color: #5b5348; text-align: left; direction: ltr; margin: 4px 0 10px; }"
+    + "#eng-br-count.over { color: #a51111; font-weight: 700; }"
+    + "#eng-br-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }"
+    + "#eng-br-row button, #eng-br-shotbtns button, #eng-br-shotbtns label {"
+    + "  font: 700 18px/1.2 inherit; min-height: 48px; padding: 10px 16px; border: 0; border-radius: 14px; cursor: pointer;"
+    + "}"
+    + "#eng-br-send { background: #ef8f1e; color: #fff; box-shadow: 0 3px 0 #a85d0b; }"
+    + "#eng-br-send:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; }"
+    + "#eng-br-cancel { background: #e8dcc4; color: #2b2418; box-shadow: 0 3px 0 #b9a782; }"
+    + "#eng-br-shotbtns { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }"
+    + "#eng-br-shotbtns button, #eng-br-shotbtns label { background: #fff; border: 2px solid #d9c9a8; color: #2b2418; min-height: 42px; font-size: 16px; display: inline-flex; align-items: center; }"
+    + "#eng-br-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }"
+    + "#eng-br-msg { margin: 8px 0 0; font-weight: 700; min-height: 1.2em; }"
+    + "#eng-br-msg.ok { color: #14532d; }"
+    + "#eng-br-msg.err { color: #8a1c12; }"
+    + "#eng-br-toast {"
+    + "  position: fixed; bottom: max(20px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);"
+    + "  z-index: 2147483600; background: #14532d; color: #fff; font: 700 18px/1.3 'Segoe UI', Arial, sans-serif;"
+    + "  padding: 12px 20px; border-radius: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.35); direction: rtl;"
+    + "}";
+
+  var BUG_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true">'
+    + '<path d="M12 5v9" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>'
+    + '<circle cx="12" cy="18.2" r="1.85" fill="#fff"/>'
+    + "</svg>";
+
+  var mockWriter = null;
+  var mockList = null;
+  var sdkP = null;
+  var h2cP = null;
+  var openState = null;
+  var lastFocus = null;
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function isAdminPage() {
+    try { return /\/admin\//.test(location.pathname || ""); } catch (e) { return false; }
+  }
+  function localHost() {
+    return /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  }
+  function emuOn() {
+    if (global.EnglishiaAuth && global.EnglishiaAuth.emulator) return true;
+    try { return localHost() && (sessionStorage.getItem("englishia.emu") === "1" || /[?&]emu=1\b/.test(location.search)); } catch (e) { return false; }
+  }
+  function fire(name, extra) {
+    /* Games should freeze silently (no pause overlay) so the screenshot stays clean. */
+    try { document.dispatchEvent(new CustomEvent(name, { detail: extra || {} })); } catch (e) {}
+    var hooks = global.EnglishiaBugReportHooks;
+    if (hooks) {
+      var fn = hooks[name.replace("englishia-bugreport-", "")] || hooks[name];
+      if (typeof fn === "function") { try { fn(extra); } catch (err) {} }
+    }
+  }
+  function waitFrames(n) {
+    n = n || 2;
+    return new Promise(function (res) {
+      function step(i) {
+        if (i >= n) return res();
+        requestAnimationFrame(function () { step(i + 1); });
+      }
+      step(0);
+    });
+  }
+  function gameInfo() {
+    var E = global.EnglishiaAuth;
+    var id = cfgGame || "";
+    var ver = cfgVersion || "";
+    if (!id && E && E.gameId) id = E.gameId;
+    if (!id && typeof global.GAME_ID === "string") id = global.GAME_ID;
+    if (!ver && typeof global.VERSION === "string") ver = global.VERSION;
+    if (!id) {
+      var path = (location.pathname || "").replace(/\/+$/, "");
+      var parts = path.split("/").filter(Boolean);
+      if (parts.length) {
+        var last = parts[parts.length - 1];
+        if (last === "demo" || last === "" || last === "index.html") id = "englishia";
+        else id = last;
+        if (id === "index.html" && parts.length >= 2) id = parts[parts.length - 2];
+      } else id = "englishia";
+    }
+    if (id === "index.html") id = "englishia";
+    return { gameId: String(id).slice(0, 40), gameVersion: String(ver || "").slice(0, 24) };
+  }
+  function studentInfo() {
+    var E = global.EnglishiaAuth;
+    var u = E && E.user;
+    if (u && (u.displayName || u.username || u.uid)) {
+      return {
+        uid: u.uid || "",
+        studentName: String(u.displayName || u.username || "אורח").slice(0, 20) || "אורח",
+        username: String(u.username || "").slice(0, 15)
+      };
+    }
+    return { uid: "", studentName: "אורח", username: "" };
+  }
+  function roomCode() {
+    try {
+      if (typeof global.EnglishiaBugRoom === "string" && global.EnglishiaBugRoom) return String(global.EnglishiaBugRoom).slice(0, 40);
+      var params = new URLSearchParams(location.search);
+      var q = params.get("code") || params.get("room") || "";
+      if (q) return String(q).slice(0, 40);
+      var el = $("roomCode");
+      if (el) {
+        var t = (el.textContent || "").replace(/\s+/g, "").trim();
+        if (t) return t.slice(0, 40);
+      }
+      var G = global.G;
+      if (G && G.room && G.room.code) return String(G.room.code).slice(0, 40);
+    } catch (e) {}
+    return "";
+  }
+  function injectCss() {
+    if ($("eng-br-css")) return;
+    var s = document.createElement("style");
+    s.id = "eng-br-css";
+    s.textContent = CSS;
+    document.head.appendChild(s);
+  }
+
+  var placeTimer = 0;
+  var placeStarted = false;
+  function readSafe() {
+    var probe = $("eng-br-safe");
+    if (!probe) {
+      probe = document.createElement("div");
+      probe.id = "eng-br-safe";
+      probe.setAttribute("aria-hidden", "true");
+      probe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;padding-right:env(safe-area-inset-right,0px);padding-bottom:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none";
+      (document.body || document.documentElement).appendChild(probe);
+    }
+    var cs = getComputedStyle(probe);
+    return { right: parseFloat(cs.paddingRight) || 0, bottom: parseFloat(cs.paddingBottom) || 0 };
+  }
+  function rectsOverlap(a, b, gap) {
+    gap = gap || 0;
+    return a.left < b.right + gap && a.right > b.left - gap && a.top < b.bottom + gap && a.bottom > b.top - gap;
+  }
+  function visibleBox(el) {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.id === "eng-br-btn" || el.id === "eng-br-root" || el.id === "eng-br-safe") return null;
+    if (el.closest && el.closest("#eng-br-root")) return null;
+    var st = getComputedStyle(el);
+    if (st.display === "none" || st.visibility === "hidden" || st.pointerEvents === "none") return null;
+    if (parseFloat(st.opacity || "1") < 0.15) return null;
+    var r = el.getBoundingClientRect();
+    if (r.width < 12 || r.height < 12) return null;
+    return r;
+  }
+  /* Known bottom-right / bottom game controls, plus a generic pass over obvious UI. */
+  var CONTROL_SEL = [
+    ".jump", ".down", ".hud.jd", ".hud.br", ".jdock", ".keys",
+    ".choice", ".choices", "#btnL", "#btnR", "#btnM", "#pauseBtn",
+    "#bSwap", "#bHint", "#bExit", ".exitbtn",
+    "button", "[role='button']", "a.eng-hub-btn"
+  ].join(",");
+  function placeButton() {
+    var btn = $("eng-br-btn");
+    if (!btn || btn.hidden || btn.classList.contains("eng-br-hide")) return;
+    if (openState && openState.open) return;
+    var vw = window.innerWidth || document.documentElement.clientWidth || 0;
+    var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    if (!vw || !vh) return;
+    var safe = readSafe();
+    var pad = 8;
+    var size = btn.offsetWidth || 48;
+    var gap = 8;
+    var right = pad + safe.right;
+    var bottom = pad + safe.bottom;
+    btn.style.top = "auto";
+    btn.style.left = "auto";
+    btn.style.transform = "none";
+    btn.style.right = right + "px";
+    btn.style.bottom = bottom + "px";
+    var br = btn.getBoundingClientRect();
+    var need = bottom;
+    var nodes;
+    try { nodes = document.querySelectorAll(CONTROL_SEL); } catch (e) { nodes = []; }
+    for (var i = 0; i < nodes.length; i++) {
+      var r = visibleBox(nodes[i]);
+      if (!r) continue;
+      if (r.width > vw * 0.9 && r.height > vh * 0.45) continue;
+      if (r.bottom < vh * 0.5) continue;
+      if (r.right < br.left - gap || r.left > br.right + gap) continue;
+      if (r.bottom < vh * 0.5) continue;
+      if (r.bottom <= br.top + 1) continue;
+      var raise = (vh - r.top) + gap;
+      if (raise > need) need = raise;
+    }
+    var maxBottom = Math.min(Math.floor(vh * 0.55), vh - size - pad);
+    if (need > maxBottom) need = maxBottom;
+    if (need < bottom) need = bottom;
+    btn.style.bottom = need + "px";
+  }
+  function schedulePlace() {
+    if (placeTimer) cancelAnimationFrame(placeTimer);
+    placeTimer = requestAnimationFrame(function () { placeTimer = 0; placeButton(); });
+  }
+  function startPlacing() {
+    if (placeStarted) { schedulePlace(); return; }
+    placeStarted = true;
+    schedulePlace();
+    window.addEventListener("resize", schedulePlace);
+    window.addEventListener("orientationchange", schedulePlace);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", schedulePlace);
+      window.visualViewport.addEventListener("scroll", schedulePlace);
+    }
+    try {
+      var mo = new MutationObserver(function () { schedulePlace(); });
+      mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "hidden"] });
+    } catch (e) {}
+    setInterval(schedulePlace, 1000);
+  }
+
+  function ensureUi() {
+    injectCss();
+    if ($("eng-br-root")) return;
+    var root = document.createElement("div");
+    root.id = "eng-br-root";
+    root.innerHTML = ""
+      + '<button type="button" id="eng-br-btn" aria-label="דיווח על תקלה" title="דיווח על תקלה">' + BUG_SVG + "</button>"
+      + '<div id="eng-br-dlg" hidden dir="rtl" lang="he" role="dialog" aria-modal="true" aria-labelledby="eng-br-title">'
+      + '  <div id="eng-br-card">'
+      + "    <h2 id=\"eng-br-title\">דיווח על תקלה</h2>"
+      + '    <img id="eng-br-preview" alt="תצוגה מקדימה של הצילום" hidden>'
+      + '    <div id="eng-br-noshot" hidden>בלי צילום מסך</div>'
+      + '    <div id="eng-br-shotbtns">'
+      + '      <button type="button" id="eng-br-remove">הסרת הצילום</button>'
+      + '      <label for="eng-br-file">החלפה בתמונה מהטלפון</label>'
+      + '      <input id="eng-br-file" type="file" accept="image/*">'
+      + "    </div>"
+      + '    <label for="eng-br-desc">מה קרה?</label>'
+      + '    <textarea id="eng-br-desc" maxlength="' + MAX_DESC + '" placeholder="כתבו בקצרה מה לא עבד"></textarea>'
+      + '    <div id="eng-br-count">0 / ' + MAX_DESC + "</div>"
+      + '    <div id="eng-br-row">'
+      + '      <button type="button" id="eng-br-send">שלח</button>'
+      + '      <button type="button" id="eng-br-cancel">ביטול</button>'
+      + "    </div>"
+      + '    <p id="eng-br-msg" role="status"></p>'
+      + "  </div>"
+      + "</div>";
+    (document.body || document.documentElement).appendChild(root);
+    $("eng-br-btn").addEventListener("click", function () { openDialog(); });
+    $("eng-br-cancel").addEventListener("click", function () { closeDialog(); });
+    $("eng-br-send").addEventListener("click", function () { submit(); });
+    $("eng-br-remove").addEventListener("click", function () { setShot(""); });
+    $("eng-br-file").addEventListener("change", function (e) {
+      var f = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () {
+        compress(String(rd.result || "")).then(setShot).catch(function () {
+          setMsg("לא הצלחתי לקרוא את התמונה.", true);
+        });
+      };
+      rd.readAsDataURL(f);
+    });
+    $("eng-br-desc").addEventListener("input", onDesc);
+    $("eng-br-dlg").addEventListener("keydown", function (e) {
+      if (e.key === "Escape") { e.preventDefault(); closeDialog(); }
+    });
+  }
+  function setMsg(text, err) {
+    var el = $("eng-br-msg");
+    if (!el) return;
+    el.textContent = text || "";
+    el.className = text ? (err ? "err" : "ok") : "";
+  }
+  function setShot(dataUrl) {
+    if (!openState) return;
+    openState.shot = dataUrl || "";
+    var img = $("eng-br-preview"), no = $("eng-br-noshot"), rm = $("eng-br-remove");
+    if (openState.shot) {
+      img.src = openState.shot;
+      img.hidden = false;
+      no.hidden = true;
+      if (rm) rm.disabled = false;
+    } else {
+      img.removeAttribute("src");
+      img.hidden = true;
+      no.hidden = false;
+      if (rm) rm.disabled = true;
+    }
+  }
+  function onDesc() {
+    var t = $("eng-br-desc");
+    var n = (t && t.value || "").length;
+    var c = $("eng-br-count");
+    if (c) {
+      c.textContent = n + " / " + MAX_DESC;
+      c.classList.toggle("over", n > MAX_DESC);
+    }
+    var send = $("eng-br-send");
+    if (send && openState && !openState.sending) {
+      send.disabled = n < 1 || n > MAX_DESC;
+    }
+  }
+  function rateKey(uid) {
+    return "englishia.bugReport.lastAt." + (uid || "guest");
+  }
+  function remainingWait(uid) {
+    try {
+      var raw = localStorage.getItem(rateKey(uid));
+      var t = raw ? +raw : 0;
+      var left = RATE_MS - (Date.now() - t);
+      return left > 0 ? left : 0;
+    } catch (e) { return 0; }
+  }
+  function markSent(uid) {
+    try { localStorage.setItem(rateKey(uid), String(Date.now())); } catch (e) {}
+  }
+
+  function loadHtml2Canvas() {
+    if (global.html2canvas) return Promise.resolve(global.html2canvas);
+    if (h2cP) return h2cP;
+    h2cP = new Promise(function (res, rej) {
+      var s = document.createElement("script");
+      s.src = scriptDir + "html2canvas.min.js";
+      s.onload = function () {
+        if (global.html2canvas) res(global.html2canvas);
+        else rej(new Error("html2canvas-missing"));
+      };
+      s.onerror = function () { rej(new Error("html2canvas-load")); };
+      document.head.appendChild(s);
+    });
+    return h2cP;
+  }
+  function canvasShot() {
+    var nodes = document.querySelectorAll("canvas");
+    var best = null, bestA = 0;
+    for (var i = 0; i < nodes.length; i++) {
+      var c = nodes[i];
+      var r = c.getBoundingClientRect();
+      var a = Math.max(0, r.width) * Math.max(0, r.height);
+      if (a > bestA && r.width >= 40 && r.height >= 40) { best = c; bestA = a; }
+    }
+    if (!best) return "";
+    try { return best.toDataURL("image/png"); } catch (e) { return ""; }
+  }
+  function capture() {
+    var btn = $("eng-br-btn");
+    if (btn) btn.classList.add("eng-br-hide");
+    fire("englishia-bugreport-capture");
+    return waitFrames(3).then(function () {
+      return loadHtml2Canvas().then(function (h2c) {
+        var w = window.innerWidth || document.documentElement.clientWidth || 1;
+        var h = window.innerHeight || document.documentElement.clientHeight || 1;
+        var sx = window.scrollX || window.pageXOffset || 0;
+        var sy = window.scrollY || window.pageYOffset || 0;
+        return h2c(document.documentElement, {
+          useCORS: true,
+          allowTaint: true,
+          logging: false,
+          width: w,
+          height: h,
+          windowWidth: w,
+          windowHeight: h,
+          x: sx,
+          y: sy,
+          scrollX: -sx,
+          scrollY: -sy,
+          scale: Math.min(1, MAX_EDGE / Math.max(w, h, 1)),
+          ignoreElements: function (el) {
+            return !!(el && (el.id === "eng-br-root" || (el.closest && el.closest("#eng-br-root"))));
+          }
+        }).then(function (cv) { return cv.toDataURL("image/png"); });
+      }).catch(function () { return canvasShot(); });
+    }).then(function (url) {
+      if (!url || url.length < 100) url = canvasShot();
+      if (!url) return "";
+      return compress(url);
+    }).finally(function () {
+      /* Stay hidden while the dialog is open so the button cannot sit over שלח/ביטול. */
+      if (!(openState && openState.open) && btn) btn.classList.remove("eng-br-hide");
+    });
+  }
+  function compress(dataUrl) {
+    return new Promise(function (resolve, reject) {
+      if (!dataUrl) return resolve("");
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          var scale = Math.min(1, MAX_EDGE / Math.max(w, h, 1));
+          var cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+          var c = document.createElement("canvas");
+          c.width = cw; c.height = ch;
+          var ctx = c.getContext("2d");
+          ctx.fillStyle = "#111";
+          ctx.fillRect(0, 0, cw, ch);
+          ctx.drawImage(img, 0, 0, cw, ch);
+          var q = 0.72, out = "";
+          for (var i = 0; i < 8; i++) {
+            out = c.toDataURL("image/jpeg", q);
+            if (out.length <= MAX_DATA_URL) break;
+            if (q > 0.45) { q -= 0.12; continue; }
+            cw = Math.max(1, Math.round(cw * 0.8));
+            ch = Math.max(1, Math.round(ch * 0.8));
+            var n = document.createElement("canvas");
+            n.width = cw; n.height = ch;
+            n.getContext("2d").drawImage(c, 0, 0, cw, ch);
+            c = n;
+            q = 0.62;
+          }
+          if (out.length > MAX_DATA_URL) out = "";
+          resolve(out);
+        } catch (e) { reject(e); }
+      };
+      img.onerror = function () { reject(new Error("image")); };
+      img.src = dataUrl;
+    });
+  }
+
+  function openDialog() {
+    if (openState && openState.open) return;
+    ensureUi();
+    lastFocus = document.activeElement;
+    openState = { open: true, shot: "", sending: false, paused: true };
+    fire("englishia-bugreport-pause");
+    var dlg = $("eng-br-dlg");
+    var btn = $("eng-br-btn");
+    if (btn) btn.classList.add("eng-br-hide");
+    setMsg("");
+    $("eng-br-desc").value = "";
+    onDesc();
+    setShot("");
+    capture().then(function (url) {
+      if (openState && openState.open) setShot(url || "");
+    }).catch(function () {
+      if (openState && openState.open) setShot("");
+    }).then(function () {
+      dlg.hidden = false;
+      try { $("eng-br-desc").focus(); } catch (e) {}
+    });
+  }
+  function closeDialog() {
+    var st = openState;
+    openState = null;
+    var dlg = $("eng-br-dlg");
+    if (dlg) dlg.hidden = true;
+    var btn = $("eng-br-btn");
+    if (btn) btn.classList.remove("eng-br-hide");
+    setMsg("");
+    schedulePlace();
+    if (st && st.paused) fire("englishia-bugreport-resume");
+    if (lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) {} }
+  }
+  function toast(text) {
+    var t = document.createElement("div");
+    t.id = "eng-br-toast";
+    t.textContent = text;
+    document.body.appendChild(t);
+    setTimeout(function () { t.remove(); }, 2200);
+  }
+
+  function loadSdk() {
+    if (sdkP) return sdkP;
+    sdkP = Promise.all([
+      import(SDK + "firebase-app.js"),
+      import(SDK + "firebase-auth.js"),
+      import(SDK + "firebase-firestore.js")
+    ]);
+    return sdkP;
+  }
+  function connectEmu(A, F, auth, db) {
+    if (!emuOn()) return;
+    try { A.connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true }); } catch (e) {}
+    try { F.connectFirestoreEmulator(db, "127.0.0.1", 8085); } catch (e) {}
+  }
+  function getDbForUser() {
+    return loadSdk().then(function (m) {
+      var appM = m[0], A = m[1], F = m[2];
+      var main = appM.getApps().filter(function (a) { return a.name === "englishia"; })[0]
+        || appM.initializeApp(CONFIG, "englishia");
+      var auth = A.getAuth(main);
+      var db;
+      try { db = F.initializeFirestore(main, { experimentalForceLongPolling: true }); } catch (e) { db = F.getFirestore(main); }
+      connectEmu(A, F, auth, db);
+      var user = auth.currentUser;
+      if (user) return { A: A, F: F, auth: auth, db: db, user: user, guest: false };
+      var ready = (global.EnglishiaAuth && global.EnglishiaAuth.ready) ? global.EnglishiaAuth.ready() : Promise.resolve();
+      return Promise.resolve(ready).catch(function () {}).then(function () {
+        user = auth.currentUser;
+        if (user) return { A: A, F: F, auth: auth, db: db, user: user, guest: false };
+        var bugs = appM.getApps().filter(function (a) { return a.name === "englishia-bugs"; })[0]
+          || appM.initializeApp(CONFIG, "englishia-bugs");
+        var bAuth = A.getAuth(bugs);
+        var bDb;
+        try { bDb = F.initializeFirestore(bugs, { experimentalForceLongPolling: true }); } catch (e) { bDb = F.getFirestore(bugs); }
+        connectEmu(A, F, bAuth, bDb);
+        if (bAuth.currentUser) return { A: A, F: F, auth: bAuth, db: bDb, user: bAuth.currentUser, guest: true };
+        return A.signInAnonymously(bAuth).then(function (cred) {
+          return { A: A, F: F, auth: bAuth, db: bDb, user: cred.user, guest: true };
+        });
+      });
+    });
+  }
+  function payload(uid, name, username) {
+    var g = gameInfo();
+    var desc = String($("eng-br-desc") && $("eng-br-desc").value || "").trim();
+    if (desc.length > MAX_DESC) desc = desc.slice(0, MAX_DESC);
+    var shot = (openState && openState.shot) || "";
+    return {
+      uid: uid,
+      studentName: String(name || "אורח").slice(0, 20) || "אורח",
+      username: String(username || "").slice(0, 15),
+      gameId: g.gameId,
+      gameVersion: g.gameVersion,
+      description: desc,
+      screenshot: shot,
+      hasScreenshot: !!shot,
+      userAgent: String(navigator.userAgent || "").slice(0, 400),
+      screen: String((screen && screen.width) || window.innerWidth) + "x" + String((screen && screen.height) || window.innerHeight),
+      roomCode: roomCode(),
+      status: "open",
+      source: /\/demo\//.test(location.pathname) ? "demo" : "site",
+      createdAt: null
+    };
+  }
+  function submit() {
+    if (!openState || openState.sending) return;
+    var desc = String($("eng-br-desc") && $("eng-br-desc").value || "").trim();
+    if (!desc) { setMsg("כתבו בקצרה מה קרה.", true); return; }
+    if (desc.length > MAX_DESC) { setMsg("התיאור ארוך מדי (עד " + MAX_DESC + " תווים).", true); return; }
+    var stu = studentInfo();
+    var wait = remainingWait(stu.uid || "guest");
+    if (wait > 0) {
+      setMsg("אפשר לשלוח דיווח אחד בדקה. נסו שוב בעוד " + Math.ceil(wait / 1000) + " שניות.", true);
+      return;
+    }
+    openState.sending = true;
+    $("eng-br-send").disabled = true;
+    setMsg("שולח…");
+    var write = mockWriter ? Promise.resolve(mockWriter(payload(stu.uid || "guest", stu.studentName, stu.username)))
+      : getDbForUser().then(function (ctx) {
+        var F = ctx.F, db = ctx.db, user = ctx.user;
+        var data = payload(user.uid, stu.studentName, stu.username);
+        data.uid = user.uid;
+        data.createdAt = F.serverTimestamp();
+        var batch = F.writeBatch(db);
+        batch.set(F.doc(db, "bugReportMeta", user.uid), { lastAt: F.serverTimestamp() });
+        batch.set(F.doc(F.collection(db, "bugReports")), data);
+        return batch.commit();
+      });
+    write.then(function () {
+      markSent(stu.uid || "guest");
+      setMsg("הדיווח נשלח. תודה.", false);
+      toast("הדיווח נשלח. תודה.");
+      setTimeout(function () { closeDialog(); }, 700);
+    }).catch(function (e) {
+      var code = (e && (e.code || e.message)) || "";
+      var msg = "השליחה נכשלה. בדקו את החיבור ונסו שוב.";
+      if (String(code).indexOf("permission") !== -1) msg = "השרת עדיין לא מאשר דיווחים (כללי האבטחה). הדיווח לא נשמר.";
+      if (String(code).indexOf("admin-restricted-operation") !== -1 || String(code).indexOf("operation-not-allowed") !== -1 || String(code).indexOf("auth/admin") !== -1) {
+        msg = "דיווח כאורח עדיין לא פעיל בשרת. התחברו לחשבון אינגלישיה ונסו שוב.";
+      }
+      setMsg(msg, true);
+      if (openState) openState.sending = false;
+      onDesc();
+    });
+  }
+
+  function listReports() {
+    if (mockList) return Promise.resolve(mockList());
+    return getDbForUser().then(function (ctx) {
+      var F = ctx.F, db = ctx.db;
+      var q = F.query(F.collection(db, "bugReports"), F.orderBy("createdAt", "desc"));
+      return F.getDocs(q).then(function (snap) {
+        var out = [];
+        snap.forEach(function (doc) {
+          var d = doc.data() || {};
+          d.id = doc.id;
+          out.push(d);
+        });
+        return out;
+      });
+    });
+  }
+  function markDone(id, done) {
+    if (mockList && mockWriter) return Promise.resolve(mockWriter({ op: "done", id: id, done: done }));
+    return getDbForUser().then(function (ctx) {
+      var F = ctx.F, db = ctx.db;
+      return F.updateDoc(F.doc(db, "bugReports", id), {
+        status: done ? "done" : "open",
+        resolvedAt: done ? F.serverTimestamp() : null
+      });
+    });
+  }
+
+  function boot() {
+    if (isAdminPage()) return;
+    ensureUi();
+    startPlacing();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+
+  global.EnglishiaBugReport = {
+    _v: VERSION,
+    version: VERSION,
+    open: openDialog,
+    close: closeDialog,
+    setGame: function (id, ver) { if (id) cfgGame = id; if (ver != null) cfgVersion = ver; },
+    gameInfo: gameInfo,
+    studentInfo: studentInfo,
+    roomCode: roomCode,
+    listReports: listReports,
+    markDone: markDone,
+    compress: compress,
+    useMock: function (opts) {
+      mockWriter = opts && opts.write || null;
+      mockList = opts && opts.list || null;
+    },
+    placeButton: placeButton
+  };
+})(window);

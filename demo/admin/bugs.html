@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>דיווחי תקלות · אינגלישיה</title>
+<link rel="icon" href="../../assets/icons/icon-32.png" type="image/png">
+<style>
+  body{margin:0;background:#14181f;color:#1d1a16;font:20px/1.45 'Segoe UI',Arial,'Noto Sans Hebrew',sans-serif}
+  header{background:#1d1a16;color:#ffd43b;padding:14px 22px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  header h1{margin:0;font-size:28px;display:flex;align-items:center;gap:10px}
+  header h1 svg{width:32px;height:32px;flex:none}
+  header a{color:#ffe9a0}
+  main{max-width:1100px;margin:18px auto;padding:0 14px}
+  .card{background:#fffaf0;border-radius:20px;padding:18px 20px;margin-bottom:16px;box-shadow:0 6px 24px rgba(0,0,0,.3)}
+  .hint{font-size:17px;color:#5b5348;margin:2px 0 8px}
+  .btn{font-weight:700;font-size:20px;line-height:1.2;font-family:inherit;min-height:50px;padding:10px 18px;border:0;border-radius:14px;background:#e8dcc4;color:#2b2418;cursor:pointer;box-shadow:0 3px 0 #b9a782}
+  .btn.main{background:#ef8f1e;color:#fff;box-shadow:0 3px 0 #a85d0b}
+  .btn.sm{font-size:17px;min-height:40px;padding:6px 12px}
+  .hidden{display:none}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+  select.f,input.f{font-size:20px;padding:10px 12px;border:2px solid #d9c9a8;border-radius:12px;background:#fff;max-width:100%}
+  .msg{border-radius:12px;padding:10px 14px;margin-top:10px;font-weight:700}
+  .msg.ok{background:#ddf5e1;color:#14532d}.msg.err{background:#ffe1dc;color:#8a1c12}
+  .report{background:#fff;border:2px solid #eadcbf;border-radius:16px;padding:14px;margin:12px 0;display:grid;grid-template-columns:160px 1fr;gap:14px}
+  .report.done{opacity:.72}
+  .thumb{width:160px;height:120px;object-fit:contain;background:#1d1a16;border-radius:10px;cursor:zoom-in;display:block}
+  .nothumb{width:160px;height:120px;background:#eee6d4;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#5b5348;font-size:16px;text-align:center}
+  .meta{font-size:16px;color:#5b5348;margin:0 0 6px}
+  .report h3{margin:0 0 6px;font-size:22px}
+  .desc{white-space:pre-wrap;word-break:break-word}
+  .tag{display:inline-block;border-radius:999px;padding:2px 10px;font-size:15px;font-weight:700;background:#fff3bf;color:#7a4b00}
+  .tag.done{background:#d3f9d8;color:#14532d}
+  #gate{text-align:center}
+  #lightbox{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px;cursor:zoom-out}
+  #lightbox[hidden]{display:none}
+  #lightbox img{max-width:100%;max-height:100%;border-radius:8px;background:#111}
+  @media (max-width:700px){
+    .report{grid-template-columns:1fr}
+    .thumb,.nothumb{width:100%;height:180px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6L5 3M16 6l3-3M8 18l-3 3M16 18l3 3"/><rect x="7" y="7" width="10" height="10" rx="4"/><path d="M12 7V4M4 12h3M17 12h3M12 12v5M9 12c0 2 .5 3.5 3 3.5S15 14 15 12"/></svg>
+    דיווחי תקלות
+  </h1>
+  <div class="row"><span id="who"></span><a href="index.html">לעמוד הניהול</a><a href="../">לאתר (דמו)</a></div>
+</header>
+<main>
+  <div class="card" id="gate">
+    <h2>כניסת מנהל</h2>
+    <p class="hint" id="gate-msg">טוען…</p>
+    <button class="btn main hidden" id="gate-login">התחברות</button>
+  </div>
+  <div id="app" class="hidden">
+    <div class="card">
+      <p class="hint">רק בעל האתר רואה את הדיווחים. התלמידים לא רואים דיווחים של אחרים. הרשימה מהחדש לישן.</p>
+      <div class="row">
+        <label>משחק: <select class="f" id="f-game"><option value="">הכל</option></select></label>
+        <label>תלמיד/ה: <input class="f" id="f-student" type="search" placeholder="שם או שם משתמש"></label>
+        <label>סטטוס: <select class="f" id="f-status">
+          <option value="open">פתוחים</option>
+          <option value="all">הכל</option>
+          <option value="done">טופלו</option>
+        </select></label>
+        <button class="btn" id="reload" type="button">רענון</button>
+      </div>
+      <div id="list">טוען…</div>
+    </div>
+  </div>
+</main>
+<div id="lightbox" hidden><img alt="צילום מסך מוגדל"></div>
+<script>
+/* Local test hook only. Never runs on englishia.app. Fake student names only. */
+(function () {
+  if (!/[?&]mock=1\b/.test(location.search) || !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
+  var titles = { englishia: "אתר אינגלישיה", "grammar-maze": "מבוך הדקדוק", "word-blast": "פיצוץ מילים", "sentence-sprint": "ספרינט המשפטים", "word-race": "מירוץ המילים", "word-detective": "בלש המילים", "mila-quest": "מילה קווסט" };
+  window.EnglishiaAuth = {
+    version: "12.9",
+    user: { uid: "owner-test", displayName: "Amir", username: "amir" },
+    isOwner: true, isAdmin: true, roleState: "ok", gameTitles: titles,
+    init: function () {}, ready: function () { return Promise.resolve(); },
+    onChange: function () {}, openLogin: function () {}
+  };
+  window.__BUG_MOCK_SEED = function (BR) {
+    var FAKE = window.__BUG_MOCK_DATA || [
+      { id: "r1", studentName: "דנה לוי", username: "dana", uid: "fake-dana", gameId: "grammar-maze", gameVersion: "2.6.3", description: "המפלצת נתקעה אחרי תשובה נכונה", screenshot: "", hasScreenshot: false, userAgent: "Mozilla/5.0 TestPhone", screen: "390x844", roomCode: "AB12CD", status: "open", createdAt: new Date("2026-11-29T17:40:00+02:00") },
+      { id: "r2", studentName: "יוסי כהן", username: "yossi", uid: "fake-yossi", gameId: "sentence-sprint", gameVersion: "1.3.2", description: "כפתור הקפיצה לא מגיב במסך לרוחב", screenshot: "", hasScreenshot: false, userAgent: "Mozilla/5.0 TestTablet", screen: "844x390", roomCode: "", status: "open", createdAt: new Date("2026-11-29T16:15:00+02:00") },
+      { id: "r3", studentName: "נעם בר", username: "noam", uid: "fake-noam", gameId: "word-blast", gameVersion: "1.1.1", description: "הניקוד לא נשמר", screenshot: "", hasScreenshot: true, userAgent: "Mozilla/5.0 TestPhone", screen: "412x915", roomCode: "QZ99", status: "done", createdAt: new Date("2026-11-28T19:05:00+02:00") }
+    ];
+    window.__BUG_MOCK_DATA = FAKE;
+    BR.useMock({
+      list: function () { return Promise.resolve(FAKE.slice()); },
+      write: function (p) {
+        if (p && p.op === "done") {
+          FAKE.forEach(function (r) { if (r.id === p.id) { r.status = p.done ? "done" : "open"; r.resolvedAt = p.done ? new Date() : null; } });
+        }
+      }
+    });
+  };
+})();
+</script>
+<script src="../js/englishia-auth.js?v=12.9"></script>
+<script src="../js/bug-report.js?v=1.0"></script>
+<script>
+(function () {
+  "use strict";
+  var E = window.EnglishiaAuth, BR = window.EnglishiaBugReport;
+  if (typeof window.__BUG_MOCK_SEED === "function") window.__BUG_MOCK_SEED(BR);
+
+  var TITLES = Object.assign({ englishia: "אתר אינגלישיה" }, (E && E.gameTitles) || {});
+  var cache = [];
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function gname(id) { return TITLES[id] || id || ""; }
+  function fmt(ts) {
+    try {
+      var d = ts && ts.toDate ? ts.toDate() : (ts && ts.seconds ? new Date(ts.seconds * 1000) : (ts ? new Date(ts) : null));
+      if (!d || isNaN(d.getTime())) return "";
+      return d.toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" }) + " (שעון ישראל)";
+    } catch (e) { return ""; }
+  }
+  function showGate(msg, login) {
+    $("gate").classList.remove("hidden");
+    $("app").classList.add("hidden");
+    $("gate-msg").textContent = msg;
+    $("gate-login").classList.toggle("hidden", !login);
+  }
+  function showApp() {
+    $("gate").classList.add("hidden");
+    $("app").classList.remove("hidden");
+    var u = E.user;
+    $("who").textContent = u ? (u.displayName || u.username || "") : "";
+  }
+  function allowed() { return !!(E && E.isOwner); }
+  function paintFilters() {
+    var sel = $("f-game"), cur = sel.value;
+    var ids = {};
+    cache.forEach(function (r) { if (r.gameId) ids[r.gameId] = 1; });
+    sel.innerHTML = '<option value="">הכל</option>';
+    Object.keys(ids).sort().forEach(function (id) {
+      var o = document.createElement("option");
+      o.value = id; o.textContent = gname(id);
+      sel.appendChild(o);
+    });
+    if (cur && ids[cur]) sel.value = cur;
+  }
+  function render() {
+    var game = $("f-game").value;
+    var q = ($("f-student").value || "").trim().toLowerCase();
+    var st = $("f-status").value;
+    var rows = cache.filter(function (r) {
+      if (game && r.gameId !== game) return false;
+      if (st === "open" && r.status === "done") return false;
+      if (st === "done" && r.status !== "done") return false;
+      if (q) {
+        var blob = ((r.studentName || "") + " " + (r.username || "") + " " + (r.uid || "")).toLowerCase();
+        if (blob.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+    var el = $("list");
+    if (!rows.length) { el.textContent = cache.length ? "אין דיווחים שתואמים לסינון." : "אין דיווחים עדיין."; return; }
+    el.innerHTML = rows.map(function (r) {
+      var done = r.status === "done";
+      var shot = r.hasScreenshot && r.screenshot ? '<img class="thumb" data-full="1" src="' + esc(r.screenshot) + '" alt="צילום מסך">' : '<div class="nothumb">בלי צילום</div>';
+      return '<article class="report' + (done ? " done" : "") + '" data-id="' + esc(r.id) + '">'
+        + shot
+        + "<div>"
+        + "<h3>" + esc(r.studentName || "אורח") + (r.username ? " <span class=\"hint\">(" + esc(r.username) + ")</span>" : "") + "</h3>"
+        + '<p class="meta">' + esc(gname(r.gameId)) + (r.gameVersion ? " · " + esc(r.gameVersion) : "") + " · " + esc(fmt(r.createdAt))
+        + (r.roomCode ? " · חדר " + esc(r.roomCode) : "")
+        + (r.screen ? " · מסך " + esc(r.screen) : "")
+        + "</p>"
+        + '<div class="desc">' + esc(r.description || "") + "</div>"
+        + '<p class="meta">' + esc((r.userAgent || "").slice(0, 180)) + "</p>"
+        + '<div class="row"><span class="tag' + (done ? " done" : "") + '">' + (done ? "טופל" : "פתוח") + "</span>"
+        + '<button class="btn sm" data-done="' + (done ? "0" : "1") + '">' + (done ? "החזרה לפתוח" : "סימון כטופל") + "</button></div>"
+        + "</div></article>";
+    }).join("");
+  }
+  function load() {
+    $("list").textContent = "טוען…";
+    return BR.listReports().then(function (list) {
+      cache = list || [];
+      paintFilters();
+      render();
+    }).catch(function (e) {
+      $("list").innerHTML = '<div class="msg err">לא הצלחתי לטעון את הדיווחים. אם כללי האבטחה עוד לא עודכנו בשרת, זו הסיבה. ' + esc(e && e.message || e) + "</div>";
+    });
+  }
+  $("f-game").onchange = render;
+  $("f-status").onchange = render;
+  $("f-student").oninput = render;
+  $("reload").onclick = function () { load(); };
+  $("list").addEventListener("click", function (e) {
+    var img = e.target.closest && e.target.closest("img.thumb");
+    if (img) {
+      var box = $("lightbox");
+      box.querySelector("img").src = img.src;
+      box.hidden = false;
+      return;
+    }
+    var btn = e.target.closest && e.target.closest("button[data-done]");
+    if (!btn) return;
+    var art = btn.closest(".report");
+    var id = art && art.getAttribute("data-id");
+    if (!id) return;
+    var done = btn.getAttribute("data-done") === "1";
+    btn.disabled = true;
+    BR.markDone(id, done).then(function () {
+      var rec = cache.filter(function (r) { return r.id === id; })[0];
+      if (rec) { rec.status = done ? "done" : "open"; rec.resolvedAt = done ? new Date() : null; }
+      render();
+    }).catch(function (err) {
+      btn.disabled = false;
+      alert("העדכון נכשל: " + ((err && err.message) || err));
+    });
+  });
+  $("lightbox").addEventListener("click", function () { $("lightbox").hidden = true; $("lightbox").querySelector("img").removeAttribute("src"); });
+  $("gate-login").onclick = function () { E.openLogin(); };
+  function gate() {
+    var u = E.user;
+    if (!u) { showGate("יש להתחבר עם חשבון בעל האתר.", true); return; }
+    if (E.roleState === "loading") { showGate("בודק הרשאות…", false); return; }
+    if (!allowed()) { showGate("העמוד הזה פתוח רק לבעל האתר. לחשבון " + (u.username || "הזה") + " אין גישה לדיווחי תקלות.", !E.isOwner && !E.isAdmin); return; }
+    showApp();
+    load();
+  }
+  E.init({ mount: false });
+  E.ready().then(gate);
+  E.onChange(gate);
+})();
+</script>
+</body>
+</html>

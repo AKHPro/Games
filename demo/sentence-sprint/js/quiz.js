@@ -1,4 +1,4 @@
-/* Sentence Sprint 1.1 — questions for the Balloons and Translation modes.
+/* Sentence Sprint 1.3.2 — questions for the Balloons and Translation modes.
    Sources (existing Englishia banks, the same files Word Race and Word Blast use):
    - Mila Quest word banks by age (../../mila-quest/js/data.js + age.js): vocabulary, clues and gap sentences;
    - Word Detective (../word-detective/js/data.js, classic script -> window.WD): word-family / passive gaps and the irregular verbs.
@@ -113,6 +113,37 @@ function others(pool, ans, n, rnd, similar, avoid = []) {
   return out;
 }
 
+/* extra gap distractors: other verb forms / options from the same bank — never random vocab (e.g. "subject") */
+const AUX = ["is", "are", "was", "were", "has", "have", "had"];
+function formsOf(ans) {
+  const w = String(ans || "").trim(), parts = w.split(/\s+/), out = [];
+  const add = (x) => { const t = String(x || "").trim(); if (t && okWord(t) && norm(t) !== norm(w)) out.push(t); };
+  if (parts.length >= 2) {
+    const rest = parts.slice(1).join(" ");
+    for (const a of AUX) add(a + " " + rest);
+    add(rest);
+  } else {
+    add(third(w)); add(ing(w));
+    add(/e$/.test(w) ? w + "d" : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + "ied" : w + "ed");
+    add("is " + ing(w)); add("is " + w); add("does " + w); add("did " + w);
+  }
+  return out.filter((x, i, a) => a.findIndex((y) => norm(y) === norm(x)) === i);
+}
+function padGap(ans, wrong, need, rnd, pool) {
+  const ban = new Set([norm(ans), ...wrong.map(norm)]);
+  const out = [];
+  const add = (w) => { if (!w || out.length >= need || !okWord(w) || ban.has(norm(w))) return; ban.add(norm(w)); out.push(w); };
+  for (const w of wrong) add(w);
+  addList(formsOf(ans));
+  function addList(list) { for (const w of list) { if (out.length >= need) break; add(w); } }
+  const sib = [];
+  for (const g of pool || []) { if (g.ans) sib.push(g.ans); for (const w of g.wrong || []) sib.push(w); }
+  const nWords = ans.trim().split(/\s+/).length;
+  addList(shuffle(sib.filter((w) => String(w).trim().split(/\s+/).length === nWords), rnd));
+  addList(shuffle(sib, rnd));
+  return out.slice(0, need);
+}
+
 /* A question for the host: { k, tx, te?, tc?, o: [options], a: answer index, say, item } */
 export function makeQuestion(mode, level, rnd, used) {
   const C = QLV[level] || QLV.normal, n = C.n, V = byLv(vocab(C.age), C.lv[0], C.lv[1], 24), all = vocab(C.age);
@@ -130,8 +161,7 @@ export function makeQuestion(mode, level, rnd, used) {
       const pool = byLv(gaps(C.age), C.lv[0], C.lv[1], 10).concat(level === "veryeasy" ? [] : byLv(wdGaps(), C.wd[0], C.wd[1], 6));
       if (!pool.length) continue;
       const g = pick(pool, (x) => "g:" + x.text);
-      let wrong = shuffle(g.wrong.slice(), rnd);
-      if (wrong.length < n - 1) wrong = wrong.concat(others(all, g.ans, n - 1 - wrong.length, rnd, false, wrong));
+      const wrong = padGap(g.ans, g.wrong, n - 1, rnd, pool);
       return finish({ k: "gap", tx: g.text, say: g.say || g.text.replace("___", g.ans), item: g.text }, g.ans, wrong);
     }
     if (k === "def") {
@@ -166,6 +196,7 @@ export function nativeOf(en) {
   if (!NATIVE) { NATIVE = new Map(); for (const a of ["de", "vz", "ht", "y12"]) for (const w of vocab(a)) if (!NATIVE.has(norm(w.en))) NATIVE.set(norm(w.en), w); }
   return NATIVE.get(norm(en)) || null;
 }
+export { padGap, formsOf };
 export function localize(q) {
   if (!q || !q.te) return q;
   const w = nativeOf(q.te); if (!w) return q;
