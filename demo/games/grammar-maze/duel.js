@@ -1,13 +1,15 @@
-/* Grammar Maze 2.5 — Duel mode (player vs player).
+/* Grammar Maze 2.6.2 — Duel mode (player vs player).
    Every player answers on their own phone. Each round both duellists get the same grammar question:
    both right -> the swords clash (no damage); one right -> that player hits the other (one heart);
    both wrong -> both swing and miss. A duel ends when a player has no hearts left, or after N rounds (most hearts wins).
    Rooms: same proven stack as Word Race (PeerJS host-authoritative, ntfy fallback) - see duel-net.js. No Firebase.
    The host (teacher / projector) holds the questions and the answers and decides every round.
+   2.6.2 (2.5.1 duel work): on the phones the duel is first person - the opponent stands in front of you in the maze tunnel (the maze's own 3D renderer).
+   Each player picks a character (art: Imagina, pvp/); the rival sees that character standing in the tunnel.
    Sounds are synthesised live with WebAudio (no recorded samples). © 2026 Amir · Englishia */
 (function () {
 "use strict";
-const DV = "2.5";
+const DV = "2.6.2";
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -162,6 +164,29 @@ const CSS = `
 /* phone */
 #duel .dl-phone{max-width:640px;margin:0 auto;padding:6px 12px 18px;display:flex;flex-direction:column;gap:10px}
 #duel .dl-phone canvas.mini{display:block;width:100%;height:min(30vh,240px);border-radius:14px;border:1.5px solid var(--line,rgba(234,217,174,.28))}
+#duel img.dl-av{display:block;width:64px;height:64px;border-radius:12px;object-fit:cover;background:#1a1f2a;-webkit-user-drag:none;user-select:none}
+#duel .dl-pt img.dl-av{width:64px;height:64px}
+#duel .dl-podium img.dl-av{width:72px;height:72px;margin:0 auto 4px;border:2px solid var(--line,rgba(234,217,174,.28))}
+#duel .dl-hpbar .chip img.dl-av{width:34px;height:34px;border-radius:9px;border:1.5px solid var(--line,rgba(234,217,174,.28))}
+#duel .dl-me-av img.dl-av.big{width:148px;height:148px;border-radius:20px;margin:0 auto 6px;border:2px solid var(--gold,#ffd04a)}
+#duel .dl-avrole{font-size:17px;font-weight:800;color:var(--torch,#f2a33a);letter-spacing:.04em;margin:-2px 0 6px}
+#duel .dl-pick .dl-card{max-width:980px;margin:0 auto}
+#duel .dl-pick-t{font-family:Metamorphous,Georgia,serif;font-weight:400;font-size:clamp(28px,6vw,44px);margin:2px 0 4px;direction:ltr;text-align:center}
+#duel .dl-pick-s{font-size:clamp(17px,4.2vw,21px);text-align:center;margin:0 0 12px}
+#duel .dl-avgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 14px;direction:ltr}
+@media (min-width:700px){#duel .dl-avgrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}}
+#duel .dl-avc{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 8px 10px;border-radius:16px;background:rgba(0,0,0,.28);border:2px solid var(--line,rgba(234,217,174,.28));color:inherit;font:inherit;cursor:pointer;touch-action:manipulation;transition:transform .12s,border-color .12s,box-shadow .12s}
+#duel .dl-avc .ph{display:block;width:100%;aspect-ratio:1/1;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 50% 30%,#2c3446,#141923)}
+#duel .dl-avc .ph img.dl-av{width:100%;height:100%;border-radius:0;background:none}
+#duel .dl-avc .nm{font-size:clamp(19px,4.8vw,24px);font-weight:800;margin-top:6px;color:#fff}
+#duel .dl-avc .rl{font-size:clamp(13px,3.4vw,15px);font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--torch,#f2a33a)}
+#duel .dl-avc .ok{position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:50%;background:var(--gold,#ffd04a);display:none;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+#duel .dl-avc.on{border-color:var(--gold,#ffd04a);box-shadow:0 0 0 2px var(--gold,#ffd04a),0 0 22px rgba(255,208,74,.35);transform:translateY(-2px)}
+#duel .dl-avc.on .ok{display:flex}
+#duel .dl-avc:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#duel .dl-pick .dl-btn.wide{margin-top:8px}
+#duel .dl-fp{position:relative;width:100%;height:min(36vh,300px);min-height:190px;border-radius:14px;overflow:hidden;border:1.5px solid var(--line,rgba(234,217,174,.28));background:#000;direction:ltr}
+#duel .dl-fp canvas.dl-fpfx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
 #duel .dl-hpbar{direction:ltr;display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:800;font-size:17px}
 #duel .dl-hpbar .side{display:flex;align-items:center;gap:6px;min-width:0}
 #duel .dl-hpbar .side .nm.me{color:var(--gold,#ffd04a)}
@@ -559,6 +584,346 @@ function drawAvatar(cv, col) {
   g.fillStyle = "rgba(0,0,0,.3)"; g.beginPath(); g.arc(W / 2, W / 2, W / 2, 0, Math.PI * 2); g.fill();
   knight(g, W * .47, W * 1.02, W * .0105, 1, col, { arm: -1.3 });
 }
+/* ---------- characters (art: Imagina). Each player picks one; the rival sees it standing in the tunnel. ---------- */
+const AVATARS = [null, { n: "Noa", r: "Explorer" }, { n: "Omar", r: "Knight" }, { n: "Maya", r: "Mage" }, { n: "Eitan", r: "Ranger" }, { n: "Layla", r: "Rogue" }, { n: "Alem", r: "Alchemist" }, { n: "Yasmin", r: "Bard" }, { n: "Rami", r: "Guardian" }];
+const DEFAULT_AV = 2;   // used when a player has no 'avatar' field (older phone, or never picked)
+const AV_DIR = "pvp/";
+function avNorm(v) { v = +v; return v >= 1 && v <= 8 && Math.floor(v) === v ? v : 0; }
+function avOr(v) { return avNorm(v) || DEFAULT_AV; }
+function avPortrait(v, small) { return AV_DIR + (small ? "portrait-128/" : "portrait-256/") + "avatar-" + avOr(v) + ".png?v=" + DV; }
+function avImg(v, cls, size) { const a = AVATARS[avOr(v)]; return `<img class="${cls || "dl-av"}" src="${avPortrait(v, size <= 96)}" alt="${esc(a.n)}" width="${size}" height="${size}" decoding="async" draggable="false">`; }
+const AVS = {};
+/* full-body sprite (256 px), loaded on demand; a red copy is made once for the hit flash */
+function avSprite(v) {
+  v = avOr(v); let s = AVS[v];
+  if (s) return s.ok ? s : null;
+  s = AVS[v] = { img: new Image(), ok: false, red: null, b: [0, 17, 256, 223] };
+  s.img.decoding = "async";
+  s.img.onload = () => {
+    try {
+      const c = document.createElement("canvas"), w = s.img.naturalWidth, h = s.img.naturalHeight; c.width = w; c.height = h;
+      const g = c.getContext("2d"); g.drawImage(s.img, 0, 0);
+      const d = g.getImageData(0, 0, w, h).data; let y0 = h, y1 = -1;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x += 2) if (d[(y * w + x) * 4 + 3] > 24) { if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (y1 > y0) s.b = [0, y0, w, y1 - y0 + 1];
+      g.globalCompositeOperation = "source-atop"; g.fillStyle = "#ff3424"; g.fillRect(0, 0, w, h); s.red = c;
+    } catch (e) {}
+    s.ok = true;
+  };
+  s.img.onerror = () => { s.bad = true; logEv("averr", { v }); };
+  s.img.src = AV_DIR + "sprite-256/avatar-" + v + ".png?v=" + DV;
+  return null;
+}
+/* ---------- 2.5.1: first-person duel on the phone ----------
+   The opponent stands in front of you in the maze tunnel, exactly like a monster encounter.
+   Nothing is re-implemented here: the maze's own first-person renderer (render3D / drawScene / proj,
+   with whatever wall and floor textures the maze has) draws the tunnel and the opponent knight,
+   because the opponent is handed to it as the current enemy (E) with its own draw function.
+   This file only adds: the knight sprite, your own sword at the bottom of the screen, and the hit effects. */
+const FP = { on: false, sv: null, box: null, fx: null, done: {}, dAt: {}, col: "#f08a2b", pose: { arm: .45, flash: 0, down: 0, cheer: 0, tr: null, ready: false, chest: null, head: null } };
+function fpOK() {
+  try { return typeof drawScene === "function" && typeof render3D === "function" && typeof resize === "function" && typeof view === "object" && !!cv && !!ctx && typeof burst === "function"; } catch (e) { return false; }
+}
+GMD.fp = FP;
+const KNIGHT_FP = { name: "Rival", colors: ["#fff6c0", "#ffd04a", "#c9d2dc"], draw: (u, t) => fpRival(ctx, u, t) };
+/* the rival: their chosen character as a billboard sprite (like the monsters). The class bot is the maze's own goblin.
+   If the art has not loaded (or failed), the drawn knight stands in. */
+function fpRival(g, u, t) {
+  if (FP.bot && typeof ENEMIES !== "undefined" && ENEMIES[0] && ENEMIES[0].draw) return fpBot(g, u, t);
+  const sp = avSprite(FP.av);
+  if (sp) return fpSpriteDraw(g, u, t, sp);
+  return fpKnight(g, u, t);
+}
+function fpBot(g, u, t) {
+  const Q = FP.pose, fl = Q.flash || 0;
+  g.save();
+  if (Q.down > 0) { g.scale(1 + Q.down * .08, 1 - Q.down * .72); }
+  g.rotate(clamp((Q.arm - .45) * .07, -.1, .16) * (1 - Q.down));
+  if (fl > .1) g.filter = "sepia(1) saturate(6) hue-rotate(-40deg) brightness(1.2)";
+  ENEMIES[0].draw(u, t);
+  g.filter = "none";
+  g.restore();
+  fpMarks(g, u / 100, -90, Q);
+}
+function fpSpriteDraw(g, u, t, sp) {
+  const Q = FP.pose, s = u / 100, fl = Q.flash || 0, HT = 88;   // ~0.88 world units tall, same convention as the monsters
+  g.save(); g.scale(s, s);
+  if (Q.down > 0) { g.scale(1 + Q.down * .08, 1 - Q.down * .72); g.rotate(-Q.down * .12); }
+  const hop = Q.cheer > 0 ? -Math.abs(Math.sin(t * .008)) * 7 * Q.cheer : 0;
+  g.translate(0, Math.sin(t * .004) * .8 + hop);
+  g.rotate(clamp((Q.arm - .45) * .07, -.1, .16) * (1 - Q.down));   // body follows the swing: lean back to wind up, forward to strike
+  const b = sp.b, k = HT / b[3], dw = b[2] * k;
+  g.drawImage(sp.img, b[0], b[1], b[2], b[3], -dw / 2, -HT, dw, HT);
+  if (fl > .02 && sp.red) { g.globalAlpha = Math.min(.72, fl * .78); g.drawImage(sp.red, b[0], b[1], b[2], b[3], -dw / 2, -HT, dw, HT); g.globalAlpha = 1; }
+  if (Q.tr && Q.tr.al > .02) {   // whoosh of the rival's swing
+    const tr = Q.tr, o = [], n = [], sc = HT / 100;
+    for (let i = 0; i <= 16; i++) { const aa = lerp(tr.a0, tr.a1, i / 16), h = fpHand(aa); o.push([(h[0] + Math.sin(aa) * 62) * sc, (h[1] - Math.cos(aa) * 62) * sc]); n.push([(h[0] + Math.sin(aa) * 28) * sc, (h[1] - Math.cos(aa) * 28) * sc]); }
+    fpRibbon(g, o, n, tr.al, 2);
+  }
+  g.restore();
+  fpMarks(g, s, -HT, Q);
+}
+/* screen points for the effects layer + the READY bubble, for any rival drawing of height |top| (in s units) */
+function fpMarks(g, s, top, Q) {
+  g.save(); g.scale(s, s);
+  try {
+    const M = g.getTransform(), d = (typeof DPR === "number" && DPR) || 1;
+    const tp = (x, y) => ({ x: (M.a * x + M.c * y + M.e) / d, y: (M.b * x + M.d * y + M.f) / d });
+    Q.chest = tp(0, top * .6); Q.head = tp(0, top * 1.02);
+  } catch (e) {}
+  if (Q.ready && !Q.down) {
+    const y = top - 16;
+    g.fillStyle = "rgba(234,217,174,.95)"; g.beginPath(); if (g.roundRect) g.roundRect(-20, y, 40, 13, 6.5); else g.rect(-20, y, 40, 13); g.fill();
+    g.fillStyle = "#1e1406"; g.font = "800 8px system-ui,sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("READY", 0, y + 6.8);
+  }
+  g.restore();
+}
+function fpMount(box) {
+  if (!fpOK()) return false;
+  try {
+    if (!FP.sv) FP.sv = { mode: view.mode, cam: Object.assign({}, view.cam), E: E, fade: view.fade, sa: view.signsAlpha, fa: view.fightAns, banner: view.banner, red: view.red, parent: cv.parentNode, next: cv.nextSibling, style: cv.getAttribute("style") };
+    box.insertBefore(cv, box.firstChild);
+    cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block";
+    view.mode = "duel"; view.cam = { x: 6.5, y: 3.7, a: -Math.PI / 2, bob: 0, walk: 0 };
+    view.fade = 0; view.signsAlpha = 0; view.banner = null; view.fightAns = null; view.red = 0; view.flash = 0; view.slash = 0; view.shake = 0; view.parts.length = 0;
+    E = { type: KNIGHT_FP, x: 6.5, y: 2.88, dead: 0, lunge: 0, alpha: 1, sx: -999, sy: 0, duel: true };
+    FP.on = true; FP.box = box; FP.fx = qs("canvas.dl-fpfx", box);
+    resize();
+    logEv("fp", { on: 1 });
+    return true;
+  } catch (e) { console.warn(e); fpUnmount(); return false; }
+}
+function fpUnmount() {
+  const s = FP.sv; if (!s) { FP.on = false; return; }
+  FP.on = false; FP.box = null; FP.fx = null; FP.sv = null;
+  try {
+    if (s.parent) s.parent.insertBefore(cv, s.next && s.next.parentNode === s.parent ? s.next : null);
+    if (s.style == null) cv.removeAttribute("style"); else cv.setAttribute("style", s.style);
+    view.mode = s.mode; view.cam = s.cam; view.fade = s.fade; view.signsAlpha = s.sa; view.fightAns = s.fa; view.banner = s.banner; view.red = s.red;
+    view.shake = 0; view.flash = 0; view.slash = 0; view.parts.length = 0;
+    if (E && E.duel) E = s.E;
+    resize();
+    logEv("fp", { on: 0 });
+  } catch (e) { console.warn(e); }
+}
+/* where the opponent's hand is for a given sword angle (0 = blade straight up, + = towards the viewer's right) */
+const FP_HAND = [[-.7, -27, -94], [.45, -15, -52], [1.3, -8, -66], [2.4, 4, -48]];
+function fpHand(a) {
+  const T = FP_HAND; if (a <= T[0][0]) return [T[0][1], T[0][2]];
+  for (let i = 1; i < T.length; i++) if (a <= T[i][0]) { const k = (a - T[i - 1][0]) / (T[i][0] - T[i - 1][0]); return [lerp(T[i - 1][1], T[i][1], k), lerp(T[i - 1][2], T[i][2], k)]; }
+  const L = T[T.length - 1]; return [L[1], L[2]];
+}
+/* the opponent knight, seen from the front. Drawn by the maze renderer: feet at (0,0), u = pixels per metre */
+function fpKnight(g, u, t) {
+  const Q = FP.pose, s = u * 1.0 / 100, fl = Q.flash || 0;
+  const C = c => fl > .02 ? mixCol(c, "#ff3b30", Math.min(.75, fl * .8)) : c;
+  const team = FP.col || "#f08a2b", dark = mixCol(team, "#000000", .45);
+  g.save();
+  g.scale(s, s);
+  const bob = Math.sin(t * .004) * 1.2;
+  if (Q.down > 0) { g.translate(0, 0); g.scale(1 + Q.down * .08, 1 - Q.down * .72); g.rotate(-Q.down * .12); }
+  g.lineJoin = "round"; g.lineCap = "round";
+  const steel = (y0, y1) => { const gr = g.createLinearGradient(-20, y0, 20, y1); gr.addColorStop(0, C("#c9d2dc")); gr.addColorStop(.5, C("#8d96a3")); gr.addColorStop(1, C("#4d5561")); return gr; };
+  // legs + boots
+  g.fillStyle = steel(-40, 0); g.fillRect(-15, -38, 10, 32); g.fillRect(5, -38, 10, 32);
+  g.fillStyle = C("#2a2420"); g.fillRect(-17, -8, 13, 8); g.fillRect(4, -8, 13, 8);
+  g.fillStyle = C("#b8c1cc"); g.beginPath(); g.arc(-10, -24, 4.5, 0, 7); g.arc(10, -24, 4.5, 0, 7); g.fill();
+  g.translate(0, bob);
+  // body: breastplate + tabard
+  g.fillStyle = steel(-80, -40); g.beginPath(); g.moveTo(-21, -76); g.lineTo(21, -76); g.lineTo(18, -42); g.lineTo(-18, -42); g.closePath(); g.fill();
+  g.fillStyle = C(team); g.beginPath(); g.moveTo(-13, -72); g.lineTo(13, -72); g.lineTo(19, -30); g.lineTo(-19, -30); g.closePath(); g.fill();
+  g.strokeStyle = C(dark); g.lineWidth = 1.6; g.stroke();
+  g.fillStyle = C("#d9b13b"); g.fillRect(-2, -66, 4, 22); g.fillRect(-8, -60, 16, 4);
+  g.fillStyle = C("#4a3020"); g.fillRect(-19, -45, 38, 5); g.fillStyle = C("#d9b13b"); g.fillRect(-3, -46, 6, 7);
+  // shield arm (viewer's right)
+  g.strokeStyle = steel(-75, -50); g.lineWidth = 8; g.beginPath(); g.moveTo(21, -70); g.lineTo(27, -56); g.stroke();
+  g.fillStyle = C(dark); g.beginPath(); g.moveTo(15, -72); g.lineTo(39, -72); g.lineTo(39, -56); g.lineTo(27, -36); g.lineTo(15, -56); g.closePath(); g.fill();
+  g.strokeStyle = C("#d9b13b"); g.lineWidth = 2.2; g.stroke();
+  g.fillStyle = C(team); g.beginPath(); g.moveTo(20, -68); g.lineTo(34, -68); g.lineTo(34, -57); g.lineTo(27, -44); g.lineTo(20, -57); g.closePath(); g.fill();
+  // pauldrons, neck, helmet, plume
+  g.fillStyle = steel(-80, -64); g.beginPath(); g.ellipse(-22, -72, 9, 7, -.2, 0, 7); g.ellipse(22, -72, 9, 7, .2, 0, 7); g.fill();
+  g.fillStyle = C("#3a3f47"); g.fillRect(-5, -82, 10, 7);
+  g.fillStyle = C(team); g.beginPath(); g.moveTo(-2, -101); g.bezierCurveTo(4, -116, 20, -114, 22, -96); g.bezierCurveTo(16, -104, 8, -104, 3, -99); g.closePath(); g.fill();
+  g.fillStyle = steel(-104, -78); g.beginPath(); if (g.roundRect) g.roundRect(-11, -103, 22, 24, 8); else g.rect(-11, -103, 22, 24); g.fill();
+  g.strokeStyle = C("#3a3f47"); g.lineWidth = 1.2; g.stroke();
+  g.fillStyle = "#10151c"; g.fillRect(-9, -94, 18, 4);
+  g.save(); g.shadowColor = fl > .1 ? "#ff5040" : "#ffd04a"; g.shadowBlur = 6; g.fillStyle = fl > .1 ? "#ff7060" : "#ffe08a"; g.fillRect(-6, -93, 3, 2); g.fillRect(3, -93, 3, 2); g.restore();
+  g.strokeStyle = "#10151c"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, -89); g.lineTo(0, -81); g.stroke();
+  // sword arm (viewer's left) + sword
+  const a = Q.cheer > 0 ? lerp(Q.arm, -.15, Q.cheer) : Q.arm;
+  const [hx, hy] = fpHand(a), dx = Math.sin(a), dy = -Math.cos(a), px = -dy, py = dx;
+  if (Q.tr && Q.tr.al > .02) {   // whoosh trail of the opponent's blade
+    const tr = Q.tr, o = [], n = [];
+    for (let i = 0; i <= 16; i++) { const aa = lerp(tr.a0, tr.a1, i / 16), h = fpHand(aa); o.push([h[0] + Math.sin(aa) * 66, h[1] - Math.cos(aa) * 66]); n.push([h[0] + Math.sin(aa) * 30, h[1] - Math.cos(aa) * 30]); }
+    fpRibbon(g, o, n, tr.al, 2);
+  }
+  g.strokeStyle = steel(-80, -50); g.lineWidth = 8; g.beginPath(); g.moveTo(-22, -70); g.quadraticCurveTo((-22 + hx) / 2 - 6, (-70 + hy) / 2 + 4, hx, hy); g.stroke();
+  // blade
+  const L = 60, bx = hx + dx * 7, by = hy + dy * 7;
+  const bg = g.createLinearGradient(bx - px * 3, by - py * 3, bx + px * 3, by + py * 3); bg.addColorStop(0, "#f4f8ff"); bg.addColorStop(.5, "#c2ccd8"); bg.addColorStop(1, "#7d8795");
+  g.fillStyle = bg; g.beginPath(); g.moveTo(bx - px * 3, by - py * 3); g.lineTo(bx + dx * (L - 7) - px * 2.4, by + dy * (L - 7) - py * 2.4); g.lineTo(bx + dx * L, by + dy * L); g.lineTo(bx + dx * (L - 7) + px * 2.4, by + dy * (L - 7) + py * 2.4); g.lineTo(bx + px * 3, by + py * 3); g.closePath(); g.fill();
+  g.strokeStyle = "rgba(30,36,46,.8)"; g.lineWidth = .9; g.stroke();
+  g.strokeStyle = "#d9b13b"; g.lineWidth = 3.4; g.beginPath(); g.moveTo(bx - px * 8, by - py * 8); g.lineTo(bx + px * 8, by + py * 8); g.stroke();
+  g.strokeStyle = "#4a3020"; g.lineWidth = 3; g.beginPath(); g.moveTo(hx - dx * 5, hy - dy * 5); g.lineTo(bx, by); g.stroke();
+  g.fillStyle = steel(hy - 6, hy + 6); g.beginPath(); g.arc(hx, hy, 5, 0, 7); g.fill();
+  // screen positions (CSS px) for the effects layer
+  try {
+    const M = g.getTransform(), d = (typeof DPR === "number" && DPR) || 1;
+    const tp = (x, y) => ({ x: (M.a * x + M.c * y + M.e) / d, y: (M.b * x + M.d * y + M.f) / d });
+    Q.chest = tp(0, -60); Q.head = tp(0, -118); Q.tip = tp(bx + dx * L, by + dy * L);
+  } catch (e) {}
+  if (Q.ready && !Q.down) {   // the opponent has answered
+    g.fillStyle = "rgba(234,217,174,.95)"; g.beginPath(); if (g.roundRect) g.roundRect(-20, -134, 40, 13, 6.5); else g.rect(-20, -134, 40, 13); g.fill();
+    g.fillStyle = "#1e1406"; g.font = "800 8px system-ui,sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("READY", 0, -127.2);
+  }
+  g.restore();
+}
+/* a fading motion ribbon between two edges of a swing (outer = blade tip path) */
+function fpRibbon(g, o, n, al, lw) {
+  if (o.length < 2) return;
+  g.save();
+  const a0 = o[0], a1 = o[o.length - 1], gr = g.createLinearGradient(a0[0], a0[1], a1[0], a1[1]);
+  gr.addColorStop(0, "rgba(220,235,255,0)"); gr.addColorStop(1, `rgba(220,235,255,${.42 * al})`);
+  g.fillStyle = gr; g.beginPath(); g.moveTo(o[0][0], o[0][1]); o.forEach(p => g.lineTo(p[0], p[1])); for (let i = n.length - 1; i >= 0; i--) g.lineTo(n[i][0], n[i][1]); g.closePath(); g.fill();
+  const gs = g.createLinearGradient(a0[0], a0[1], a1[0], a1[1]); gs.addColorStop(0, "rgba(255,255,255,0)"); gs.addColorStop(1, `rgba(255,255,255,${.9 * al})`);
+  g.strokeStyle = gs; g.lineWidth = lw; g.lineJoin = "round"; g.lineCap = "round"; g.beginPath(); g.moveTo(o[0][0], o[0][1]); o.forEach(p => g.lineTo(p[0], p[1])); g.stroke();
+  g.restore();
+}
+/* your own sword, from the bottom-right corner of the screen */
+function fpSword(g, W, H, hx, hy, a, L, glow) {
+  const dx = Math.sin(a), dy = -Math.cos(a), px = -dy, py = dx, w = H * .04;
+  // forearm + gauntlet
+  g.save(); g.lineCap = "round";
+  const ag = g.createLinearGradient(hx, hy, W, H * 1.2); ag.addColorStop(0, "#9aa4b1"); ag.addColorStop(1, "#3d444f");
+  g.strokeStyle = ag; g.lineWidth = H * .13; g.beginPath(); g.moveTo(hx + H * .03, hy + H * .04); g.lineTo(hx + W * .3, hy + H * .45); g.stroke();
+  g.fillStyle = "#6c7581"; g.beginPath(); g.ellipse(hx, hy, H * .075, H * .065, a, 0, 7); g.fill();
+  g.strokeStyle = "rgba(20,24,30,.6)"; g.lineWidth = 2; g.stroke();
+  // grip + crossguard
+  g.strokeStyle = "#4a3020"; g.lineWidth = H * .035; g.beginPath(); g.moveTo(hx - dx * H * .07, hy - dy * H * .07); g.lineTo(hx + dx * H * .06, hy + dy * H * .06); g.stroke();
+  const gx = hx + dx * H * .07, gy = hy + dy * H * .07;
+  g.strokeStyle = "#d9b13b"; g.lineWidth = H * .03; g.beginPath(); g.moveTo(gx - px * H * .1, gy - py * H * .1); g.lineTo(gx + px * H * .1, gy + py * H * .1); g.stroke();
+  // blade (wide at the guard, narrow at the tip: it points away from you)
+  const tx = hx + dx * L, ty = hy + dy * L;
+  const bg = g.createLinearGradient(gx - px * w, gy - py * w, gx + px * w, gy + py * w); bg.addColorStop(0, "#ffffff"); bg.addColorStop(.45, "#cfd7e2"); bg.addColorStop(1, "#6f7987");
+  if (glow) { g.shadowColor = "#fff2b0"; g.shadowBlur = H * .06 * glow; }
+  g.fillStyle = bg; g.beginPath(); g.moveTo(gx - px * w, gy - py * w); g.lineTo(tx - dx * L * .1 - px * w * .35, ty - dy * L * .1 - py * w * .35); g.lineTo(tx, ty); g.lineTo(tx - dx * L * .1 + px * w * .35, ty - dy * L * .1 + py * w * .35); g.lineTo(gx + px * w, gy + py * w); g.closePath(); g.fill();
+  g.shadowBlur = 0; g.strokeStyle = "rgba(30,36,46,.7)"; g.lineWidth = 1.2; g.stroke();
+  g.strokeStyle = "rgba(90,100,115,.7)"; g.lineWidth = Math.max(1, w * .18); g.beginPath(); g.moveTo(gx, gy); g.lineTo(tx - dx * L * .2, ty - dy * L * .2); g.stroke();
+  g.restore();
+  return { x: tx, y: ty };
+}
+/* one frame of the phone view. mv = this phone's matchView (with res.ra brought up to date) */
+function fpFrame(mv, t) {
+  if (!FP.on || !FP.fx || !mv) return;
+  const cvx = FP.fx, r = cvx.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = Math.max(1, r.width), H = Math.max(1, r.height);
+  if (cvx.width !== Math.round(W * dpr) || cvx.height !== Math.round(H * dpr)) { cvx.width = Math.round(W * dpr); cvx.height = Math.round(H * dpr); }
+  const g = cvx.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); g.direction = "ltr";
+  const me = mv.me, op = 1 - me, Q = FP.pose;
+  FP.col = SIDE_COL[op]; FP.av = mv.av ? mv.av[op] : 0; FP.bot = !!(mv.bot && mv.bot[op]);
+  const res = mv.res, e = res ? res.ra : 1e9, anim = !!res && e < ANIM_MS;
+  FP.last = { e: Math.round(e), anim, ph: mv.ph, n: res && res.n };
+  const kind = res ? res.k : "", iHit = res && kind === "hit" && res.h === me, gotHit = res && kind === "hit" && res.h !== me;
+  // reference geometry for my sword
+  const hx0 = W * .76, hy0 = H * 1.0, meet = { x: W * .5, y: H * .42 };
+  const L = Math.hypot(meet.x - (W * .66), meet.y - hy0);
+  const A_G = -.3, A_W = .5, A_CL = Math.atan2(meet.x - W * .66, hy0 - meet.y), A_ST = -1.2;
+  let a = A_G + Math.sin(t * .003) * .03, hx = hx0, hy = hy0 + Math.sin(t * .004) * H * .01, glow = 0;
+  // opponent pose
+  let oa = .45 + Math.sin(t * .0035) * .05, lunge = 0, flash = 0, tr = null;
+  Q.ready = mv.ph === "q" && mv.ans && mv.ans[op];
+  if (mv.ph === "q" && mv.my >= 0) a = -.05;   // you answered: blade raised, waiting
+  if (anim) {
+    const kA = ease(e / 300), kB = ease((e - 300) / 180), kD = ease((e - 950) / 550);
+    // me
+    let mEnd = kind === "clash" ? A_CL : gotHit ? A_CL * .6 : A_ST, mhx = kind === "clash" ? W * .66 : W * .6;
+    a = e < 300 ? lerp(A_G, A_W, kA) : lerp(A_W, mEnd, kB); hx = e < 300 ? hx0 + W * .03 * kA : lerp(hx0 + W * .03, mhx, kB);
+    if (kind === "clash" && e > 480 && e < 950) { const b = (e - 480) / 470; a = A_CL + .14 * Math.sin(b * Math.PI * 3) * (1 - b); hx = W * .66 + W * .03 * Math.sin(b * Math.PI); glow = 1 - b; }
+    if (gotHit && e > 480) { const b = clamp((e - 480) / 400, 0, 1); a = lerp(mEnd, .7, ease(b)); hy = hy0 + H * .22 * Math.sin(Math.min(1, b * 1.3) * Math.PI / 2); hx = lerp(mhx, hx0 + W * .06, ease(b)); }
+    if (e >= 950) { a = lerp(a, A_G, kD); hx = lerp(hx, hx0, kD); hy = lerp(hy, hy0, kD); }
+    // opponent
+    const oEnd = kind === "clash" ? 1.3 : kind === "miss" ? 2.4 : iHit ? 1.0 : 2.3;
+    oa = e < 300 ? lerp(.45, -.7, kA) : lerp(-.7, oEnd, kB);
+    const lMax = kind === "clash" ? .3 : kind === "miss" ? .12 : gotHit ? .38 : .15;
+    lunge = lMax * kA;
+    if (kind === "clash" && e > 480 && e < 950) { const b = (e - 480) / 470; oa = 1.3 - .16 * Math.sin(b * Math.PI * 3) * (1 - b); lunge = lMax - .12 * Math.sin(b * Math.PI); }
+    if (iHit && e > 480) { const b = clamp((e - 480) / 620, 0, 1); flash = Math.max(0, 1 - b * 1.3) * (Math.floor(e / 90) % 2 ? 1 : .55); lunge = lerp(lMax, -.35, Math.sin(Math.min(1, b * 1.6) * Math.PI / 2)); oa = 1.0 + .5 * Math.sin(b * Math.PI); }
+    if (gotHit && e > 480) { const b = clamp((e - 480) / 500, 0, 1); oa = lerp(2.3, 2.6, b); lunge = lMax * (1 - b * .3); }
+    if (kind === "miss" && e > 480) { const b = clamp((e - 480) / 400, 0, 1); oa = lerp(2.4, 2.7, b); }
+    if (e >= 950) { oa = lerp(oa, .45, kD); lunge = lerp(lunge, 0, kD); }
+    if (e > 300 && e < 900 && kind !== "clash") tr = { a0: -.7, a1: oa, al: 1 - clamp((e - 480) / 420, 0, 1) };
+    // one-shot effects at the moment of impact (only if this phone saw the swing live)
+    if (e >= 480 && !FP.done[res.n]) {
+      FP.done[res.n] = 1;
+      if (e < 1300) {
+        if (kind === "clash") { burst(meet.x, meet.y, ["#fff6c0", "#ffd04a", "#ffffff", "#ff9a2a"], 46); view.shake = .5; }
+        else if (iHit) { const c = Q.chest || { x: W / 2, y: H * .45 }; burst(c.x, c.y, ["#ff5a4a", "#ffd04a", "#ffffff"], 40); view.shake = .35; }
+        else if (gotHit) { view.shake = 1.3; view.flash = 1.3; view.slash = 1; }
+        logEv("fpfx", { kind: kind, me: iHit ? "hit" : gotHit ? "hurt" : kind });
+      }
+    }
+  }
+  // end of the duel
+  let down = 0, cheer = 0;
+  if (mv.ph === "done" && mv.win != null && mv.win !== -1) {
+    if (!FP.dAt[mv.id]) FP.dAt[mv.id] = t;
+    const b = clamp((t - FP.dAt[mv.id] - 150) / 650, 0, 1);
+    if (mv.win === me) down = mv.why === "forfeit" ? 0 : ease(b); else { cheer = ease(b); hy = lerp(hy, hy0 + H * .35, ease(b)); }
+  }
+  Q.arm = oa; Q.flash = flash; Q.down = down; Q.cheer = cheer; Q.tr = tr;
+  if (E && E.duel) E.lunge = lunge * .7;   // the rival stands close: keep the lunge short of the camera
+  // shake my layer with the scene
+  g.save();
+  if (view.shake > 0) g.translate((Math.random() - .5) * view.shake * 10, (Math.random() - .5) * view.shake * 10);
+  // my swing trail (whoosh)
+  if (anim && e > 300 && e < 900 && (kind === "miss" || iHit)) {
+    const al = 1 - clamp((e - 480) / 420, 0, 1), o = [], n = [];
+    for (let i = 0; i <= 18; i++) { const k = i / 18, aa = lerp(A_W, a, k), xx = lerp(hx0 + W * .03, hx, k); o.push([xx + Math.sin(aa) * L * .98, hy0 - Math.cos(aa) * L * .98]); n.push([xx + Math.sin(aa) * L * .5, hy0 - Math.cos(aa) * L * .5]); }
+    fpRibbon(g, o, n, al, 3);
+  }
+  fpSword(g, W, H, hx, hy, a, L, glow);
+  // clash: a bright star where the blades meet
+  if (anim && kind === "clash" && e > 470 && e < 900) {
+    const b = (e - 470) / 430, R = H * (.08 + .22 * ease(b * 2)) , al = 1 - b;
+    g.save(); g.globalCompositeOperation = "lighter";
+    const rg = g.createRadialGradient(meet.x, meet.y, 0, meet.x, meet.y, R); rg.addColorStop(0, `rgba(255,255,235,${al})`); rg.addColorStop(.35, `rgba(255,214,90,${al * .8})`); rg.addColorStop(1, "rgba(255,140,30,0)");
+    g.fillStyle = rg; g.beginPath(); g.arc(meet.x, meet.y, R, 0, 7); g.fill();
+    g.strokeStyle = `rgba(255,248,210,${al})`; g.lineWidth = 2.5;
+    for (let i = 0; i < 8; i++) { const an = i * Math.PI / 4 + .3; g.beginPath(); g.moveTo(meet.x + Math.cos(an) * R * .25, meet.y + Math.sin(an) * R * .25); g.lineTo(meet.x + Math.cos(an) * R * 1.15, meet.y + Math.sin(an) * R * 1.15); g.stroke(); }
+    g.restore();
+  }
+  // you got hit: the opponent's cut across the screen + red edges
+  if (anim && gotHit && e > 470) {
+    const b = clamp((e - 470) / 900, 0, 1);
+    g.save(); g.lineCap = "round";
+    if (typeof drawScar !== "function") {   // older maze page without the 2.6.1 scar: draw our own cut
+    g.strokeStyle = `rgba(255,70,50,${(1 - b) * .9})`; g.lineWidth = H * .035 * (1 - b * .6);
+    g.beginPath(); g.moveTo(W * .18, H * .12); g.quadraticCurveTo(W * .5, H * .38, W * .86, H * .9); g.stroke();
+    g.strokeStyle = `rgba(255,235,220,${(1 - b) * .9})`; g.lineWidth = H * .01;
+    g.beginPath(); g.moveTo(W * .18, H * .12); g.quadraticCurveTo(W * .5, H * .38, W * .86, H * .9); g.stroke();
+    }
+    const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .25, W / 2, H / 2, Math.max(W, H) * .75); vg.addColorStop(0, "rgba(200,0,0,0)"); vg.addColorStop(1, `rgba(200,0,0,${.7 * (1 - b)})`);
+    g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    g.restore();
+  }
+  g.restore();
+  // words: CLASH! / HIT! / MISS! and the lost heart
+  if (anim && e > 440 && e < 1500) {
+    const b = (e - 440) / 1060, al = b < .8 ? 1 : (1 - b) / .2, sc = 1 + .25 * (1 - ease(b * 4));
+    const txt = kind === "clash" ? "CLASH!" : kind === "miss" ? "MISS!" : "HIT!", col = kind === "clash" ? "#ffd04a" : kind === "miss" ? "#d8dee8" : iHit ? "#8fe36a" : "#ffffff";
+    g.save(); g.globalAlpha = clamp(al, 0, 1); g.translate(W / 2, H * .17); g.scale(sc, sc);
+    g.font = `400 ${Math.round(H * .13)}px Metamorphous,Georgia,serif`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.lineWidth = H * .02; g.strokeStyle = gotHit ? "#9a0c0c" : "rgba(20,12,4,.9)"; g.strokeText(txt, 0, 0); g.fillStyle = col; g.fillText(txt, 0, 0);
+    g.restore();
+    if (kind === "hit" && e > 480) {
+      const k = clamp((e - 480) / 1000, 0, 1), hd = Q.head || { x: W / 2, y: H * .3 }, p = iHit ? { x: Math.min(W * .88, hd.x + H * .2), y: Math.max(H * .36, hd.y + H * .12) } : { x: W * .2, y: H * .8 };
+      g.save(); g.globalAlpha = 1 - k * k; g.font = `800 ${Math.round(H * .11)}px system-ui,sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+      const y = p.y - k * H * .12;
+      g.lineWidth = H * .02; g.strokeStyle = "rgba(0,0,0,.85)"; g.strokeText("-1", p.x, y); g.fillStyle = "#ff4b3e"; g.fillText("-1", p.x, y);
+      g.restore();
+    }
+  }
+}
 /* ---------- state ---------- */
 const D = { open: false, view: "", vkey: "", upd: null, canvases: [], toastT: 0, pop: null };
 let H = null;   // host (teacher / projector)
@@ -641,13 +1006,14 @@ function hostRecv(m, cid) {
       let name = cleanName(m.name) || "Player";
       const used = new Set([...H.players.values()].map(x => x.name.toLowerCase()));
       if (used.has(name.toLowerCase())) { let i = 2; while (used.has((name + " " + i).toLowerCase())) i++; name = name + " " + i; }
-      p = { pid: H.nextPid++, cid, name, on: true, joined: Date.now(), w: 0, d: 0, l: 0, dealt: 0, late: H.ph !== "lobby", col: AVATAR_COLS[(H.nextPid - 2) % AVATAR_COLS.length] };
+      p = { pid: H.nextPid++, cid, name, on: true, joined: Date.now(), w: 0, d: 0, l: 0, dealt: 0, late: H.ph !== "lobby", col: AVATAR_COLS[(H.nextPid - 2) % AVATAR_COLS.length], avatar: 0 };
       H.players.set(cid, p);
       if (H.set.mode === "arena" && !H.queue.includes(cid)) H.queue.push(cid);
       SND.join(); logEv("join", { name, late: p.late });
       if (H.ph !== "lobby") toast(name + " · " + "הצטרף/ה");
     }
     p.on = true;
+    if (avNorm(m.avatar)) setAvatar(p, m.avatar);
     const L = H.net && H.net.links[cid]; p.via = L ? L.via : "";
     H.net.send(cid, { t: "welcome", pid: p.pid, name: p.name });
     H.net.send(cid, stFor(p));
@@ -657,6 +1023,7 @@ function hostRecv(m, cid) {
   const p = H.players.get(cid); if (!p) return;
   p.on = true;
   if (m.t === "ans") hostAnswer(p, m);
+  else if (m.t === "avatar") { setAvatar(p, m.avatar); H.dirty = true; hostRefresh(); }
   else if (m.t === "bye") hostRemove(cid, "left");
 }
 function hostAnswer(p, m) {
@@ -675,7 +1042,9 @@ function nextQ() {
   return H.deck[H.dp++];
 }
 function roundMs() { return (H.set.timer || TIMERS[H.set.level] || 15) * 1000; }
-function mkSide(p) { return p ? { cid: p.cid, name: p.name, hp: H.set.hits, pick: -1, ms: 0 } : { cid: null, bot: true, name: BOT_NAME, hp: H.set.hits, pick: -1, ms: 0 }; }
+/* the room keeps one 'avatar' (1-8) per player; missing = 0 -> everyone draws the default character */
+function setAvatar(p, v) { v = avNorm(v); if (!v) return; p.avatar = v; H.matches.forEach(m => m.s.forEach(x => { if (x.cid === p.cid) x.avatar = v; })); logEv("avatar", { name: p.name, avatar: v }); }
+function mkSide(p) { return p ? { cid: p.cid, name: p.name, hp: H.set.hits, pick: -1, ms: 0, avatar: p.avatar || 0 } : { cid: null, bot: true, name: BOT_NAME, hp: H.set.hits, pick: -1, ms: 0 }; }
 function mkMatch(a, b) { const m = { id: H.mid++, s: [mkSide(a), mkSide(b)], r: 0, sd: 0, rn: 0, ph: "q", q: null, t0: 0, dur: 0, res: null, win: null, why: "", revAt: 0 }; startRound(m); return m; }
 function startRound(m) {
   m.q = nextQ(); m.ph = "q"; m.t0 = now(); m.dur = roundMs();
@@ -745,7 +1114,7 @@ function matchView(m, side) {
   const t = now();
   return {
     id: m.id, rn: m.rn, r: m.r, R: H.set.rounds, sd: m.sd, ph: m.ph, left: m.ph === "q" ? Math.max(0, Math.round(m.t0 + m.dur - t)) : 0, dur: m.dur,
-    me: side, names: m.s.map(x => x.name), hp: m.s.map(x => x.hp), max: H.set.hits, ans: m.s.map(x => x.pick >= 0), my: side >= 0 ? m.s[side].pick : -1,
+    me: side, names: m.s.map(x => x.name), av: m.s.map(x => x.avatar || 0), bot: m.s.map(x => !!x.bot), hp: m.s.map(x => x.hp), max: H.set.hits, ans: m.s.map(x => x.pick >= 0), my: side >= 0 ? m.s[side].pick : -1,
     q: { p: m.q.prompt, c: m.q.choices, tp: m.q.topic },
     res: (m.ph === "rev" || m.ph === "done") && m.res ? Object.assign({ ra: Math.round(t - m.revAt) }, m.res) : null,
     win: m.win, why: m.why
@@ -753,7 +1122,7 @@ function matchView(m, side) {
 }
 function stFor(p) {
   const B = board(), rank = B.indexOf(p) + 1;
-  const o = { t: "st", ph: H.ph, code: H.code, bn: H.battle, mode: H.set.mode, n: H.players.size, me: { pid: p.pid, name: p.name, w: p.w, d: p.d, l: p.l, col: p.col }, rank, board: B.slice(0, 5).map(x => [x.name, x.w, x.d, x.l, x.pid]) };
+  const o = { t: "st", ph: H.ph, code: H.code, bn: H.battle, mode: H.set.mode, n: H.players.size, me: { pid: p.pid, name: p.name, w: p.w, d: p.d, l: p.l, col: p.col, avatar: p.avatar || 0 }, rank, board: B.slice(0, 5).map(x => [x.name, x.w, x.d, x.l, x.pid]) };
   if (H.ph === "battle") {
     const mm = matchOf(p.cid);
     if (mm) o.m = matchView(mm[0], mm[1]);
@@ -823,12 +1192,12 @@ function hostAgain() {
 function hostRefresh() { if (D.upd) D.upd(true); }
 
 /* ================= PLAYER ================= */
-function playerJoin(code, name) {
+function playerJoin(code, name, avatar) {
   const key = "gm-duel-cid-" + code;
   let cid = LS.get(key, "");
   if (!cid) { cid = "d" + Math.random().toString(36).slice(2, 10); LS.set(key, cid); }
   LS.set("gm-duel-name", name);
-  P = { code, cid, name, net: null, pid: 0, st: null, recvAt: 0, seen: {}, ticked: {}, status: "", helloT: 0, rc: 0, via: "" };
+  P = { code, cid, name, avatar: avNorm(avatar), net: null, pid: 0, st: null, recvAt: 0, seen: {}, ticked: {}, status: "", helloT: 0, rc: 0, via: "" };
   try { const u = new URL(location.href); u.searchParams.set("duel", code); history.replaceState(null, "", shortPath() + u.search); } catch (e) {}
   playerConnect();
   show("pconn");
@@ -845,7 +1214,7 @@ function playerConnect() {
     else if (k === "lost") reconnectSoon();
   });
 }
-function sendHello() { if (P && P.net) P.net.send({ t: "hello", name: P.name }); }
+function sendHello() { if (P && P.net) P.net.send({ t: "hello", name: P.name, avatar: P.avatar || 0 }); }
 function reconnectSoon() { if (!P || P.rc) return; P.rc = setTimeout(() => { if (!P) return; P.rc = 0; try { P.net.close(); } catch (e) {} P.pid = 0; playerConnect(); }, 1500); }
 function playerStop() { if (!P) return; clearInterval(P.helloT); clearTimeout(P.rc); try { P.net && P.net.close(); } catch (e) {} P = null; }
 function playerMsg(m) {
@@ -908,6 +1277,7 @@ function closeDuel() {
   closePop(); closeLB(); closeConf();
   if (H) hostClose();
   if (P) playerLeave();
+  fpUnmount(); D.fp = null; D.picking = false;
   const r = document.getElementById("duel"); if (r) r.hidden = true;
   D.open = false; D.vkey = ""; D.view = ""; D.canvases = []; D.upd = null; D.tick = null;
   document.body.classList.remove("duel-open");
@@ -918,13 +1288,14 @@ function closeDuel() {
 function show(view, arg) { D.view = view; D.arg = arg; D.vkey = ""; if (!D.open) openDuel(); render(); }
 function curView() {
   if (H) return H.ph === "lobby" ? "lobby" : H.ph === "battle" ? (H.focus != null || H.matches.length === 1 ? "focus" : "grid") : H.ph;
-  if (P) { const st = P.st; if (!st) return "pconn"; if (st.ph === "lobby") return "pwait"; if (st.ph === "battle") return st.m ? "pfight" : "pwatch"; return "pboard"; }
+  if (P) { const st = P.st; if (D.picking && st && !st.m) return "ppick"; if (!st) return "pconn"; if (st.ph === "lobby") return "pwait"; if (st.ph === "battle") return st.m ? "pfight" : "pwatch"; return "pboard"; }
   return D.view || "menu";
 }
 function render() {
   if (!D.open) return;
   const v = curView();
   let key = v;
+  if (v === "ppick") key += "|" + (P ? "in" : "out");
   if (H) key += "|" + H.code + "|" + H.battle + "|" + (H.focus == null ? "" : H.focus) + "|" + H.matches.length + "|" + (H.dock ? 1 : 0);
   else if (P && P.st) key += "|" + (P.st.m ? P.st.m.id : "") + "|" + P.st.ph;
   else key += "|" + JSON.stringify(D.arg || "");
@@ -933,6 +1304,7 @@ function render() {
 }
 function build(v) {
   closePop();
+  fpUnmount(); D.fp = null;
   const main = qs("#dlMain"); D.canvases = []; D.upd = null; D.tick = null;
   const B = VIEWS[v] || VIEWS.menu;
   main.innerHTML = B.html();
@@ -999,11 +1371,11 @@ function dockHTML() {
 function wireDock(main) { const c = qs("#dlDockQr", main); if (c) qrInto(c, H.code); }
 function tileHTML(p) {
   const mm = H.ph === "battle" ? matchOf(p.cid) : null;
-  return `<button type="button" class="dl-pt${p.on ? "" : " offl"}" data-act="ptile" data-pid="${p.pid}" aria-label="${esc(p.name)}"><canvas data-col="${p.col}"></canvas><span class="nm en">${esc(p.name)}</span><span class="rec"><span class="en">${p.w}-${p.d}-${p.l}</span>${mm && mm[0].ph !== "done" ? " · " + ico("swords", 13, 2.4) : ""}${p.on ? "" : " · " + ico("wifioff", 13, 2.4)}</span></button>`;
+  return `<button type="button" class="dl-pt${p.on ? "" : " offl"}" data-act="ptile" data-pid="${p.pid}" aria-label="${esc(p.name)}">${avImg(p.avatar, "dl-av", 64)}<span class="nm en">${esc(p.name)}</span><span class="rec"><span class="en">${p.w}-${p.d}-${p.l}</span>${mm && mm[0].ph !== "done" ? " · " + ico("swords", 13, 2.4) : ""}${p.on ? "" : " · " + ico("wifioff", 13, 2.4)}</span></button>`;
 }
 function fillTiles(box) {
   const ps = [...H.players.values()];
-  const sig = ps.map(p => [p.pid, p.name, p.on, p.w, p.d, p.l, H.ph === "battle" && matchOf(p.cid) ? matchOf(p.cid)[0].ph : ""].join(":")).join("|");
+  const sig = ps.map(p => [p.pid, p.name, p.avatar, p.on, p.w, p.d, p.l, H.ph === "battle" && matchOf(p.cid) ? matchOf(p.cid)[0].ph : ""].join(":")).join("|");
   if (box._sig === sig) return; box._sig = sig;
   box.innerHTML = ps.length ? ps.map(tileHTML).join("") : `<p class="muted he">מחכים לשחקנים…</p>`;
   qsa("canvas[data-col]", box).forEach(c => drawAvatar(c, c.dataset.col));
@@ -1067,7 +1439,36 @@ function joinSubmit() {
   if (code.length !== 6) { err.textContent = "הקוד צריך להיות 6 ספרות."; c.focus(); return; }
   if (!name) { err.textContent = "כתבו את השם שלכם."; n.focus(); return; }
   try { sessionStorage.setItem("gm-duel-name-draft", name); } catch (e) {}
-  playerJoin(code, name);
+  try { document.activeElement && document.activeElement.blur(); } catch (e) {}
+  D.pickAv = avNorm(LS.get("gm-duel-avatar", 0));
+  show("ppick", { code, name });
+}
+/* ---- character select (phone), before entering the duel; also "change character" from the waiting room ---- */
+VIEWS.ppick = {
+  html() {
+    const cur = D.pickAv || 0;
+    const cards = AVATARS.map((a, i) => !a ? "" : `<button type="button" class="dl-avc${i === cur ? " on" : ""}" data-act="pickav" data-av="${i}" role="radio" aria-checked="${i === cur}" aria-label="${a.n}, ${a.r}">
+      <span class="ph">${avImg(i, "dl-av", 256)}</span><span class="nm en">${a.n}</span><span class="rl en">${a.r}</span><span class="ok" aria-hidden="true">${ico("check", 18, 3.2, "#1e1406")}</span></button>`).join("");
+    return `<div class="dl-phone dl-pick"><div class="dl-card">
+      <h2 class="en dl-pick-t">Choose your character</h2><p class="he dl-pick-s">בחרו את הדמות שלכם. היריב יראה אותה עומדת מולו במבוך.</p>
+      <div class="dl-avgrid" role="radiogroup" aria-label="Characters">${cards}</div>
+      <button class="dl-btn wide" type="button" data-act="pickgo" id="dlPickGo"${cur ? "" : " disabled"}>${ico(P ? "check" : "swords", 24, 2.6)}<span class="he">${P ? "שמירת הדמות" : "כניסה לדו-קרב"}</span></button>
+      ${P ? "" : `<button type="button" class="dl-btn sec wide" data-act="tojoin">${ico("back", 22, 2.6)}<span class="he">חזרה</span></button>`}
+      </div>${credit()}</div>`;
+  },
+  wire() { D.pickAt = now(); }
+};
+function pickSet(v) {
+  D.pickAv = avNorm(v);
+  qsa(".dl-avc").forEach(b => { const on = +b.dataset.av === D.pickAv; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
+  const go = qs("#dlPickGo"); if (go) go.disabled = !D.pickAv;
+}
+function pickGo() {
+  const v = avNorm(D.pickAv); if (!v) return;
+  LS.set("gm-duel-avatar", v); logEv("pick", { avatar: v });
+  if (P) { P.avatar = v; D.picking = false; if (P.net) P.net.send({ t: "avatar", avatar: v }); D.vkey = ""; render(); return; }
+  const a = D.arg || {}; if (!a.code || !a.name) { show("pjoin", {}); return; }
+  D.picking = false; playerJoin(a.code, a.name, v);
 }
 VIEWS.pconn = {
   html: () => `<div class="dl-phone dl-center"><div class="dl-card"><div class="dl-big he">מתחברים לחדר…</div><div class="dl-code">${P ? digits(P.code) : ""}</div><p class="muted he">זה לוקח כמה שניות.</p>
@@ -1185,7 +1586,7 @@ VIEWS.final = {
   html() {
     const B = board(), top = B.slice(0, 3), order = [1, 0, 2].filter(i => top[i]);
     return `<div class="dl-wrap dl-wide"><div class="dl-card dl-center"><h2 class="he">אלופי הדו-קרב</h2>
-      <div class="dl-podium">${order.map(i => `<div class="pd"><canvas data-col="${top[i].col}" style="width:64px;height:64px"></canvas><div class="pn en">${esc(top[i].name)}</div><div class="blk" style="height:${[120, 86, 64][i]}px">${i + 1}</div></div>`).join("")}</div>
+      <div class="dl-podium">${order.map(i => `<div class="pd">${avImg(top[i].avatar, "dl-av", 64)}<div class="pn en">${esc(top[i].name)}</div><div class="blk" style="height:${[120, 86, 64][i]}px">${i + 1}</div></div>`).join("")}</div>
       ${boardHTML(B)}
       <div class="dl-row" style="margin-top:16px;justify-content:center"><button type="button" class="dl-btn" data-act="again">${ico("play", 22, 2.6)}<span class="he">משחק חדש באותו חדר</span></button>
         <button type="button" class="dl-btn sec" data-act="exit">${ico("logout", 22)}<span class="he">סגירת החדר</span></button></div></div></div>`;
@@ -1194,23 +1595,30 @@ VIEWS.final = {
 };
 /* ---- phone views ---- */
 VIEWS.pwait = {
-  html: () => `<div class="dl-phone dl-center"><div class="dl-card"><canvas id="dlAva" style="width:96px;height:96px"></canvas>
-    <div class="dl-big en" id="dlMe"></div><p class="he">נכנסת! מחכים שהמורה יתחיל את הקרב.</p>
-    <p class="muted"><span class="he">שחקנים בחדר:</span> <b class="en" id="dlN"></b></p></div>${credit()}</div>`,
+  html: () => `<div class="dl-phone dl-center"><div class="dl-card"><div class="dl-me-av" id="dlAva"></div>
+    <div class="dl-big en" id="dlMe"></div><div class="dl-avrole en" id="dlRole"></div><p class="he">נכנסת! מחכים שהמורה יתחיל את הקרב.</p>
+    <p class="muted"><span class="he">שחקנים בחדר:</span> <b class="en" id="dlN"></b></p>
+    <button type="button" class="dl-btn sec" data-act="changeav">${ico("users", 22)}<span class="he">החלפת דמות</span></button></div>${credit()}</div>`,
   wire(main) {
-    D.upd = () => { const st = P.st; qs("#dlMe", main).textContent = st.me.name; qs("#dlN", main).textContent = String(st.n); const a = qs("#dlAva", main); if (a._c !== st.me.col) { a._c = st.me.col; drawAvatar(a, st.me.col || AVATAR_COLS[0]); } };
+    D.upd = () => {
+      const st = P.st, av = avOr(st.me.avatar || P.avatar); qs("#dlMe", main).textContent = st.me.name; qs("#dlN", main).textContent = String(st.n);
+      const a = qs("#dlAva", main); if (a._v !== av) { a._v = av; a.innerHTML = avImg(av, "dl-av big", 256); qs("#dlRole", main).textContent = AVATARS[av].n + " · " + AVATARS[av].r; }
+    };
   }
 };
 VIEWS.pfight = {
   html: () => `<div class="dl-phone">
     <div class="dl-qtop"><span id="dlRound"></span><span id="dlClock"></span></div>
     <div class="dl-tbar" id="dlTbar"><i></i></div>
-    <canvas class="mini" id="dlMini"></canvas>
-    <div class="dl-hpbar"><span class="side"><span class="nm en" id="dlN0"></span><span id="dlH0"></span></span><span class="side"><span id="dlH1"></span><span class="nm en" id="dlN1"></span></span></div>
+    <div class="dl-fp" id="dlFp"><canvas class="dl-fpfx" aria-hidden="true"></canvas></div>
+    <div class="dl-hpbar"><span class="side"><span class="chip" id="dlA0"></span><span class="nm en" id="dlN0"></span><span id="dlH0"></span></span><span class="side"><span id="dlH1"></span><span class="nm en" id="dlN1"></span><span class="chip" id="dlA1"></span></span></div>
     <div class="dl-say" id="dlSay" aria-live="polite"></div>
     <div class="dl-qbox"><div class="dl-q" id="dlQ"></div><div class="dl-opts" id="dlOpts"></div></div></div>`,
   wire(main) {
-    D.canvases.push({ cv: qs("#dlMini", main), V: () => { const mv = P && P.st && P.st.m; if (!mv) return null; const v = Object.assign({}, mv); if (v.res) v.res = Object.assign({}, v.res, { ra: v.res.ra + (now() - P.recvAt) }); return v; } });
+    const liveV = () => { const mv = P && P.st && P.st.m; if (!mv) return null; const v = Object.assign({}, mv); if (v.res) v.res = Object.assign({}, v.res, { ra: v.res.ra + (now() - P.recvAt) }); return v; };
+    const box = qs("#dlFp", main);
+    if (fpMount(box)) D.fp = liveV;   // first person: the maze's own 3D view, opponent in front of you
+    else { box.outerHTML = '<canvas class="mini" id="dlMini"></canvas>'; D.canvases.push({ cv: qs("#dlMini", main), V: liveV }); }
     let lastQ = "", lastO = "", lastS = "";
     D.tick = () => {
       const mv = P && P.st && P.st.m; if (!mv) return;
@@ -1222,7 +1630,8 @@ VIEWS.pfight = {
       const mv = P.st.m; if (!mv) return;
       const me = mv.me, op = 1 - me;
       const rl = mv.ph === "done" ? "" : roundLabel(mv), re = qs("#dlRound", main); if (re._h !== rl) { re._h = rl; re.innerHTML = rl; }
-      [0, 1].forEach(i => { const n = qs("#dlN" + i, main); n.textContent = (i === me ? "\u25B8 " : "") + mv.names[i]; n.classList.toggle("me", i === me); const hh = heartsHTML(mv.hp[i], mv.max, i === me ? 20 : 16); const he = qs("#dlH" + i, main); if (he._h !== hh) { he._h = hh; he.innerHTML = hh; } });
+      [0, 1].forEach(i => { const n = qs("#dlN" + i, main); n.textContent = (i === me ? "\u25B8 " : "") + mv.names[i]; n.classList.toggle("me", i === me); const hh = heartsHTML(mv.hp[i], mv.max, i === me ? 20 : 16); const he = qs("#dlH" + i, main); if (he._h !== hh) { he._h = hh; he.innerHTML = hh; }
+        const ae = qs("#dlA" + i, main), av = mv.bot && mv.bot[i] ? -1 : avOr(mv.av && mv.av[i]); if (ae && ae._v !== av) { ae._v = av; ae.innerHTML = av < 0 ? "" : avImg(av, "dl-av", 64); } });
       void op;
       const qk = mv.rn + ":" + mv.q.p; if (qk !== lastQ) { lastQ = qk; qs("#dlQ", main).innerHTML = promptHTML(mv.q.p); }
       const ok = mv.ph + ":" + mv.rn + ":" + mv.my + ":" + (mv.res ? mv.res.n : ""); if (ok !== lastO) { lastO = ok; qs("#dlOpts", main).innerHTML = optsHTML(mv, true); }
@@ -1275,7 +1684,7 @@ function onClick(e) {
       else closeDuel();
       break;
     case "host": hostCreate(); D.view = ""; music("menu"); render(); break;
-    case "tojoin": show("pjoin", {}); break;
+    case "tojoin": show("pjoin", D.view === "ppick" && !P ? { code: (D.arg || {}).code || "" } : {}); break;
     case "menu": show("menu"); break;
     case "leave": playerLeave(); setTimeout(() => show("menu"), 320); break;
     case "set": {
@@ -1303,6 +1712,9 @@ function onClick(e) {
     case "rosterx": closeConf(); break;
     case "endbattle": confirmBox("לסיים את הסבב עכשיו? המנצח ייקבע לפי הלבבות.", "סיום הסבב", hostEndBattle); break;
     case "ans": playerAnswer(+a.dataset.i); break;
+    case "pickav": if (now() - (D.pickAt || 0) < 350) break; pickSet(+a.dataset.av); SND.pick(); break;   // ignore the tap that opened this screen
+    case "pickgo": if (now() - (D.pickAt || 0) < 350) break; pickGo(); break;
+    case "changeav": if (!P) break; D.picking = true; D.pickAv = avNorm(P.avatar) || avNorm(P.st && P.st.me && P.st.me.avatar); D.vkey = ""; render(); break;
   }
 }
 function hostEndBattle() {
@@ -1371,6 +1783,7 @@ function frame() {
   const t = now();
   const heavy = D.canvases.length > 4;
   if (!heavy || FR % 2 === 0) D.canvases.forEach(c => { try { const V = c.V(); if (V) drawArena(c.cv, V, t); } catch (e) { if (!c.err) { c.err = 1; console.warn(e); } } });
+  if (D.fp) try { fpFrame(D.fp(), t); } catch (e) { if (!D.fpErr) { D.fpErr = 1; console.warn(e); logEv("fperr", { e: String(e && e.message || e) }); } }
   if (D.tick) try { D.tick(t); } catch (e) {}
   if (H && D.upd && FR % 15 === 0) try { D.upd(false); } catch (e) {}
   if (H && D.pop == null && FR % 30 === 0) refreshRoster();
@@ -1392,7 +1805,7 @@ function boot() {
   if (code.length === 6) show("pjoin", { code });
 }
 GMD.open = () => show("menu");
-Object.defineProperty(GMD, "host", { get() { return H ? { code: H.code, status: H.status, ph: H.ph, battle: H.battle, set: H.set, players: [...H.players.values()].map(p => ({ pid: p.pid, name: p.name, on: p.on, w: p.w, d: p.d, l: p.l, dealt: p.dealt })), queue: H.queue.slice(), focus: H.focus, matches: H.matches.map(m => ({ id: m.id, ph: m.ph, r: m.r, rn: m.rn, sd: m.sd, names: m.s.map(x => x.name), cids: m.s.map(x => x.cid), hp: m.s.map(x => x.hp), picks: m.s.map(x => x.pick), correct: m.q ? m.q.correct : -1, res: m.res, win: m.win, why: m.why })) } : null; } });
+Object.defineProperty(GMD, "host", { get() { return H ? { code: H.code, status: H.status, ph: H.ph, battle: H.battle, set: H.set, players: [...H.players.values()].map(p => ({ pid: p.pid, name: p.name, avatar: p.avatar, on: p.on, w: p.w, d: p.d, l: p.l, dealt: p.dealt })), queue: H.queue.slice(), focus: H.focus, matches: H.matches.map(m => ({ id: m.id, ph: m.ph, r: m.r, rn: m.rn, sd: m.sd, names: m.s.map(x => x.name), cids: m.s.map(x => x.cid), hp: m.s.map(x => x.hp), picks: m.s.map(x => x.pick), correct: m.q ? m.q.correct : -1, res: m.res, win: m.win, why: m.why })) } : null; } });
 Object.defineProperty(GMD, "player", { get() { return P ? { pid: P.pid, name: P.name, code: P.code, status: P.status, st: P.st } : null; } });
 Object.defineProperty(GMD, "view", { get() { return D.open ? curView() : ""; } });
 GMD.forceRes = (mid, picks) => { if (!H) return; const m = H.matches.find(x => x.id === mid); if (!m || m.ph !== "q") return; m.s.forEach((x, i) => { x.pick = picks[i]; x.ms = 500 + i * 300; }); hostResolve(m); };
