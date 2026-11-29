@@ -1,4 +1,4 @@
-/* Grammar Maze 2.6.2 — Duel mode (player vs player).
+/* Grammar Maze 2.6.3 — Duel mode (player vs player).
    Every player answers on their own phone. Each round both duellists get the same grammar question:
    both right -> the swords clash (no damage); one right -> that player hits the other (one heart);
    both wrong -> both swing and miss. A duel ends when a player has no hearts left, or after N rounds (most hearts wins).
@@ -6,10 +6,11 @@
    The host (teacher / projector) holds the questions and the answers and decides every round.
    2.6.2 (2.5.1 duel work): on the phones the duel is first person - the opponent stands in front of you in the maze tunnel (the maze's own 3D renderer).
    Each player picks a character (art: Imagina, pvp/); the rival sees that character standing in the tunnel.
+   2.6.3: single player against a computer opponent (046-solo.js), no network.
    Sounds are synthesised live with WebAudio (no recorded samples). © 2026 Amir · Englishia */
 (function () {
 "use strict";
-const DV = "2.6.2";
+const DV = "2.6.3";
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -49,7 +50,9 @@ const ICONS = {
   shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
   skip: '<path d="M5 5v14l10-7z"/><path d="M19 5v14"/>',
   crown: '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/>',
-  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+  cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+  shuffle: '<path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/>'
 };
 function ico(name, size, sw, color) {
   return `<svg class="dl-ico" viewBox="0 0 24 24" width="${size || 22}" height="${size || 22}" aria-hidden="true" fill="none" stroke="${color || "currentColor"}" stroke-width="${sw || 2.2}" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ""}</svg>`;
@@ -185,6 +188,35 @@ const CSS = `
 #duel .dl-avc.on .ok{display:flex}
 #duel .dl-avc:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #duel .dl-pick .dl-btn.wide{margin-top:8px}
+#duel .dl-solo h2{display:flex;align-items:center;gap:10px;justify-content:center;font-size:clamp(26px,6vw,36px);margin:2px 0 4px}
+#duel .dl-solo h3{font-size:20px;margin:16px 0 8px}
+#duel .dl-solo-s{font-size:clamp(17px,4.4vw,20px);text-align:center;margin:0 0 8px}
+#duel .dl-solo-n{font-size:15px;text-align:center}
+#duel .dl-avrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;direction:ltr}
+#duel .dl-avrow[data-row="npc"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (min-width:700px){#duel .dl-avrow{grid-template-columns:repeat(8,minmax(0,1fr))}#duel .dl-avrow[data-row="npc"]{grid-template-columns:repeat(9,minmax(0,1fr))}}
+#duel .dl-avs{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 4px 8px;border-radius:14px;border:2px solid var(--line,rgba(234,217,174,.28));background:rgba(0,0,0,.25);color:inherit;font:inherit;font-weight:800;font-size:15px;cursor:pointer;touch-action:manipulation}
+#duel .dl-avs img.dl-av,#duel .dl-avs .rndi{width:100%;height:auto;aspect-ratio:1/1;max-width:72px;border-radius:10px}
+#duel .dl-avs .rndi{display:flex;align-items:center;justify-content:center;background:#1a1f2a;color:var(--torch,#f2a33a)}
+#duel .dl-avs.on{border-color:var(--gold,#ffd04a);box-shadow:0 0 0 2px var(--gold,#ffd04a)}
+#duel .dl-avs[disabled]{opacity:.3;cursor:not-allowed}
+#duel .dl-diffs{display:grid;grid-template-columns:1fr;gap:8px}
+@media (min-width:700px){#duel .dl-diffs{grid-template-columns:repeat(3,1fr)}}
+#duel .dl-diff{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:start;padding:12px 14px;border-radius:14px;border:2px solid var(--line,rgba(234,217,174,.28));background:rgba(0,0,0,.25);color:inherit;font:inherit;cursor:pointer;min-height:64px}
+#duel .dl-diff b{font-size:22px}
+#duel .dl-diff small{font-size:13px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--torch,#f2a33a)}
+#duel .dl-diff span{font-size:16px;color:var(--muted,#b9b09b)}
+#duel .dl-diff.on{border-color:var(--gold,#ffd04a);box-shadow:0 0 0 2px var(--gold,#ffd04a);background:rgba(255,208,74,.08)}
+#duel .dl-solend .dl-big{display:flex;align-items:center;justify-content:center;gap:10px}
+#duel .dl-big.good{color:var(--moss,#8fbf63)}#duel .dl-big.bad{color:var(--blood,#e0574e)}#duel .dl-big.gold{color:var(--gold,#ffd04a)}
+#duel .dl-sress{display:flex;align-items:center;justify-content:center;gap:14px;margin:10px 0 14px;direction:ltr}
+#duel .dl-sres{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px;border-radius:16px;border:2px solid var(--line,rgba(234,217,174,.28));min-width:130px}
+#duel .dl-sres.win{border-color:var(--gold,#ffd04a);box-shadow:0 0 20px rgba(255,208,74,.25)}
+#duel .dl-sres img.dl-av{width:110px;height:110px;border-radius:14px}
+#duel .dl-sres b{font-size:20px}
+#duel .dl-vs{font-family:Metamorphous,Georgia,serif;font-size:28px;color:var(--torch,#f2a33a)}
+#duel .dl-solend .dl-btn.wide{margin-top:8px}
+@media (min-width:900px) and (min-height:700px){#duel .dl-phone .dl-fp{height:min(46vh,460px)}}
 #duel .dl-fp{position:relative;width:100%;height:min(36vh,300px);min-height:190px;border-radius:14px;overflow:hidden;border:1.5px solid var(--line,rgba(234,217,174,.28));background:#000;direction:ltr}
 #duel .dl-fp canvas.dl-fpfx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
 #duel .dl-hpbar{direction:ltr;display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:800;font-size:17px}
@@ -610,8 +642,9 @@ function avSprite(v) {
     } catch (e) {}
     s.ok = true;
   };
-  s.img.onerror = () => { s.bad = true; logEv("averr", { v }); };
-  s.img.src = AV_DIR + "sprite-256/avatar-" + v + ".png?v=" + DV;
+  // 2.6.3: Imagina's full 512 px sprite (sharp at DPR 3); the 256 px copy is the fallback
+  s.img.onerror = () => { if (!s.fb) { s.fb = 1; s.img.src = AV_DIR + "sprite-256/avatar-" + v + ".png?v=" + DV; return; } s.bad = true; logEv("averr", { v }); };
+  s.img.src = AV_DIR + "sprite-512/avatar-" + v + ".png?v=" + DV;
   return null;
 }
 /* ---------- 2.5.1: first-person duel on the phone ----------
@@ -629,7 +662,7 @@ const KNIGHT_FP = { name: "Rival", colors: ["#fff6c0", "#ffd04a", "#c9d2dc"], dr
 /* the rival: their chosen character as a billboard sprite (like the monsters). The class bot is the maze's own goblin.
    If the art has not loaded (or failed), the drawn knight stands in. */
 function fpRival(g, u, t) {
-  if (FP.bot && typeof ENEMIES !== "undefined" && ENEMIES[0] && ENEMIES[0].draw) return fpBot(g, u, t);
+  if (FP.bot && !avNorm(FP.av) && typeof ENEMIES !== "undefined" && ENEMIES[0] && ENEMIES[0].draw) return fpBot(g, u, t);
   const sp = avSprite(FP.av);
   if (sp) return fpSpriteDraw(g, u, t, sp);
   return fpKnight(g, u, t);
@@ -815,7 +848,7 @@ function fpSword(g, W, H, hx, hy, a, L, glow) {
 /* one frame of the phone view. mv = this phone's matchView (with res.ra brought up to date) */
 function fpFrame(mv, t) {
   if (!FP.on || !FP.fx || !mv) return;
-  const cvx = FP.fx, r = cvx.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const cvx = FP.fx, r = cvx.getBoundingClientRect(), dpr = Math.min(3, window.devicePixelRatio || 1);
   const W = Math.max(1, r.width), H = Math.max(1, r.height);
   if (cvx.width !== Math.round(W * dpr) || cvx.height !== Math.round(H * dpr)) { cvx.width = Math.round(W * dpr); cvx.height = Math.round(H * dpr); }
   const g = cvx.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); g.direction = "ltr";
@@ -1009,7 +1042,7 @@ function hostRecv(m, cid) {
       p = { pid: H.nextPid++, cid, name, on: true, joined: Date.now(), w: 0, d: 0, l: 0, dealt: 0, late: H.ph !== "lobby", col: AVATAR_COLS[(H.nextPid - 2) % AVATAR_COLS.length], avatar: 0 };
       H.players.set(cid, p);
       if (H.set.mode === "arena" && !H.queue.includes(cid)) H.queue.push(cid);
-      SND.join(); logEv("join", { name, late: p.late });
+      if (!H.solo) SND.join(); logEv("join", { name, late: p.late });
       if (H.ph !== "lobby") toast(name + " · " + "הצטרף/ה");
     }
     p.on = true;
@@ -1041,14 +1074,14 @@ function nextQ() {
   if (H.dp >= H.deck.length) { try { if (typeof refreshBank === "function") refreshBank(); } catch (e) {} H.deck = buildDeck(H.set.level); H.dp = 0; }
   return H.deck[H.dp++];
 }
-function roundMs() { return (H.set.timer || TIMERS[H.set.level] || 15) * 1000; }
+function roundMs() { return Math.round((H.set.timer || TIMERS[H.set.level] || 15) * 1000 * (H.set.tmul || 1)); }
 /* the room keeps one 'avatar' (1-8) per player; missing = 0 -> everyone draws the default character */
 function setAvatar(p, v) { v = avNorm(v); if (!v) return; p.avatar = v; H.matches.forEach(m => m.s.forEach(x => { if (x.cid === p.cid) x.avatar = v; })); logEv("avatar", { name: p.name, avatar: v }); }
-function mkSide(p) { return p ? { cid: p.cid, name: p.name, hp: H.set.hits, pick: -1, ms: 0, avatar: p.avatar || 0 } : { cid: null, bot: true, name: BOT_NAME, hp: H.set.hits, pick: -1, ms: 0 }; }
+function mkSide(p) { return p ? { cid: p.cid, name: p.name, hp: H.set.hits, pick: -1, ms: 0, avatar: p.avatar || 0 } : (H.npc ? { cid: null, bot: true, npc: true, name: H.npc.name, avatar: H.npc.avatar, acc: H.npc.acc, tw: H.npc.tw, hp: H.set.hits, pick: -1, ms: 0 } : { cid: null, bot: true, name: BOT_NAME, hp: H.set.hits, pick: -1, ms: 0 }); }
 function mkMatch(a, b) { const m = { id: H.mid++, s: [mkSide(a), mkSide(b)], r: 0, sd: 0, rn: 0, ph: "q", q: null, t0: 0, dur: 0, res: null, win: null, why: "", revAt: 0 }; startRound(m); return m; }
 function startRound(m) {
   m.q = nextQ(); m.ph = "q"; m.t0 = now(); m.dur = roundMs();
-  m.s.forEach(x => { x.pick = -1; x.ms = 0; if (x.bot) x.botAt = m.t0 + m.dur * (.3 + Math.random() * .45); });
+  m.s.forEach(x => { x.pick = -1; x.ms = 0; if (x.bot) x.botAt = m.t0 + m.dur * (x.tw ? x.tw[0] + Math.random() * (x.tw[1] - x.tw[0]) : .3 + Math.random() * .45); });
   H.dirty = true;
 }
 function hostResolve(m) {
@@ -1057,13 +1090,13 @@ function hostResolve(m) {
   if (ok[0] && ok[1]) k = "clash";
   else if (ok[0] || ok[1]) { k = "hit"; h = ok[0] ? 0 : 1; m.s[1 - h].hp = Math.max(0, m.s[1 - h].hp - 1); const hp = H.players.get(m.s[h].cid); if (hp) hp.dealt++; }
   let f = -1; if (ok[0] && ok[1] && Math.abs(m.s[0].ms - m.s[1].ms) > 150) f = m.s[0].ms < m.s[1].ms ? 0 : 1;
-  m.rn++;
+  m.rn++; m.s.forEach((x, i) => { if (ok[i]) x.right = (x.right || 0) + 1; });
   m.res = { n: m.id * 1000 + m.rn, k, h, c, pk: [m.s[0].pick, m.s[1].pick], f, ok };
   m.ph = "rev"; m.revAt = now(); H.dirty = true;
   logEv("res", { m: m.id, k, h, hp: [m.s[0].hp, m.s[1].hp] });
   // sound on the projector for what it shows
   const visible = H.focus === m.id || H.matches.length === 1 || (H.focus == null && H.matches.length <= 4);
-  if (visible && now() - H.sndAt > 160) { H.sndAt = now(); SND[k](); }
+  if (visible && !H.solo && now() - H.sndAt > 160) { H.sndAt = now(); SND[k](); }
 }
 function hostAdvance(m) {
   if (m.s[0].hp <= 0 || m.s[1].hp <= 0) return hostFinish(m, m.s[0].hp > 0 ? 0 : 1, "ko");
@@ -1088,14 +1121,14 @@ function hostFinish(m, w, why) {
   }
   logEv("end", { m: m.id, w, why });
   const visible = H.focus === m.id || H.matches.length === 1;
-  if (visible && why !== "forfeit") setTimeout(() => SND.win(), 300);
+  if (visible && !H.solo && why !== "forfeit") setTimeout(() => SND.win(), 300);
 }
 function hostTick() {
   if (!H) return;
   const t = now();
   H.matches.forEach(m => {
     if (m.ph === "q") {
-      m.s.forEach(x => { if (x.bot && x.pick < 0 && t >= x.botAt) { const c = m.q.correct, n = m.q.choices.length; x.pick = Math.random() < (BOT_ACC[H.set.level] || .6) ? c : (c + 1 + Math.floor(Math.random() * (n - 1))) % n; x.ms = Math.round(t - m.t0); H.dirty = true; } });
+      m.s.forEach(x => { if (x.bot && x.pick < 0 && t >= x.botAt) { const c = m.q.correct, n = m.q.choices.length; x.pick = Math.random() < (x.acc != null ? x.acc : (BOT_ACC[H.set.level] || .6)) ? c : (c + 1 + Math.floor(Math.random() * (n - 1))) % n; x.ms = Math.round(t - m.t0); H.dirty = true; } });
       if (m.s.every(x => x.pick >= 0) || t >= m.t0 + m.dur) hostResolve(m);
     } else if (m.ph === "rev" && t - m.revAt >= REV_MS) hostAdvance(m);
   });
@@ -1264,9 +1297,9 @@ function toolsRefresh() {
   const m = qs("#dlMusic"), s = qs("#dlSfx"), x = qs("#dlExit"); if (!m) return;
   m.innerHTML = ico(MUSIC_ON ? "music" : "musicoff", 24); m.classList.toggle("off", !MUSIC_ON); m.setAttribute("aria-pressed", String(MUSIC_ON)); m.setAttribute("aria-label", "מוזיקה"); m.title = "מוזיקה (רק במכשיר הזה)";
   s.innerHTML = ico(SFX_ON ? "vol" : "volx", 24); s.classList.toggle("off", !SFX_ON); s.setAttribute("aria-pressed", String(SFX_ON)); s.setAttribute("aria-label", "צלילים"); s.title = "צלילים (רק במכשיר הזה)";
-  const inRoom = !!(H || P);
-  x.innerHTML = ico(inRoom ? "logout" : "back", 24) + `<span class="lbl he">${H ? "סגירת החדר" : P ? "יציאה" : "חזרה למבוך"}</span>`;
-  x.setAttribute("aria-label", H ? "סגירת החדר" : P ? "יציאה מהמשחק" : "חזרה למבוך");
+  const inRoom = !!(H || P), solo = !!(H && H.solo);
+  x.innerHTML = ico(inRoom ? "logout" : "back", 24) + `<span class="lbl he">${solo ? "יציאה" : H ? "סגירת החדר" : P ? "יציאה" : "חזרה למבוך"}</span>`;
+  x.setAttribute("aria-label", solo ? "יציאה מהדו-קרב" : H ? "סגירת החדר" : P ? "יציאה מהמשחק" : "חזרה למבוך");
 }
 function openDuel() {
   root().hidden = false; D.open = true; document.body.classList.add("duel-open");
@@ -1275,6 +1308,7 @@ function openDuel() {
 }
 function closeDuel() {
   closePop(); closeLB(); closeConf();
+  soloStop();
   if (H) hostClose();
   if (P) playerLeave();
   fpUnmount(); D.fp = null; D.picking = false;
@@ -1287,6 +1321,7 @@ function closeDuel() {
 }
 function show(view, arg) { D.view = view; D.arg = arg; D.vkey = ""; if (!D.open) openDuel(); render(); }
 function curView() {
+  if (H && H.solo) return H.ph === "battle" ? (P && P.st && P.st.m ? "pfight" : "solgo") : H.ph === "lobby" ? "solgo" : "solend";
   if (H) return H.ph === "lobby" ? "lobby" : H.ph === "battle" ? (H.focus != null || H.matches.length === 1 ? "focus" : "grid") : H.ph;
   if (P) { const st = P.st; if (D.picking && st && !st.m) return "ppick"; if (!st) return "pconn"; if (st.ph === "lobby") return "pwait"; if (st.ph === "battle") return st.m ? "pfight" : "pwatch"; return "pboard"; }
   return D.view || "menu";
@@ -1296,7 +1331,8 @@ function render() {
   const v = curView();
   let key = v;
   if (v === "ppick") key += "|" + (P ? "in" : "out");
-  if (H) key += "|" + H.code + "|" + H.battle + "|" + (H.focus == null ? "" : H.focus) + "|" + H.matches.length + "|" + (H.dock ? 1 : 0);
+  if (H && H.solo) key += "|solo|" + H.ph + "|" + H.battle + "|" + (P && P.st && P.st.m ? P.st.m.id : "");
+  else if (H) key += "|" + H.code + "|" + H.battle + "|" + (H.focus == null ? "" : H.focus) + "|" + H.matches.length + "|" + (H.dock ? 1 : 0);
   else if (P && P.st) key += "|" + (P.st.m ? P.st.m.id : "") + "|" + P.st.ph;
   else key += "|" + JSON.stringify(D.arg || "");
   if (key !== D.vkey) { D.vkey = key; build(v); toolsRefresh(); }
@@ -1400,6 +1436,7 @@ VIEWS.menu = {
     <div class="dl-menu">
       <button type="button" class="dl-btn" data-act="host">${ico("swords", 34, 2.4)}<span class="he">פתיחת חדר (מורה / לוח)</span><small class="en">Open a room for the class</small></button>
       <button type="button" class="dl-btn sec" data-act="tojoin">${ico("users", 34, 2.4)}<span class="he">הצטרפות עם קוד</span><small class="en">Join with a code</small></button>
+      <button type="button" class="dl-btn sec" data-act="solo" id="dlSoloBtn">${ico("cpu", 34, 2.2)}<span class="he">מול המחשב (שחקן יחיד)</span><small class="en">Single player vs the computer</small></button>
     </div>${credit()}</div></div>`,
   wire(main) {
     const kinds = ["clash", "hit", "miss"]; let n = 0, last = 0, hp = [3, 3], cur = null;
@@ -1631,7 +1668,7 @@ VIEWS.pfight = {
       const me = mv.me, op = 1 - me;
       const rl = mv.ph === "done" ? "" : roundLabel(mv), re = qs("#dlRound", main); if (re._h !== rl) { re._h = rl; re.innerHTML = rl; }
       [0, 1].forEach(i => { const n = qs("#dlN" + i, main); n.textContent = (i === me ? "\u25B8 " : "") + mv.names[i]; n.classList.toggle("me", i === me); const hh = heartsHTML(mv.hp[i], mv.max, i === me ? 20 : 16); const he = qs("#dlH" + i, main); if (he._h !== hh) { he._h = hh; he.innerHTML = hh; }
-        const ae = qs("#dlA" + i, main), av = mv.bot && mv.bot[i] ? -1 : avOr(mv.av && mv.av[i]); if (ae && ae._v !== av) { ae._v = av; ae.innerHTML = av < 0 ? "" : avImg(av, "dl-av", 64); } });
+        const ae = qs("#dlA" + i, main), av = mv.bot && mv.bot[i] && !avNorm(mv.av && mv.av[i]) ? -1 : avOr(mv.av && mv.av[i]); if (ae && ae._v !== av) { ae._v = av; ae.innerHTML = av < 0 ? "" : avImg(av, "dl-av", 64); } });
       void op;
       const qk = mv.rn + ":" + mv.q.p; if (qk !== lastQ) { lastQ = qk; qs("#dlQ", main).innerHTML = promptHTML(mv.q.p); }
       const ok = mv.ph + ":" + mv.rn + ":" + mv.my + ":" + (mv.res ? mv.res.n : ""); if (ok !== lastO) { lastO = ok; qs("#dlOpts", main).innerHTML = optsHTML(mv, true); }
@@ -1666,6 +1703,122 @@ VIEWS.pboard = {
     };
   }
 };
+/* ---------- 2.6.3: single player - you against a computer opponent (NPC), on this device only ----------
+   No network at all: the same host logic runs here and talks to the same player logic through a local loopback,
+   so the duel looks and plays exactly like an online one (first person, clash / hit / scar / knock-out). */
+const SOLO_CID = "solo-me";
+const NPC = {
+  easy:   { acc: .45, t: [.55, .92], tm: 1.5, he: "קל",     en: "Easy",   d: "יריב איטי שטועה לא מעט. יותר זמן לכל שאלה." },
+  medium: { acc: .68, t: [.35, .75], tm: 1,   he: "בינוני", en: "Medium", d: "יריב רגיל. עונה בקצב בינוני וטועה לפעמים." },
+  hard:   { acc: .88, t: [.18, .5],  tm: 1,   he: "קשה",    en: "Hard",   d: "יריב מהיר שכמעט לא טועה." }
+};
+function soloCfg() {
+  const c = LS.get("gm-duel-solo", {}) || {};
+  const av = avNorm(c.av) || avNorm(LS.get("gm-duel-avatar", 0)) || 1;
+  let npc = avNorm(c.npc); if (npc === av) npc = 0;
+  return { av, npc, diff: NPC[c.diff] ? c.diff : "medium", name: cleanName(c.name || LS.get("gm-duel-name", "")) };
+}
+function soloStart(cfg) {
+  soloStop(); if (H) hostClose(); if (P) playerStop();
+  LS.set("gm-duel-solo", { av: cfg.av, npc: cfg.npc, diff: cfg.diff, name: cfg.name });
+  if (cfg.name) LS.set("gm-duel-name", cfg.name);
+  LS.set("gm-duel-avatar", cfg.av);
+  const level = (typeof LEVELS !== "undefined" && LEVELS[settings.level]) ? settings.level : "normal";
+  const nd = NPC[cfg.diff] || NPC.medium;
+  let npcAv = avNorm(cfg.npc);
+  if (!npcAv || npcAv === cfg.av) { const pool = [1, 2, 3, 4, 5, 6, 7, 8].filter(i => i !== cfg.av); npcAv = pool[Math.floor(Math.random() * pool.length)]; }
+  H = {
+    code: "solo", solo: true, status: "solo", players: new Map(), banned: new Set(), nextPid: 1, mid: 1,
+    set: { mode: "all", level, hits: 3, rounds: 7, timer: 0, tmul: nd.tm },
+    ph: "lobby", battle: 0, matches: [], played: new Set(), queue: [], deck: [], dp: 0, focus: null,
+    dock: false, dirty: true, lastB: 0, results: [], sndAt: 0, tickT: 0,
+    npc: { name: AVATARS[npcAv].n, avatar: npcAv, acc: nd.acc, tw: nd.t, diff: cfg.diff }, cfg
+  };
+  // loopback: what the host "sends" arrives at the player a moment later, and the other way round
+  H.net = { links: {}, send(cid, m) { if (cid !== SOLO_CID) return; const c = JSON.parse(JSON.stringify(m)); setTimeout(() => { if (P && P.solo) playerMsg(c); }, 0); }, broadcast() {}, close() {}, forget() {} };
+  P = { code: "solo", solo: true, cid: SOLO_CID, name: cfg.name || "אני", avatar: cfg.av, pid: 0, st: null, recvAt: 0, seen: {}, ticked: {}, status: "ready", helloT: 0, rc: 0, via: "solo",
+    net: { send(m) { setTimeout(() => { if (H && H.solo) hostRecv(m, SOLO_CID); }, 0); }, close() {} } };
+  H.tickT = setInterval(hostTick, 100);
+  logEv("solo", { diff: cfg.diff, npc: npcAv, level });
+  sendHello();
+  setTimeout(soloBattle, 30);
+  render();
+}
+function soloBattle() {
+  if (!H || !H.solo) return;
+  const p = H.players.get(SOLO_CID); if (!p) { setTimeout(soloBattle, 30); return; }
+  H.deck = buildDeck(H.set.level); H.dp = 0; H.deckLevel = H.set.level;
+  if (H.deck.length < 4) { soloStop(); show("solo"); toast("אין מספיק שאלות. בחרו עוד נושאים בהגדרות המבוך"); return; }
+  H.battle = 1; H.matches = [mkMatch(p, null)]; H.focus = null;
+  H.ph = "battle"; H.dirty = true; music("fight"); SND.round();
+  render();
+}
+function soloStop() {
+  if (H && H.solo) { clearInterval(H.tickT); H = null; }
+  if (P && P.solo) P = null;
+}
+function soloAgain() { const c = H && H.solo ? H.cfg : soloCfg(); soloStart(c); }
+/* set-up screen */
+VIEWS.solo = {
+  html() {
+    const c = D.soloCfg = D.soloCfg || soloCfg();
+    const avBtn = (i, row) => { const a = AVATARS[i]; const on = row === "me" ? c.av === i : c.npc === i; const off = row === "npc" && c.av === i;
+      return `<button type="button" class="dl-avs${on ? " on" : ""}" data-act="solo${row}" data-av="${i}" aria-pressed="${on}"${off ? " disabled" : ""} aria-label="${a.n}, ${a.r}">${avImg(i, "dl-av", 64)}<span class="en">${a.n}</span></button>`; };
+    const row = r => [1, 2, 3, 4, 5, 6, 7, 8].map(i => avBtn(i, r)).join("");
+    const diffs = Object.keys(NPC).map(k => { const n = NPC[k]; return `<button type="button" class="dl-diff${c.diff === k ? " on" : ""}" data-act="solodiff" data-d="${k}" aria-pressed="${c.diff === k}"><b class="he">${n.he}</b><small class="en">${n.en}</small><span class="he">${n.d}</span></button>`; }).join("");
+    return `<div class="dl-phone dl-solo"><div class="dl-card">
+      <h2 class="he">${ico("cpu", 30, 2.2)} דו-קרב מול המחשב</h2>
+      <p class="he dl-solo-s">עונים על שאלות דקדוק מול יריב ממוחשב, ישר במבוך. בלי קוד ובלי חיבור.</p>
+      <div class="dl-field"><label for="dlSName" class="he">השם שלך</label><input id="dlSName" maxlength="16" autocomplete="off" value="${esc(c.name || "")}" placeholder="אני"></div>
+      <h3 class="he">הדמות שלך</h3><div class="dl-avrow" data-row="me">${row("me")}</div>
+      <h3 class="he">היריב</h3><div class="dl-avrow" data-row="npc"><button type="button" class="dl-avs rnd${c.npc ? "" : " on"}" data-act="solonpc" data-av="0" aria-pressed="${!c.npc}" aria-label="יריב אקראי"><span class="dl-av rndi">${ico("shuffle", 30, 2.2)}</span><span class="he">אקראי</span></button>${row("npc")}</div>
+      <h3 class="he">רמת היריב</h3><div class="dl-diffs">${diffs}</div>
+      <p class="muted he dl-solo-n">השאלות לפי הרמה והנושאים שבחרתם בהגדרות המבוך.</p>
+      <button class="dl-btn wide" type="button" data-act="solostart" id="dlSoloGo">${ico("swords", 26, 2.4)}<span class="he">התחלת הדו-קרב</span></button>
+      <button class="dl-btn sec wide" type="button" data-act="menu">${ico("back", 22, 2.6)}<span class="he">חזרה</span></button>
+    </div>${credit()}</div>`;
+  },
+  wire() { D.pickAt = now(); }
+};
+function soloPick(row, v) {
+  const c = D.soloCfg = D.soloCfg || soloCfg();
+  if (row === "me") { c.av = avNorm(v) || c.av; if (c.npc === c.av) c.npc = 0; }
+  else if (row === "npc") { v = +v; c.npc = v && v !== c.av ? v : 0; }
+  else if (row === "diff" && NPC[v]) c.diff = v;
+  qsa('.dl-avrow[data-row="me"] .dl-avs').forEach(b => { const on = +b.dataset.av === c.av; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+  qsa('.dl-avrow[data-row="npc"] .dl-avs').forEach(b => { const i = +b.dataset.av, on = i === c.npc; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.disabled = !!i && i === c.av; });
+  qsa(".dl-diff").forEach(b => { const on = b.dataset.d === c.diff; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+}
+function soloGo() {
+  const c = D.soloCfg = D.soloCfg || soloCfg();
+  const n = qs("#dlSName"); c.name = cleanName(n ? n.value : c.name);
+  soloStart({ av: c.av, npc: c.npc, diff: c.diff, name: c.name });
+}
+VIEWS.solgo = { html: () => `<div class="dl-phone dl-center"><div class="dl-card"><div class="dl-big he">מתכוננים לקרב…</div></div></div>` };
+/* result screen */
+VIEWS.solend = {
+  html() {
+    const m = H && H.matches[0]; if (!m) return `<div class="dl-phone"></div>`;
+    const w = m.win, me = m.s[0], op = m.s[1], R = m.rn;
+    const [t, cls, icon] = w === -1 ? ["תיקו!", "gold", "shield"] : w === 0 ? ["ניצחת!", "good", "trophy"] : ["הפסדת. בפעם הבאה!", "bad", "heart"];
+    const side = (x, i) => `<div class="dl-sres${w === i ? " win" : ""}">${avImg(x.avatar || DEFAULT_AV, "dl-av", 128)}<b class="en">${esc(x.name)}</b>${heartsHTML(x.hp, H.set.hits, 18)}<span class="muted"><span class="he">תשובות נכונות:</span> <b class="en">${x.right || 0}/${R}</b></span></div>`;
+    return `<div class="dl-phone dl-center"><div class="dl-card dl-solend">
+      <div class="dl-big he ${cls}">${ico(icon, 40, 2.2)} ${t}</div>
+      <p class="muted he"><span class="he">${WHY[m.why] || ""}</span> · <span class="he">יריב:</span> <span class="he">${NPC[H.npc.diff].he}</span></p>
+      <div class="dl-sress">${side(me, 0)}<div class="dl-vs en">VS</div>${side(op, 1)}</div>
+      <button class="dl-btn wide" type="button" data-act="soloagain">${ico("play", 24, 2.6)}<span class="he">עוד קרב</span></button>
+      <button class="dl-btn sec wide" type="button" data-act="solosetup">${ico("users", 22)}<span class="he">החלפת יריב או רמה</span></button>
+      <button class="dl-btn sec wide" type="button" data-act="tomaze">${ico("back", 22, 2.6)}<span class="he">חזרה למבוך</span></button>
+    </div>${credit()}</div>`;
+  }
+};
+/* bug-report button (demo): freeze a solo duel while the report window is open, then carry on with the same time left */
+document.addEventListener("englishia-bugreport-pause", () => { try { if (H && H.solo && !H.pAt) { clearInterval(H.tickT); H.pAt = now(); } } catch (e) {} });
+document.addEventListener("englishia-bugreport-resume", () => { try {
+  if (!H || !H.solo || !H.pAt) return; const d = now() - H.pAt; H.pAt = 0;
+  H.matches.forEach(m => { ["t0", "revAt", "doneAt"].forEach(k => { if (m[k]) m[k] += d; }); m.s.forEach(x => { if (x.botAt) x.botAt += d; }); });
+  H.dirty = true; H.tickT = setInterval(hostTick, 100); hostSendAll();
+} catch (e) {} });
 /* ================= interaction ================= */
 function onPointerDown(e) {
   // Join button: act on pointerdown and keep the input focused, so the keyboard closing (and the page resizing) can't swallow the tap.
@@ -1679,7 +1832,8 @@ function onClick(e) {
     case "music": MUSIC_ON = !MUSIC_ON; LS.set("gm-duel-music", MUSIC_ON); applyMix(); toolsRefresh(); if (MUSIC_ON && !MUSIC_KIND) render(); logEv("mute", { music: MUSIC_ON }); break;
     case "sfx": SFX_ON = !SFX_ON; LS.set("gm-duel-sfx", SFX_ON); applyMix(); toolsRefresh(); if (SFX_ON) SND.pick(); break;
     case "exit":
-      if (H) confirmBox("לסגור את החדר לכולם?", "סגירת החדר", () => { hostClose(); show("menu"); music("menu"); });
+      if (H && H.solo) { if (H.ph === "battle") confirmBox("לצאת מהדו-קרב?", "יציאה", () => { soloStop(); show("solo"); music("menu"); }); else { soloStop(); show("solo"); music("menu"); } }
+      else if (H) confirmBox("לסגור את החדר לכולם?", "סגירת החדר", () => { hostClose(); show("menu"); music("menu"); });
       else if (P) confirmBox("לצאת מהמשחק?", "יציאה", () => { playerLeave(); setTimeout(() => show("menu"), 320); });
       else closeDuel();
       break;
@@ -1712,6 +1866,13 @@ function onClick(e) {
     case "rosterx": closeConf(); break;
     case "endbattle": confirmBox("לסיים את הסבב עכשיו? המנצח ייקבע לפי הלבבות.", "סיום הסבב", hostEndBattle); break;
     case "ans": playerAnswer(+a.dataset.i); break;
+    case "solo": D.soloCfg = null; show("solo"); break;
+    case "solome": case "solonpc": if (now() - (D.pickAt || 0) < 300) break; soloPick(act === "solome" ? "me" : "npc", a.dataset.av); SND.pick(); break;
+    case "solodiff": soloPick("diff", a.dataset.d); SND.pick(); break;
+    case "solostart": if (now() - (D.pickAt || 0) < 300) break; soloGo(); break;
+    case "soloagain": soloAgain(); break;
+    case "solosetup": soloStop(); D.soloCfg = null; show("solo"); music("menu"); break;
+    case "tomaze": closeDuel(); break;
     case "pickav": if (now() - (D.pickAt || 0) < 350) break; pickSet(+a.dataset.av); SND.pick(); break;   // ignore the tap that opened this screen
     case "pickgo": if (now() - (D.pickAt || 0) < 350) break; pickGo(); break;
     case "changeav": if (!P) break; D.picking = true; D.pickAv = avNorm(P.avatar) || avNorm(P.st && P.st.me && P.st.me.avatar); D.vkey = ""; render(); break;
@@ -1805,6 +1966,7 @@ function boot() {
   if (code.length === 6) show("pjoin", { code });
 }
 GMD.open = () => show("menu");
+GMD.solo = (cfg) => { show("solo"); soloStart(Object.assign(soloCfg(), cfg || {})); };
 Object.defineProperty(GMD, "host", { get() { return H ? { code: H.code, status: H.status, ph: H.ph, battle: H.battle, set: H.set, players: [...H.players.values()].map(p => ({ pid: p.pid, name: p.name, avatar: p.avatar, on: p.on, w: p.w, d: p.d, l: p.l, dealt: p.dealt })), queue: H.queue.slice(), focus: H.focus, matches: H.matches.map(m => ({ id: m.id, ph: m.ph, r: m.r, rn: m.rn, sd: m.sd, names: m.s.map(x => x.name), cids: m.s.map(x => x.cid), hp: m.s.map(x => x.hp), picks: m.s.map(x => x.pick), correct: m.q ? m.q.correct : -1, res: m.res, win: m.win, why: m.why })) } : null; } });
 Object.defineProperty(GMD, "player", { get() { return P ? { pid: P.pid, name: P.name, code: P.code, status: P.status, st: P.st } : null; } });
 Object.defineProperty(GMD, "view", { get() { return D.open ? curView() : ""; } });
