@@ -1,7 +1,7 @@
-/* Word Blast 1.0 - the bubble board (canvas). Hex grid, aiming, shots, popping, falling, baskets.
+/* Word Blast 1.0.2 - the bubble board (canvas). Hex grid, aiming, shots, popping, falling, baskets.
    All sizes come from the layout object passed in, so bubble and cannon size are one constant each (see LAYOUT in app.js).
    (c) 2026 Amir - Englishia */
-import { sameWord } from "./content.js?v=1.0.1";
+import { sameWord } from "./content.js?v=1.0.2";
 
 export const COLORS = ["red", "orange", "green", "teal", "blue", "violet"];
 const RING = { ok: "#3dffa0", bad: "#ff4d6d", hint: "#ffe680" };
@@ -83,37 +83,110 @@ export function createBoard(canvas, IMG, hooks) {
     each((b, r, c) => { const n = m.get(r * 64 + c) || 0; if (n >= minAngles) out.push({ r, c, b, n }); });
     return out;
   }
-  /* put the answer and the wrong answers on reachable bubbles, never two labels side by side */
+  /* 1.0.2: clear every leftover label, de-dupe distractors, and park the answer on a cell a shot can actually hit. */
+  function uniqChoiceWords(answer, wrong) {
+    const out = [], used = new Set([String(answer || "").trim().toLowerCase()]);
+    for (const w of wrong || []) {
+      const s = String(w == null ? "" : w).trim();
+      const k = s.toLowerCase();
+      if (!s || used.has(k)) continue;
+      used.add(k); out.push(s);
+    }
+    return out;
+  }
+  function clearAllWords() {
+    each((b) => { if (b.st !== "wrong") b.st = ""; b.word = B.filler ? B.filler(B.answer) : null; });
+  }
+  function wordInventory() {
+    const list = [];
+    each((b, r, c) => { if (b.word) list.push({ word: b.word, r, c, shot: !!b.shot }); });
+    return list;
+  }
+  function hasDuplicateWords() {
+    const seen = new Set();
+    for (const x of wordInventory()) {
+      const k = String(x.word).trim().toLowerCase();
+      if (seen.has(k)) return true;
+      seen.add(k);
+    }
+    return false;
+  }
+  function answerReachable() {
+    const m = reach();
+    return answerCells().some((a) => (m.get(a.r * 64 + a.c) || 0) > 0);
+  }
   function setChoices(answer, wrong, copies = 1) {
-    // keep enough bubbles to choose from
+    wrong = uniqChoiceWords(answer, wrong);
     let guard = 0;
     while ((count() < B.cols + 2 || targets(1).length < wrong.length + copies + 1) && lowestRow() + 2 < B.maxR && guard++ < 3) insertRow();
     B.answer = answer;
-    // 1.0.1: only the chosen bubbles carry words (filler is off); the answer may appear only where we put it
-    each((b) => { if (b.st !== "wrong") b.st = ""; if (b.shot) return; if (!b.word || sameWord(b.word, answer) || wrong.some((w) => sameWord(w, b.word))) b.word = B.filler ? B.filler(answer) : null; });
+    clearAllWords();
     const words = []; for (let i = 0; i < copies; i++) words.push(answer); words.push(...wrong);
-    let ex = targets(4).filter((e) => !e.b.shot); if (ex.length < words.length) ex = targets(1).filter((e) => !e.b.shot); if (ex.length < words.length) ex = exposed().filter((e) => !e.b.shot);
-    ex = ex.map((e) => Object.assign(e, { k: e.r * 10 + Math.min(e.n || 0, 12) + Math.random() * 25 })).sort((a, b) => b.k - a.k);
-    const picked = [];
+    let ex = targets(4).filter((e) => !e.b.shot);
+    if (ex.length < words.length) ex = targets(1).filter((e) => !e.b.shot);
+    if (ex.length < 1) ex = exposed().filter((e) => !e.b.shot);
+    // best cells first: most aim angles, then lower on the board (larger r)
+    ex = ex.slice().sort((a, b) => ((b.n || 0) - (a.n || 0)) || (b.r - a.r) || (Math.random() - 0.5));
+    if (!ex.length) return false;
+    const picked = [ex[0]]; // reserve the most reachable cell for the answer
     const adj = (e) => picked.some((p) => nbrs(p.r, p.c).some(([r, c]) => r === e.r && c === e.c));
-    for (const strict of [true, false]) for (const e of ex) { if (picked.length >= words.length) break; if (picked.includes(e) || (strict && adj(e))) continue; picked.push(e); }
-    const order = picked.map((_, i) => i).sort(() => Math.random() - 0.5);
-    order.forEach((pi, wi) => { if (words[wi] != null) { picked[pi].b.word = words[wi]; picked[pi].b.flip = B.t; } });
+    const rest = ex.slice(1);
+    for (const strict of [true, false]) for (const e of rest) {
+      if (picked.length >= words.length) break;
+      if (picked.includes(e) || (strict && adj(e))) continue;
+      picked.push(e);
+    }
+    // answer always on picked[0]; distractors fill the rest (never shuffle the answer onto a worse cell)
+    picked[0].b.word = answer; picked[0].b.flip = B.t;
+    for (let i = 1; i < picked.length && i < words.length; i++) { picked[i].b.word = words[i]; picked[i].b.flip = B.t; }
     B.choices = words;
     if (Math.random() < 0.5) { const a = answerCells()[0]; if (a) { const nc = nbrs(a.r, a.c).map(([r, c]) => B.grid[r][c]).filter(Boolean).map((b) => b.color); if (nc.length) B.loaded = nc[Math.floor(Math.random() * nc.length)]; } }
-    return picked.length >= Math.min(words.length, 2);
+    ensureAnswerReachable();
+    return answerReachable() && !hasDuplicateWords();
   }
   function estW(word) {
     const d = D(); ctx.font = `600 ${d * B.L.wordFs}px Fredoka, Heebo, sans-serif`;
     return Math.min(d * B.L.labelMax, Math.max(d * 0.86, ctx.measureText(String(word)).width + d * 0.2));
   }
   function answerCells() { const o = []; each((b, r, c) => { if (b.word && sameWord(b.word, B.answer)) o.push({ r, c, b }); }); return o; }
-  function ensureAnswerVisible() {
-    let ex = targets(3); if (!ex.length) ex = targets(1);
-    ex = ex.filter((e) => !e.b.shot);
-    if (ex.some((e) => e.b.word && sameWord(e.b.word, B.answer))) return;
-    if (!ex.length) return;
-    const e = ex[Math.floor(Math.random() * ex.length)]; e.b.word = B.answer; e.b.flip = B.t;
+  function ensureAnswerVisible() { return ensureAnswerReachable(); }
+  /* If the correct bubble is blocked (or a duplicate appeared), move it to a cell with a clear line of fire, including wall bounces. Never copy the answer onto a second bubble. */
+  function ensureAnswerReachable() {
+    if (!B.answer) return false;
+    // drop extra copies of any word (keep the first, prefer a reachable answer)
+    const seen = new Map();
+    const inv = wordInventory();
+    const m0 = reach();
+    inv.sort((a, b) => {
+      const ar = sameWord(a.word, B.answer) ? 0 : 1, br = sameWord(b.word, B.answer) ? 0 : 1;
+      if (ar !== br) return ar - br;
+      return (m0.get(b.r * 64 + b.c) || 0) - (m0.get(a.r * 64 + a.c) || 0);
+    });
+    for (const x of inv) {
+      const k = String(x.word).trim().toLowerCase();
+      if (seen.has(k)) B.grid[x.r][x.c].word = null;
+      else seen.set(k, x);
+    }
+    if (answerReachable()) return true;
+    let dests = targets(1).filter((e) => !e.b.shot);
+    if (!dests.length) dests = exposed().filter((e) => !e.b.shot);
+    if (!dests.length) return false;
+    dests.sort((a, b) => ((b.n || 0) - (a.n || 0)) || (b.r - a.r));
+    // do not overwrite a different word if we can use a blank reachable cell
+    dests.sort((a, b) => (Number(!!a.b.word) - Number(!!b.b.word)) || ((b.n || 0) - (a.n || 0)) || (b.r - a.r));
+    const dest = dests[0];
+    const olds = answerCells();
+    const tmp = dest.b.word && !sameWord(dest.b.word, B.answer) ? dest.b.word : null;
+    dest.b.word = B.answer; dest.b.flip = B.t;
+    if (olds.length) {
+      let placedTmp = false;
+      for (const o of olds) {
+        if (o.r === dest.r && o.c === dest.c) continue;
+        if (tmp && !placedTmp) { o.b.word = tmp; placedTmp = true; }
+        else o.b.word = null;
+      }
+    }
+    return answerReachable();
   }
 
   /* ---------- flight ---------- */
@@ -356,6 +429,7 @@ export function createBoard(canvas, IMG, hooks) {
   }
   function floatText(x, y, txt, c, fs) { B.texts.push({ x, y, txt, t: B.t, c, fs }); }
   Object.assign(B, { layout, reset, setChoices, aimAt, fire, swap, step, draw, insertRow: addDropRow, canDrop: () => lowestRow() + 2 < B.maxR, danger, flashHint, floatText, exposed, reach, answerCells, pos, trace, count, clampAim, pivot,
+    ensureAnswerReachable, answerReachable, wordInventory, hasDuplicateWords, targets,
     get idle() { return !B.busy && !B.shot; } });
   return B;
 }
