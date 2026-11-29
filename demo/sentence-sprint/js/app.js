@@ -19,9 +19,9 @@
    © 2026 Amir · Englishia · All rights reserved */
 import { check, pretty, disp, gloss, knownWord, GEN, LENS, findOrder, diagnose } from "./grammar.js?v=1.3.4";
 import { buildLevel } from "./level.js?v=1.3.4";
-import { createGame, loadImages, img, PU, PU_KEYS, DUR, F, CHAR_COLORS, BUBBLE, BUBBLE_GOLD } from "./game.js?v=1.3.4";
+import { createGame, loadImages, img, PU, PU_KEYS, DUR, F, CHAR_COLORS, BUBBLE, BUBBLE_GOLD } from "./game.js?v=1.3.6";
 
-const VERSION = "1.3.5", GAME_ID = "sentence-sprint", MAX_PLAYERS = 30;
+const VERSION = "1.3.6", GAME_ID = "sentence-sprint", MAX_PLAYERS = 30;
 const DEMO = /\/demo\//.test(location.pathname);
 const HUB = DEMO ? "../" : "../../";
 const URLP = new URLSearchParams(location.search);

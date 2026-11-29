@@ -1,11 +1,13 @@
-/* Sentence Sprint 1.3.4 — canvas engine (1.3: analog joystick input, a short dash after a correct answer,
+/* Sentence Sprint 1.3.6 — canvas engine (1.3: analog joystick input, a short dash after a correct answer,
    the track can sit under a top question bar in landscape too): draws the level, word bubbles and runners, runs the local
    runner's physics, and smooths the other runners from the host's snapshots (interpolation with
    dead-reckoning, so slow links still look smooth). Background tiles, atlas cells and flags are baked at
    the current scale; a fixed 1/60 timestep keeps play speed when a frame is late. Low graphics turns off
    extra effects and caps DPR at 1.5 (still from the full-resolution backdrop, so it stays sharp).
    1.3.4: Imagina's power VFX are drawn from preloaded spritesheets (229×229, feet at 256,400; flipped when
-   facing left). Trap and rocket no longer share a banana icon — each uses its own power. © 2026 Amir · Englishia */
+   facing left). Trap and rocket no longer share a banana icon — each uses its own power.
+   1.3.6: the shield uses Imagina's redesigned 12-frame loop and plays the 8-frame, 20 fps 'shield up' pop once on
+   activation, then the loop. Low graphics skips the pop and goes straight to the loop. © 2026 Amir · Englishia */
 import { VIEW_TOP, VIEW_H, TILE, PHYS, step } from "./level.js?v=1.3.1";
 import { disp } from "./grammar.js?v=1.3.1";
 import { RUN_FRAMES } from "./frames.js?v=1.3.1";
@@ -30,10 +32,12 @@ export const DUR = { dash: 1.1, speed: 3.2, magnet: 6, dj: 9, shield: 12, lightn
 // snapshot flag bits
 export const F = { shield: 1, speed: 2, stun: 4, slow: 8, magnet: 16, dj: 32, air: 64, fin: 128, frozen: 256, drop: 512, cheer: 1024, rise: 2048, left: 4096, walk: 8192, rocket: 16384, bolt: 32768 };
 
-/* Imagina 1.3.4 power VFX: horizontal 512×N spritesheets. Draw at 229 world px, feet anchor (256, 400). */
+/* Imagina power VFX: horizontal 512×N spritesheets. Draw at 229 world px, feet anchor (256, 400).
+   1.3.6: shield loop is the redesigned dome; shield-pop is the one-shot activation (play once, then the loop). */
 export const FX = {
   speed: { img: "fx-speed", n: 12, fps: 16, loop: 1 },
   shield: { img: "fx-shield", n: 12, fps: 12, loop: 1 },
+  "shield-pop": { img: "fx-shield-pop", n: 8, fps: 20, loop: 0 },
   magnet: { img: "fx-magnet", n: 12, fps: 16, loop: 1 },
   dj: { img: "fx-double-jump", n: 12, fps: 16, loop: 1 },
   lightning: { img: "fx-lightning", n: 10, fps: 20, loop: 0 },
@@ -587,7 +591,12 @@ export function createGame(canvas, o) {
     /* power VFX after the runner, anchored on the feet; chosen by the actual power, not a shared stun/slow bit */
     const left = !!(f & F.left);
     if (f & F.speed) drawPu(c, "speed", x, y, left, t, 0);
-    if (f & F.shield) drawPu(c, "shield", x, y, left, t, 0);
+    if (f & F.shield) {
+      const t0 = markPu(pid, "shield", true, t), pop = FX["shield-pop"], popDur = pop ? pop.n / pop.fps : 0;
+      /* high/auto: play the one-shot pop (~0.4 s) on activation, then the loop. Low (economy) skips the pop. */
+      if (!G.low && pop && (t - t0) < popDur) drawPu(c, "shield-pop", x, y, left, t, t0);
+      else drawPu(c, "shield", x, y, left, t, G.low ? t0 : t0 + popDur);
+    } else markPu(pid, "shield", false, t);
     if (f & F.magnet) drawPu(c, "magnet", x, y, left, t, 0);
     if (f & F.dj) drawPu(c, "dj", x, y, left, t, 0);
     if (f & F.frozen) drawPu(c, "freeze", x, y, left, t, fxBorn("freeze", pid, t));
@@ -598,6 +607,15 @@ export function createGame(canvas, o) {
       if (!e || (t - e.t) >= 0.6) drawPu(c, "rocket", x, y, left, t, born);
     }
   }
+  const puOn = new Map();   // pid:key -> first-seen time (seconds), so a shield pop can start when the flag goes on
+  function markPu(pid, key, on, t) {
+    const k = pid + ":" + key;
+    if (!on) { puOn.delete(k); return 0; }
+    if (!puOn.has(k)) puOn.set(k, t);
+    return puOn.get(k);
+  }
+  G._puOn = puOn;
+  G._lastPu = null;
   function findFx(kind, pid) {
     const fx = G.fx;
     for (let i = 0; i < fx.length; i++) { const e = fx[i]; if (e.kind === kind && e.b === pid) return e; }
@@ -625,6 +643,7 @@ export function createGame(canvas, o) {
     if (faceLeft) c.scale(-1, 1);
     c.drawImage(puCell(sheet, i, size), -dx, -dy, size, size);
     c.restore();
+    if (key === "shield" || key === "shield-pop") G._lastPu = { key, i, t0, t, low: !!G.low, x, y, size };
   }
   function puCell(sheet, i, size) {
     const px = Math.max(1, Math.round(size * G.k));
@@ -722,6 +741,7 @@ export function createGame(canvas, o) {
     G.startAt += dt; if (G.finAt) G.finAt += dt;
     for (const k of Object.keys(G.eff || {})) G.eff[k] += sec;
     for (const e of G.fx || []) if (e.t) e.t += sec;
+    for (const [k, v] of puOn) puOn.set(k, v + sec);
     const sets = []; if (G.qb) sets.push(G.qb); if (G.qbs) for (const q of G.qbs.values()) sets.push(q);
     for (const set of sets) { if (set.born) set.born += sec; if (set.wait) set.wait += dt; if (set.doneT) set.doneT += dt; }
     last = 0; acc = 0; G._held = false; G._holdAt = 0;
