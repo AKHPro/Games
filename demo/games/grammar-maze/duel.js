@@ -1,4 +1,4 @@
-/* Grammar Maze 2.6.3 — Duel mode (player vs player).
+/* Grammar Maze 2.6.4 — Duel mode (player vs player).
    Every player answers on their own phone. Each round both duellists get the same grammar question:
    both right -> the swords clash (no damage); one right -> that player hits the other (one heart);
    both wrong -> both swing and miss. A duel ends when a player has no hearts left, or after N rounds (most hearts wins).
@@ -6,11 +6,12 @@
    The host (teacher / projector) holds the questions and the answers and decides every round.
    2.6.2 (2.5.1 duel work): on the phones the duel is first person - the opponent stands in front of you in the maze tunnel (the maze's own 3D renderer).
    Each player picks a character (art: Imagina, pvp/); the rival sees that character standing in the tunnel.
-   2.6.3: single player against a computer opponent (046-solo.js), no network.
+   2.6.3: single player against a computer opponent (065-solo.js), no network.
+   2.6.4: vs the computer the round resolves the moment you answer (no waiting for the opponent).
    Sounds are synthesised live with WebAudio (no recorded samples). © 2026 Amir · Englishia */
 (function () {
 "use strict";
-const DV = "2.6.3";
+const DV = "2.6.4";
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -144,7 +145,17 @@ const CSS = `
 #duel .dl-opt.bad{border-color:var(--blood,#e0574e);background:#4a2a2a}
 #duel .dl-opt .who{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:4px}
 #duel .dl-opt .who span{font-size:clamp(13px,1vw,17px);padding:2px 8px;border-radius:999px;background:rgba(0,0,0,.4)}
-#duel .dl-tbar{height:10px;border-radius:999px;background:rgba(0,0,0,.4);overflow:hidden;margin-top:10px}
+#duel .dl-clock{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:118px;min-height:58px;padding:4px 16px;border-radius:999px;border:2px solid transparent;font-size:clamp(32px,8.5vw,46px);line-height:1;font-weight:900;color:#fff;direction:ltr;visibility:hidden}
+#duel .dl-clock.on{visibility:visible;background:rgba(10,12,18,.82);border-color:var(--gold,#ffd04a);box-shadow:0 0 0 3px rgba(0,0,0,.35),0 4px 18px rgba(0,0,0,.45)}
+#duel .dl-clock svg{width:.78em;height:.78em;color:var(--gold,#ffd04a)}
+#duel .dl-clock b{font-variant-numeric:tabular-nums;min-width:1.3em;text-align:center}
+#duel .dl-clock.low{border-color:var(--blood,#e0574e);color:#ffd9d4;animation:dlClockPulse .9s ease-in-out infinite}
+#duel .dl-clock.low svg{color:var(--blood,#e0574e)}
+@keyframes dlClockPulse{50%{transform:scale(1.08);background:rgba(120,20,16,.85)}}
+@media (prefers-reduced-motion:reduce){#duel .dl-clock.low{animation:none}}
+#duel .dl-qbox .dl-clock{font-size:clamp(34px,3.4vw,64px);min-height:64px}
+#duel .dl-phone .dl-qtop{min-height:62px;font-size:clamp(17px,4.6vw,22px)}
+#duel .dl-tbar{height:14px;border-radius:999px;background:rgba(0,0,0,.4);overflow:hidden;margin-top:10px}
 #duel .dl-tbar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--moss,#8fbf63),var(--gold,#ffd04a));transform-origin:left;transition:none}
 #duel .dl-tbar.low i{background:var(--blood,#e0574e)}
 #duel .dl-board{display:grid;gap:6px}
@@ -1068,7 +1079,10 @@ function hostAnswer(p, m) {
   S.pick = a; S.ms = Math.round(now() - mt.t0);
   logEv("ans", { m: mt.id, side: i, a, ok: a === mt.q.correct });
   H.dirty = true;
-  if (mt.s.every(x => x.pick >= 0)) hostResolve(mt);
+  // 2.6.4: vs the computer there is nothing to wait for. If the computer has not answered yet (its timer is still running),
+  // it answers now, just after you, and the round is shown at once. If it already answered first, that stays as it was.
+  if (H.solo) mt.s.forEach(x => { if (x.bot && x.pick < 0) botPick(mt, x, S.ms + 150 + Math.floor(Math.random() * 450)); });
+  if (mt.s.every(x => x.pick >= 0)) { hostResolve(mt); if (H.solo) { H.dirty = false; H.lastB = now(); hostSendAll(); } }
 }
 function nextQ() {
   if (H.dp >= H.deck.length) { try { if (typeof refreshBank === "function") refreshBank(); } catch (e) {} H.deck = buildDeck(H.set.level); H.dp = 0; }
@@ -1123,12 +1137,13 @@ function hostFinish(m, w, why) {
   const visible = H.focus === m.id || H.matches.length === 1;
   if (visible && !H.solo && why !== "forfeit") setTimeout(() => SND.win(), 300);
 }
+function botPick(m, x, ms) { const c = m.q.correct, n = m.q.choices.length; x.pick = Math.random() < (x.acc != null ? x.acc : (BOT_ACC[H.set.level] || .6)) ? c : (c + 1 + Math.floor(Math.random() * (n - 1))) % n; x.ms = ms; }
 function hostTick() {
   if (!H) return;
   const t = now();
   H.matches.forEach(m => {
     if (m.ph === "q") {
-      m.s.forEach(x => { if (x.bot && x.pick < 0 && t >= x.botAt) { const c = m.q.correct, n = m.q.choices.length; x.pick = Math.random() < (x.acc != null ? x.acc : (BOT_ACC[H.set.level] || .6)) ? c : (c + 1 + Math.floor(Math.random() * (n - 1))) % n; x.ms = Math.round(t - m.t0); H.dirty = true; } });
+      m.s.forEach(x => { if (x.bot && x.pick < 0 && t >= x.botAt) { botPick(m, x, Math.round(t - m.t0)); H.dirty = true; } });
       if (m.s.every(x => x.pick >= 0) || t >= m.t0 + m.dur) hostResolve(m);
     } else if (m.ph === "rev" && t - m.revAt >= REV_MS) hostAdvance(m);
   });
@@ -1367,7 +1382,7 @@ function sayFor(mv, who) {
     return [`<span class="he">פגיעה של</span> <b class="en">${esc(N[r.h])}</b>`, "good"];
   }
   if (mv.ph === "q") {
-    if (who === "me") return mv.my >= 0 ? [`<span class="he">חכו לתשובה של היריב…</span>`, ""] : [`<span class="he">בחרו את התשובה הנכונה</span>`, ""];
+    if (who === "me") return mv.my >= 0 ? (H && H.solo ? ["", ""] : [`<span class="he">חכו לתשובה של היריב…</span>`, ""]) : [`<span class="he">בחרו את התשובה הנכונה</span>`, ""];
     return [`<span class="he">מחכים לתשובות…</span>`, ""];
   }
   return ["", ""];
@@ -1381,7 +1396,8 @@ function roundLabel(mv) {
 function leftOf(mv, recvAt) { return Math.max(0, mv.left - (now() - recvAt)); }
 function timerUpd(el, bar, left, dur) {
   const sec = Math.ceil(left / 1000);
-  if (el) { const s = left > 0 ? ico("clock", 18, 2.6) + " <span class='en'>" + sec + "</span>" : ""; if (el._s !== s) { el._s = s; el.innerHTML = s; } }
+  // 2.6.4: a big countdown pill (was an 18 px icon + small number that was easy to miss). It keeps its place when empty, so nothing jumps.
+  if (el) { const s = left > 0 ? ico("clock", 30, 2.6) + "<b class='en'>" + sec + "</b>" : ""; if (el._s !== s) { el._s = s; el.innerHTML = s; el.classList.toggle("dl-clock", true); el.classList.toggle("on", left > 0); el.classList.toggle("low", left > 0 && left < 5500); el.setAttribute("aria-label", left > 0 ? sec + " seconds" : ""); } }
   if (bar) { const k = dur ? clamp(left / dur, 0, 1) : 0; bar.firstElementChild.style.transform = "scaleX(" + k.toFixed(3) + ")"; bar.classList.toggle("low", left < 3500); }
 }
 function optsHTML(mv, phone) {

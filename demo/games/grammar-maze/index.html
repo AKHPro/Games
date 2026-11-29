@@ -7,7 +7,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Grammar Maze 2 – Classroom Edition</title>
 <script src="../../js/englishia-lang.js?v=1.0" data-mount="#startScreen .card" data-prepend></script>
-<script src="../../js/bug-report.js?v=1.1" data-game="grammar-maze" data-version="2.6.3"></script>
+<script src="../../js/bug-report.js?v=1.3" data-game="grammar-maze" data-version="2.6.4"></script>
+<script src="../../js/login-gate.js?v=1.0" data-game="grammar-maze"></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -517,12 +518,12 @@ body.pseudo-full #app{height:100%; height:100svh; height:100dvh; padding-left:en
 
 <script src="../../js/englishia-auth.js?v=12.9"></script>
 <script>
-(function(){var demo=/\/demo\//.test(location.pathname),V="2.6.3";var c=document.querySelector("#startScreen .card")||document.querySelector(".overlay .card");if(!c)return;
+(function(){var demo=/\/demo\//.test(location.pathname),V="2.6.4";var c=document.querySelector("#startScreen .card")||document.querySelector(".overlay .card");if(!c)return;
 var d=document.createElement("p");d.id="gm-credit";d.className="noprint";d.dir="ltr";d.style.cssText="margin:14px 0 0;font-size:12px;opacity:.7;text-align:center";
 d.textContent="\u00A9 2026 Amir \u00B7 Englishia \u00B7 All rights reserved \u00B7 "+(demo?"Demo version "+V:"Version "+V);c.appendChild(d);})();
 </script>
 <script>EnglishiaAuth.init({ gameId: "grammar-maze", gameTitle: "מבוך הדקדוק", mount: "#engSlotStart" }); EnglishiaAuth.mountMenu("#engSlotEnd");</script>
-<script src="firebase-config.js?v=2.6.3"></script>
+<script src="firebase-config.js?v=2.6.4"></script>
 <script>
 const $ = id=>document.getElementById(id);
 /* Storage that never throws: in a sandboxed preview (no allow-same-origin) even reading
@@ -2240,7 +2241,7 @@ const SPR=(function(){
       return x1<0?[0,0,c.width,c.height]:[x0,y0,x1-x0+1,y1-y0+1]; }catch(e){ return [0,0,im.naturalWidth,im.naturalHeight]; } }
   function load(dir,n){ const im=new Image(); im.decoding="async";
     im.onload=()=>{ S[dir+n]={im,b:bbox(im)}; cb.forEach(f=>{ try{ f(n,dir); }catch(e){} }); };
-    im.src="assets/3d/"+dir+"/"+n+".png?v=2.6.3"; }
+    im.src="assets/3d/"+dir+"/"+n+".png?v=2.6.4"; }
   // 2.6.3: the 128 px set loads first (fast); sharp copies replace it as they arrive, so phones at DPR 3 and projectors stay crisp
   const HI=["spikes","chest","wall-face","floor","ceiling","coin"];          // 256 px
   const XL=["monster-1","monster-2","monster-3","torch","skull","coin-pile"]; // 512 px (Imagina's masters)
@@ -4001,8 +4002,8 @@ try { mpBoot(); } catch (e) {}
 </script>
 <script>/* 2.5 Duel: PeerJS comes from the shared Word Detective lib (one copy for every game). Relative to this folder: official ../word-detective/lib, demo ../../word-detective/lib */
 (function(){var s=document.createElement("script"),demo=/\/demo\//.test(location.pathname);window.__gmdPeer=new Promise(function(r){s.onload=r;s.onerror=r;setTimeout(r,8000);});s.src=(demo?"../../":"../")+"word-detective/lib/peerjs.min.js";document.head.appendChild(s);})();</script>
-<script src="duel-net.js?v=2.6.3"></script>
-<script src="duel.js?v=2.6.3"></script>
+<script src="duel-net.js?v=2.6.4"></script>
+<script src="duel.js?v=2.6.4"></script>
 
 <script>
 /* Silent freeze for the bug-report button: no pause overlay, so the screenshot is the game as it was. */
