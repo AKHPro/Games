@@ -3,7 +3,7 @@
    © 2026 Amir · Englishia · All rights reserved */
 import { LEVELS, levelOf, AGES, QTYPES, buildRace, publicQ, localize } from "./questions.js";
 
-const VERSION = "1.0.5", GAME_ID = "word-race", MAX_PLAYERS = 30;
+const VERSION = "1.0.6", GAME_ID = "word-race", MAX_PLAYERS = 30;
 const DEMO = /\/demo\//.test(location.pathname);
 /* absolute (from this script's own URL) so the address bar can show /word-race/ without moving the Englishia link */
 const HUB = new URL(DEMO ? "../../" : "../../../", import.meta.url).href;
@@ -392,6 +392,16 @@ function hostRecv(m, cid) {
   }
 }
 /* anti-cheat: only the host knows the answer; it checks phase, question, one answer each, the option range and the deadline */
+/* 1.0.6: base points stay as they were (round(10 * level multiplier)).
+   Correct answers only also get a small speed bonus: up to 20% of that base, scaled by remaining time.
+   Wrong / skipped / timed-out answers get 0 and no bonus. Host-authoritative (phones never send points).
+   Track position still uses the number of correct answers, so a faster answer does not take a bigger step. */
+function scoreCorrect(ms, dur, mul) {
+  const base = Math.round(10 * mul);
+  const frac = dur > 0 ? Math.max(0, Math.min(1, (dur - Math.max(0, ms)) / dur)) : 0;
+  const bonus = Math.round(base * 0.2 * frac);
+  return { base, bonus, pts: base + bonus };
+}
 function hostAnswer(p, qi, a) {
   if (!H || !p || H.ph !== "q" || qi !== H.qi || p.ans[qi]) return;
   const q = H.qs[qi]; a = Number(a);
@@ -399,9 +409,9 @@ function hostAnswer(p, qi, a) {
   const ms = now() - H.t0; if (ms > H.dur + 1000) return;
   p.on = true; p.last = now();
   const ok = a === q.ans, L = levelOf(H.set.level);
-  let pts = 0;
-  if (ok) { pts = Math.round(10 * L.mul) + Math.round(5 * L.mul * Math.max(0, H.dur - ms) / H.dur); p.ok++; p.pts += pts; p.tsum += ms; }
-  p.ans[qi] = { a, ok, ms, pts };
+  let pts = 0, base = 0, bonus = 0;
+  if (ok) { ({ base, bonus, pts } = scoreCorrect(ms, H.dur, L.mul)); p.ok++; p.pts += pts; p.tsum += ms; }
+  p.ans[qi] = { a, ok, ms, pts, base, bonus };
   if ([...H.players.values()].filter((x) => x.on || x.local).every((x) => x.ans[qi])) H.phEnd = Math.min(H.phEnd, now() + 800);
   hostBroadcast(); hostView();
 }
@@ -425,7 +435,7 @@ function stateMsg() {
   const rank = new Map(ranked().map((p, i) => [p.cid, i + 1]));
   const pl = [...H.players.values()].sort((a, b) => a.lane - b.lane).map((p) => {
     const an = H.ph === "q" || H.ph === "rev" ? p.ans[H.qi] : null;
-    return [p.pid, p.name, p.ch, p.lane, p.ok, p.pts, p.on || p.local ? 1 : 0, an ? (an.skip ? 3 : an.ok ? 2 : 1) : 0, rank.get(p.cid), an ? an.a : -1, p.sk || 0];
+    return [p.pid, p.name, p.ch, p.lane, p.ok, p.pts, p.on || p.local ? 1 : 0, an ? (an.skip ? 3 : an.ok ? 2 : 1) : 0, rank.get(p.cid), an ? an.a : -1, p.sk || 0, an && an.ok ? (an.bonus || 0) : 0];
   });
   const m = { t: "st", ph: H.ph, code: H.code, mode: H.mode, set: { l: H.set.level, a: H.set.age, n: H.set.n, tm: H.set.time, sk: H.set.skip !== false }, n: H.set.n, qi: H.qi, race: H.race, pl, left: Math.max(0, H.phEnd - now()), dur: H.dur };
   if ((H.ph === "q" || H.ph === "rev") && H.qs[H.qi]) m.q = publicQ(H.qs[H.qi]);
@@ -804,7 +814,7 @@ function placeRunners(m) {
   const meP = m.pl.find((p) => p[0] === PS.pid && !projector);
   const base = Math.min(sp.base, (sp.bw / L) * 0.76), seen = new Set(), wk = Math.round(base);
   for (const p of m.pl) {
-    const [pid, name, ch, lane, ok, , on, , rk] = p; seen.add(pid);
+    const [pid, name, ch, lane, ok, , on, , rk, , , bonus] = p; seen.add(pid);
     const t = RACE.t0 + (1 - RACE.t0) * Math.min(1, ok / m.n), sc = T.sc(t), u = (lane + 0.5) / L;
     const w = base * sc, hh = w * 152 / 120, x = T.x(t, u), y = T.y(t);
     const me = !!meP && pid === meP[0];
@@ -829,7 +839,15 @@ function placeRunners(m) {
     tag.style.cssText = `--c:${shirt(ch)};font-size:${(ts * wk / w).toFixed(1)}px`;
     tag.className = "tag" + (showName ? "" : " mini");
     const h = `<b class="rk rk${rk}">${rk}</b>` + (showName ? `<span translate="no">${esc(name)}</span>` : "") + (me ? "<em>אני</em>" : "");
-    if (tag._h !== h || gained) { tag.innerHTML = h + (gained ? `<span class="plus">+${ok - r._ok}</span>` : ""); tag._h = h; }
+    if (tag._h !== h || gained) {
+      let extra = "";
+      if (gained) {
+        extra = (bonus > 0)
+          ? `<span class="plus spd">${ico("zap", 14, 2.8, "#fff")}<span>+${bonus} ${T_("מהירות")}</span></span>`
+          : `<span class="plus">+${ok - r._ok}</span>`;
+      }
+      tag.innerHTML = h + extra; tag._h = h;
+    }
     r._ok = ok;
   }
   for (const [pid, r] of RACE.runners) if (!seen.has(pid)) { r.remove(); RACE.runners.delete(pid); }
@@ -894,7 +912,7 @@ function raceUpdate(m, projector) {
     if (RACE.picked === -1 && st === 3) RACE.picked = -2;
     if (RACE.picked === -1 && meP[9] >= 0) RACE.picked = meP[9];
     $$(".ans").forEach((b) => { const i = +b.dataset.a; b.disabled = st > 0 || m.ph !== "q" || RACE.picked !== -1; b.classList.toggle("chosen", i === RACE.picked && RACE.picked >= 0); });
-    if (st && RACE.fbk !== key + st) { RACE.fbk = key + st; feedback(st === 3 ? "skip" : st === 2 ? "ok" : "no"); if (st === 2) SFX.ok(); else if (st === 1) SFX.no(); }
+    if (st && RACE.fbk !== key + st) { RACE.fbk = key + st; feedback(st === 3 ? "skip" : st === 2 ? "ok" : "no", st === 2 ? { bonus: meP[11] || 0 } : null); if (st === 2) SFX.ok(); else if (st === 1) SFX.no(); }
   }
   if (m.ph === "rev") {
     $$(".ans").forEach((b) => { const i = +b.dataset.a; b.disabled = true; b.classList.toggle("right", i === m.ok); b.classList.toggle("dim", i !== m.ok); });
@@ -945,10 +963,11 @@ function pickAnswer(i) {
   if (PS.local && H) hostAnswer(H.players.get("host-" + CID), qi, i);
   else if (PS.net) { PS.net.send({ t: "ans", qi, a: i }); setTimeout(() => { if (RACE && RACE.picked === i && PS.st && PS.st.qi === qi && PS.st.ph === "q") { const me = PS.st.pl.find((p) => p[0] === PS.pid); if (me && !me[7]) PS.net.send({ t: "ans", qi, a: i }); } }, 1500); }
 }
-function feedback(kind) {
+function feedback(kind, extra) {
   let f = $("#fbk");
   if (!f) { f = document.createElement("div"); f.id = "fbk"; ($("#panel") || $("#s-race") || stage).appendChild(f); }
-  const txt = { ok: ico("check", 28, 3.4, "#fff") + "<span>נכון!</span>", no: ico("x", 28, 3.4, "#fff") + "<span>לא נכון</span>", wait: ico("timer", 26, 2.8, "#fff") + "<span>התשובה נשלחה</span>", late: ico("timer", 26, 2.8, "#fff") + "<span>נגמר הזמן</span>", skip: ico("skip-forward", 26, 2.6, "#fff") + "<span>דולג</span>" }[kind];
+  let txt = { ok: ico("check", 28, 3.4, "#fff") + "<span>נכון!</span>", no: ico("x", 28, 3.4, "#fff") + "<span>לא נכון</span>", wait: ico("timer", 26, 2.8, "#fff") + "<span>התשובה נשלחה</span>", late: ico("timer", 26, 2.8, "#fff") + "<span>נגמר הזמן</span>", skip: ico("skip-forward", 26, 2.6, "#fff") + "<span>דולג</span>" }[kind];
+  if (kind === "ok" && extra && extra.bonus > 0) txt += `<span class="spdchip">${ico("zap", 18, 2.6, "#fff")}<span>+${extra.bonus} ${T_("מהירות")}</span></span>`;
   f.className = "fbk " + (kind === "ok" ? "ok" : kind === "wait" ? "wait" : kind === "skip" ? "skip" : "no");
   f.innerHTML = txt;
   const pn = $("#panel");
@@ -1428,4 +1447,4 @@ fit();
 }
 window.addEventListener("pagehide", () => { try { if (PS.net) PS.net.send({ t: "bye" }); } catch (e) {} });
 // read-only status for the automated tests (nothing here can change a score)
-window.__WR = { get host() { return H ? { code: H.code, ph: H.ph, qi: H.qi, n: H.players.size, status: H.status, skip: H.set.skip !== false, ans: [...H.players.values()].map((p) => [p.pid, p.ans[H.qi] ? p.ans[H.qi].a : -1, p.ok, p.sk || 0, !!(p.ans[H.qi] && p.ans[H.qi].skip)]) } : null; }, get player() { return { pid: PS.pid, ph: PS.st && PS.st.ph, qi: PS.st && PS.st.qi, view: VIEW.name }; }, get joindock() { return !!(H && JOINDOCK_ON && document.getElementById("jdock")); } };
+window.__WR = { scoreCorrect, get host() { return H ? { code: H.code, ph: H.ph, qi: H.qi, n: H.players.size, status: H.status, skip: H.set.skip !== false, dur: H.dur, mul: levelOf(H.set.level).mul, level: H.set.level, correct: (H.ph === "q" || H.ph === "rev") && H.qs[H.qi] ? H.qs[H.qi].ans : -1, ans: [...H.players.values()].map((p) => { const an = p.ans[H.qi]; return { pid: p.pid, name: p.name, ok: p.ok, pts: p.pts, a: an ? an.a : -1, skip: !!(an && an.skip), last: an ? { ms: an.ms, pts: an.pts, base: an.base || 0, bonus: an.bonus || 0, ok: !!an.ok } : null }; }) } : null; }, get player() { return { pid: PS.pid, ph: PS.st && PS.st.ph, qi: PS.st && PS.st.qi, view: VIEW.name }; }, get joindock() { return !!(H && JOINDOCK_ON && document.getElementById("jdock")); } };
