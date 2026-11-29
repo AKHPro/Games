@@ -1,9 +1,10 @@
-/* Word Race 1.0 · מירוץ המילים — online multiplayer English quiz race.
+/* Word Race 1.0.7 · מירוץ המילים — online multiplayer English quiz race.
    Host-authoritative room over the Word Detective transport (net.js). Screens follow the Imagina mockups.
+   1.0.7: keep the room code and the name if a resize redraws the join / name screen (keyboard dismiss); Join still works if that redraw replaces the button.
    © 2026 Amir · Englishia · All rights reserved */
 import { LEVELS, levelOf, AGES, QTYPES, buildRace, publicQ, localize } from "./questions.js";
 
-const VERSION = "1.0.6", GAME_ID = "word-race", MAX_PLAYERS = 30;
+const VERSION = "1.0.7", GAME_ID = "word-race", MAX_PLAYERS = 30;
 const DEMO = /\/demo\//.test(location.pathname);
 /* absolute (from this script's own URL) so the address bar can show /word-race/ without moving the Englishia link */
 const HUB = new URL(DEMO ? "../../" : "../../../", import.meta.url).href;
@@ -202,6 +203,26 @@ const stage = $("#stage");
 const DIR = (window.EnglishiaLang && EnglishiaLang.dir) || "rtl";
 stage.style.direction = DIR; stage.classList.toggle("ltr", DIR === "ltr");
 const FWD = DIR === "ltr" ? "arrow-right" : "arrow-left", BACK = DIR === "ltr" ? "arrow-left" : "arrow-right";
+
+/* A tap on Continue / Ready must fire even if a keyboard-dismiss resize replaces the button before click. */
+function bindTap(el, fn) {
+  if (!el) return;
+  let lock = 0;
+  const run = (e) => {
+    if (lock) { if (e && e.cancelable) try { e.preventDefault(); } catch (x) {} return; }
+    lock = 1;
+    setTimeout(() => { lock = 0; }, 500);
+    if (e) { if (e.cancelable) try { e.preventDefault(); } catch (x) {} try { e.stopPropagation(); } catch (x) {} }
+    fn(e);
+  };
+  el.addEventListener("pointerdown", run);
+  el.addEventListener("touchend", run, { passive: false });
+  el.addEventListener("click", run);
+}
+function isTyping() {
+  const a = document.activeElement;
+  return !!(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") && a.type !== "button" && a.type !== "submit");
+}
 let MOBILE = false, SCALE = 1, MH = 844;
 function fit() {
   const vw = window.innerWidth, vh = window.innerHeight;
@@ -222,7 +243,22 @@ function fit() {
 let VIEW = { name: "", render: null };
 function show(name, render) { closePop(); closeQR(); VIEW = { name, render }; render(); stage.scrollTop = 0; stage.scrollLeft = 0; musicSync(); }
 let rsz = 0;
-window.addEventListener("resize", () => { clearTimeout(rsz); rsz = setTimeout(() => { const ch = fit(); if (VIEW.name === "race") fitAnswers(); if (ch && VIEW.render) { if (VIEW.name === "race" && PS.st) raceScreen(PS.st, RACE && RACE.projector); else VIEW.render(); } }, 120); });
+const onRsz = () => { clearTimeout(rsz); rsz = setTimeout(() => {
+    const ch = fit();
+    if (VIEW.name === "race") fitAnswers();
+    /* Skip a re-render on the join / name screens unless the phone/desktop layout actually flipped.
+       fit() already relaid the stage. While a text field is focused, keep the caret and the typed value. */
+    const form = VIEW.name === "join" || VIEW.name === "char";
+    if (!ch && (form || isTyping())) return;
+    if (ch && VIEW.render) {
+      if (form || isTyping()) { VIEW.render(); return; }
+      if (VIEW.name === "race" && PS.st) raceScreen(PS.st, RACE && RACE.projector);
+      else VIEW.render();
+    }
+  }, 120); };
+window.addEventListener("resize", onRsz);
+window.addEventListener("orientationchange", onRsz);
+if (window.visualViewport) window.visualViewport.addEventListener("resize", onRsz);
 const T_ = (s) => { try { return window.EnglishiaLang ? EnglishiaLang.t(s) : s; } catch (e) { return s; } };
 /* count words that follow a number in another element: Hebrew as in the design, ar/ru from their own dictionary key */
 const W_OK = () => (LANG === "he" ? "נכונות" : T_("מספר תשובות נכונות")), W_PL = () => (LANG === "he" ? "שחקנים" : T_("מספר שחקנים"));
@@ -567,17 +603,23 @@ function leaveAll() {
 /* ---------- m02 join with a room code ---------- */
 function joinScreen(code, err) {
   leaveAll();
+  let live = String(code || "").replace(/\D/g, "").slice(0, 6);
+  let liveErr = err || "";
+  let caret = live.length;
+  let codeOn = !err;
+  let joining = false;
   show("join", () => {
     const boxes = [0, 1, 2, 3, 4, 5].map((i) => `<span class="dg" data-i="${i}"></span>`).join("");
+    const spin = joining ? `<span class="join-spin" aria-hidden="true"></span>` : `${ico(FWD, 28, 3.2, "#fff")}`;
     stage.innerHTML = `<section class="scr on" id="s-join">${LOW ? "" : clouds([[250, 110, 110, 0.7], [900, 140, 150, 0.6]])}
       <div class="topbar"><div class="tb-r"><button class="iconbtn" id="bBack" aria-label="חזרה">${ico(BACK, 30, 3)}</button></div>${logo(MOBILE ? 30 : 40, 5, 3)}</div>
       <div style="position:absolute;top:${MOBILE ? 118 : 70}px;left:0;right:0;text-align:center"><div class="title" style="font-size:${MOBILE ? 36 : 48}px">הצטרפו למירוץ</div></div>
       <div class="card joinbox">
         <div style="font:800 22px var(--ui);display:flex;align-items:center;gap:8px">${ico("hash", 24, 2.8, "#22b573")}קוד החדר</div>
-        <div class="digits" translate="no">${boxes}<input id="codeIn" type="tel" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="קוד החדר" value="${esc(code || "")}"></div>
+        <div class="digits" translate="no">${boxes}<input id="codeIn" type="tel" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-label="קוד החדר" value="${esc(live)}"></div>
         <div class="joinhelp">את הקוד רואים על הלוח של המורה, או סרקו את ה-QR שעל המסך</div>
-        <div class="err" id="joinErr" style="text-align:center;margin-top:8px">${err ? esc(err) : ""}</div>
-        <button class="btn green mbtn" id="bJoin" style="margin-top:10px">הצטרף${ico(FWD, 28, 3.2, "#fff")}</button>
+        <div class="err" id="joinErr" style="text-align:center;margin-top:8px">${liveErr ? esc(liveErr) : ""}</div>
+        <button class="btn green mbtn" id="bJoin" style="margin-top:10px"${joining ? " disabled aria-busy=\"true\"" : ""}>${joining ? spin + "הצטרף" : "הצטרף" + spin}</button>
       </div>
       ${MOBILE && MH < 800 ? "" : `<div class="joinurl"><span class="hud" style="font-size:18px">${ico("link", 20, 2.8, "#2f7bff")}<span class="en fred" translate="no" style="font-weight:600">${esc(shortAddr())}</span></span></div>`}
       ${MOBILE ? `<svg class="home-ground" width="390" height="170" viewBox="0 0 390 170"><path d="M0 26 Q195 0 390 26 V170 H0Z" fill="#5cc43f" stroke="#2b2140" stroke-width="3"/><path d="M0 52 Q195 24 390 52 V170 H0Z" fill="#fff"/><path d="M0 58 Q195 30 390 58 V170 H0Z" fill="#f0623f"/>${[0, 1, 2].map((i) => `<path d="M0 ${80 + i * 26} Q195 ${52 + i * 27} 390 ${80 + i * 26}" fill="none" stroke="#fff" stroke-width="3"/>`).join("")}</svg>
@@ -585,13 +627,23 @@ function joinScreen(code, err) {
       ${credit()}
     </section>`;
     const inp = $("#codeIn");
-    const paint = () => { const v = inp.value.replace(/\D/g, "").slice(0, 6); inp.value = v; $$(".dg").forEach((d, i) => { d.textContent = v[i] || ""; d.classList.toggle("cur", i === v.length); }); };
-    const go = () => { const v = inp.value.replace(/\D/g, ""); if (v.length !== 6) { $("#joinErr").textContent = T_("קוד החדר הוא 6 ספרות"); return; } SFX.tap(); characterScreen({ code: v }); };
+    const paint = () => { live = (inp.value || "").replace(/\D/g, "").slice(0, 6); inp.value = live; $$(".dg").forEach((d, i) => { d.textContent = live[i] || ""; d.classList.toggle("cur", i === live.length); }); try { caret = inp.selectionStart; } catch (e) {} };
+    const go = () => {
+      paint();
+      if (joining) return;
+      if (live.length !== 6) { liveErr = T_("קוד החדר הוא 6 ספרות"); const e = $("#joinErr"); if (e) e.textContent = liveErr; return; }
+      joining = true; liveErr = "";
+      const btn = $("#bJoin");
+      if (btn) { btn.disabled = true; btn.setAttribute("aria-busy", "true"); btn.innerHTML = `<span class="join-spin" aria-hidden="true"></span>הצטרף`; }
+      SFX.tap(); characterScreen({ code: live });
+    };
     inp.oninput = paint; paint();
+    inp.onfocus = () => { codeOn = true; };
+    inp.onblur = () => { codeOn = false; try { caret = inp.selectionStart; } catch (e) {} };
     inp.onkeydown = (e) => { if (e.key === "Enter") go(); };
-    $("#bJoin").onclick = go;
     $("#bBack").onclick = () => homeScreen();
-    setTimeout(() => { try { inp.focus(); } catch (e) {} }, 50);
+    bindTap($("#bJoin"), go);
+    if (!joining && (codeOn || !liveErr)) setTimeout(() => { try { inp.focus(); const c = Math.max(0, Math.min(caret, inp.value.length)); if (inp.setSelectionRange) inp.setSelectionRange(c, c); } catch (e) {} }, 50);
   });
 }
 
@@ -601,6 +653,7 @@ function characterScreen(o) {
   let name = saved.name || "", sel = CH[saved.ch] ? saved.ch : "perah";
   try { if (!name && window.EnglishiaAuth && EnglishiaAuth.user) name = cleanName(EnglishiaAuth.user.displayName || EnglishiaAuth.user.username); } catch (e) {}
   const code = o.code || (H && H.code) || "";
+  let caret = (name || "").length, nameOn = false;
   show("char", () => {
     const idx = Math.max(0, CHARS.findIndex((c) => c.id === sel));
     const cards = CHARS.map((c, i) => `<button class="cc ${c.id === sel ? "sel" : ""}" style="--c:${c.shirt}" data-ch="${c.id}" aria-pressed="${c.id === sel}">${c.id === sel ? `<span class="okb">${ico("check", MOBILE ? 14 : 22, 3.6, "#fff")}</span>` : ""}<div class="cc-a">${front(c.id, i + 1, MOBILE ? 62 : 104)}</div><div class="cc-n" translate="no">${esc(c[LANG] || c.he)}</div></button>`).join("");
@@ -616,15 +669,19 @@ function characterScreen(o) {
       <button class="btn green readybtn" id="bReady">${ico("zap", 34, 2.6, "#fff", "#fff")}מוכנים לזנק!</button>
     </section>`;
     const inp = $("#nameIn");
-    inp.oninput = () => { const v = inp.value.replace(/[<>]/g, "").slice(0, 12); if (v !== inp.value) inp.value = v; name = v; $("#ptag").textContent = v || " "; $("#nameCnt").textContent = v.length + "/12"; };
+    inp.oninput = () => { const v = inp.value.replace(/[<>]/g, "").slice(0, 12); if (v !== inp.value) inp.value = v; name = v; const tag = $("#ptag"); if (tag) tag.textContent = v || " "; const cnt = $("#nameCnt"); if (cnt) cnt.textContent = v.length + "/12"; try { caret = inp.selectionStart; } catch (e) {} };
+    inp.onfocus = () => { nameOn = true; };
+    inp.onblur = () => { nameOn = false; try { caret = inp.selectionStart; } catch (e) {} };
     $$("[data-ch]").forEach((b) => (b.onclick = () => { sel = b.dataset.ch; SFX.tap(); name = inp.value; VIEW.render(); }));
     $("#bBack").onclick = () => { if (o.host) settingsScreen("online"); else joinScreen(code); };
-    $("#bReady").onclick = () => {
+    const goReady = () => {
       const nm = cleanName(inp.value);
-      if (!nm) { $("#charErr").textContent = T_("כתבו שם (עד 12 אותיות)"); inp.focus(); return; }
+      if (!nm) { const e = $("#charErr"); if (e) e.textContent = T_("כתבו שם (עד 12 אותיות)"); inp.focus(); return; }
       SFX.go(); LS.set("wr-me", { name: nm, ch: sel });
       if (o.host) hostJoinLocal(nm, sel); else playerJoin(code, nm, sel);
     };
+    bindTap($("#bReady"), goReady);
+    if (nameOn) { try { inp.focus(); const c = Math.max(0, Math.min(caret, inp.value.length)); if (inp.setSelectionRange) inp.setSelectionRange(c, c); } catch (e) {} }
   });
 }
 

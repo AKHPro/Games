@@ -547,3 +547,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:4px solid var(-
 .m .skipbtn{min-height:52px;font-size:20px;border-radius:16px;padding:8px 14px;margin-top:8px;box-shadow:0 4px 0 var(--ink)}
 .m .panel{padding-bottom:10px}
 .m .skn{font-size:14px} .m .skn .fred{font-size:16px}
+
+/* wait mark on Join, shown while the join step is accepted */
+.join-spin{display:inline-block;width:18px;height:18px;margin-inline-end:8px;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:joinSpin .7s linear infinite;vertical-align:middle}
+@keyframes joinSpin{to{transform:rotate(360deg)}}
