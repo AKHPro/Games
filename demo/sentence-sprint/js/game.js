@@ -1,18 +1,19 @@
-/* Sentence Sprint 1.1 — canvas engine: draws the level, word bubbles and runners, runs the local
+/* Sentence Sprint 1.3 — canvas engine (1.3: analog joystick input, a short dash after a correct answer,
+   the track can sit under a top question bar in landscape too): draws the level, word bubbles and runners, runs the local
    runner's physics, and smooths the other runners from the host's snapshots (interpolation with
    dead-reckoning, so slow links still look smooth). Light by design: one background image per tile,
    pre-rendered bubbles and name tags, 30 fps and 1x pixels in low graphics. © 2026 Amir · Englishia */
-import { VIEW_TOP, VIEW_H, TILE, PHYS, step } from "./level.js?v=1.2";
-import { disp } from "./grammar.js?v=1.2";
-import { RUN_FRAMES } from "./frames.js?v=1.2";
+import { VIEW_TOP, VIEW_H, TILE, PHYS, step } from "./level.js?v=1.3";
+import { disp } from "./grammar.js?v=1.3";
+import { RUN_FRAMES } from "./frames.js?v=1.3";
 
 export const CHAR_COLORS = {
   zik: ["#ffd84a", "#ffb800", "#b97f00"], gal: ["#5cb2ff", "#1f6fff", "#1449b5"], ale: ["#52e08a", "#14b05a", "#0b7a3c"],
   saar: ["#b08cff", "#7c4dff", "#4f2bc0"], fox: ["#5fe3e0", "#13b3c2", "#0a7c88"], bear: ["#ff7a6b", "#f2392c", "#a81c13"]
 };
 let MCTX = null;
-const BUBBLE_GOLD = ["#fff3a3", "#ffc400", "#b88400"];
-const BUBBLE = [["#ff7fb7", "#ff3d8a", "#c01e61"], ["#5cb2ff", "#1f6fff", "#1449b5"], ["#ffb43a", "#ff7a00", "#c4560a"], ["#5fe3e0", "#13b3c2", "#0a7c88"],
+export const BUBBLE_GOLD = ["#fff3a3", "#ffc400", "#b88400"];
+export const BUBBLE = [["#ff7fb7", "#ff3d8a", "#c01e61"], ["#5cb2ff", "#1f6fff", "#1449b5"], ["#ffb43a", "#ff7a00", "#c4560a"], ["#5fe3e0", "#13b3c2", "#0a7c88"],
   ["#b08cff", "#7c4dff", "#4f2bc0"], ["#52e08a", "#14b05a", "#0b7a3c"], ["#ffe066", "#ffb800", "#b97f00"], ["#ff7a6b", "#f2392c", "#a81c13"]];
 export const PU = {
   speed: { img: "pu-boost-speed", boost: 1, he: "מהירות" }, shield: { img: "pu-boost-shield", boost: 1, he: "מגן" },
@@ -22,7 +23,7 @@ export const PU = {
 };
 export const PU_KEYS = Object.keys(PU);
 // how long each effect lasts (s)
-export const DUR = { speed: 3.2, magnet: 6, dj: 9, shield: 12, lightning: 2.6, freeze: 1.6, trap: 1.3, rocket: 1.2, wrong: 0.5, cheer: 0.9 };
+export const DUR = { dash: 1.1, speed: 3.2, magnet: 6, dj: 9, shield: 12, lightning: 2.6, freeze: 1.6, trap: 1.3, rocket: 1.2, wrong: 0.5, cheer: 0.9 };
 // snapshot flag bits
 export const F = { shield: 1, speed: 2, stun: 4, slow: 8, magnet: 16, dj: 32, air: 64, fin: 128, frozen: 256, drop: 512, cheer: 1024, rise: 2048, left: 4096, walk: 8192 };
 
@@ -54,8 +55,9 @@ export function createGame(canvas, o) {
   const L = G.L;
   if (!G.projector) G.me = { x: L.start, y: 510, vx: 0, vy: 0, ground: true, onY: 510, fl: 0, jumps: 0, air: 0, fin: false, face: 1, maxX: L.start };
   /* 1.0.1: the runner moves only while the player holds left/right (keys, pads); -1..1 */
-  G.input = { l: 0, r: 0 };
-  G.dir = () => { const i = G.input; return Math.max(-1, Math.min(1, (i.r ? 1 : 0) - (i.l ? 1 : 0))); };
+  /* 1.3: + ax = the joystick's analog value (-1..1, already past its dead zone); keys still work on a computer */
+  G.input = { l: 0, r: 0, ax: 0 };
+  G.dir = () => { const i = G.input; if (i.ax) return Math.max(-1, Math.min(1, i.ax)); return Math.max(-1, Math.min(1, (i.r ? 1 : 0) - (i.l ? 1 : 0))); };
 
   /* ---------- size ---------- */
   G.resize = function () {
@@ -69,6 +71,11 @@ export function createGame(canvas, o) {
       const b = G.band || { top: 0, bottom: 0 }, top = b.top * G.dpr, avail = Math.max(100, G.H - top - b.bottom * G.dpr);
       G.k = Math.min(G.W / 760, avail / VIEW_H); G.vw = G.W / G.k;
       G.oy = top + Math.max(0, (avail - VIEW_H * G.k) * 0.35);
+    } else if (G.band && G.band.top) {
+      /* 1.3 landscape + question bar: world rows 20..640 (top-floor heads down to the ground) fit under the bar; only sky hides behind it */
+      const top = G.band.top * G.dpr;
+      G.k = Math.min(G.H / VIEW_H, (G.H - top) / 620); G.vw = G.W / G.k;
+      G.oy = Math.max(0, top - (20 - VIEW_TOP) * G.k);
     }
     cache.clear();
   };
@@ -257,7 +264,7 @@ export function createGame(canvas, o) {
   }
   G.flags = function () {
     let f = 0; const me = G.me; if (!me) return 0;
-    if (G.shield) f |= F.shield; if (G.active("speed")) f |= F.speed; if (G.active("magnet")) f |= F.magnet; if (G.active("dj")) f |= F.dj;
+    if (G.shield) f |= F.shield; if (G.active("speed") || G.active("dash")) f |= F.speed; if (G.active("magnet")) f |= F.magnet; if (G.active("dj")) f |= F.dj;
     if (G.active("trap") || G.active("rocket")) f |= F.stun; if (G.active("freeze")) f |= F.frozen; if (G.active("lightning") || G.active("wrong")) f |= F.slow;
     if (!me.ground) f |= F.air; if (me.fin) f |= F.fin; if (me.dropY != null) f |= F.drop; if (!me.ground && me.vy < 0) f |= F.rise;
     if (G.active("cheer")) f |= F.cheer; if (me.face < 0) f |= F.left; if (Math.abs(me.vx) > 20) f |= F.walk;
@@ -285,6 +292,7 @@ export function createGame(canvas, o) {
     let v = G.speed;
     if (G.active("lightning")) v *= 0.5; else if (G.active("wrong")) v *= 0.85;   // 1.0.1: shorter, milder slowdown
     if (G.active("speed")) v *= 1.5;
+    if (G.active("dash")) v *= 1.3;     // 1.3: the short dash after a correct answer
     return v;
   }
   function update(dt, now) {
@@ -336,7 +344,7 @@ export function createGame(canvas, o) {
         if (Math.abs(dx) < 58 && Math.abs(dy) < 62) { qs.wait = performance.now(); o.onBalloon && o.onBalloon(qs, i); break; }
       }
       // ran past every balloon: the set floats ahead again (the host is told, so the projector agrees)
-      if (!qs.wait && me.x > G.qMaxX(qs) + 260 && (!qs.moved || now - qs.moved > 1500)) { qs.x = Math.round(me.x + 330); qs.moved = now; o.onMoveQ && o.onMoveQ(qs); }
+      if (!qs.wait && me.x > G.qMaxX(qs) + 260 && (!qs.moved || now - qs.moved > 1500)) { qs.x = Math.round(me.x + 520); qs.moved = now; o.onMoveQ && o.onMoveQ(qs); }
     }
     if (qs && qs.wait && performance.now() - qs.wait > 4000) qs.wait = 0;   // no reply: allow another try
     for (const R of G.remote.values()) remotePos(R, now, dt);

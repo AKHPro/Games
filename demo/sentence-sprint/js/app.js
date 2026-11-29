@@ -2,15 +2,18 @@
    1.1: three game modes (room setting): Sentence Building, Balloons (questions) and Translation.
    1.2: host tools like Word Race — bigger QR lightbox, tap a player (details / watch / remove), join dock during the race, exit button,
    music on every device (per-device mute), skip question, late joiners; ranking and badges follow the race position (not points).
+   1.3: the winner is decided only by the race position (no points on screen); a correct answer gives a short dash and a power-up;
+   the power-up draw is a small strip that never stops the runner; questions in a big bar at the top with colour-matched answers;
+   a round joystick (left thumb) + jump (right thumb); join screen keeps the typed code / name when the phone keyboard closes.
    Rooms work like Word Race: online room or presentation mode (code + QR on the projector), host-authoritative
    over the same PeerJS / signaling relay / ntfy transport (net.js). Each device runs its own runner; the host
    checks sentences, gives points and power-ups, aims attacks at the player directly ahead and relays positions.
    © 2026 Amir · Englishia · All rights reserved */
-import { check, pretty, disp, gloss, knownWord, GEN, LENS, findOrder, diagnose } from "./grammar.js?v=1.2";
-import { buildLevel } from "./level.js?v=1.2";
-import { createGame, loadImages, img, PU, PU_KEYS, DUR, F, CHAR_COLORS } from "./game.js?v=1.2";
+import { check, pretty, disp, gloss, knownWord, GEN, LENS, findOrder, diagnose } from "./grammar.js?v=1.3";
+import { buildLevel } from "./level.js?v=1.3";
+import { createGame, loadImages, img, PU, PU_KEYS, DUR, F, CHAR_COLORS, BUBBLE, BUBBLE_GOLD } from "./game.js?v=1.3";
 
-const VERSION = "1.2", GAME_ID = "sentence-sprint", MAX_PLAYERS = 30;
+const VERSION = "1.3", GAME_ID = "sentence-sprint", MAX_PLAYERS = 30;
 const DEMO = /\/demo\//.test(location.pathname);
 const HUB = DEMO ? "../" : "../../";
 const URLP = new URLSearchParams(location.search);
@@ -71,6 +74,7 @@ const P = {
   "log-out": '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
   "zoom-in": '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6"/><path d="M8 11h6"/>',
   eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  "chev-left": '<path d="m15 18-6-6 6-6"/>', "chev-right": '<path d="m9 18 6-6-6-6"/>',
   "eye-off": '<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/>',
   "skip-forward": '<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/>',
   info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
@@ -105,7 +109,7 @@ let QZ = null, QZP = null;
 function ensureQuiz() {
   if (QZ) return Promise.resolve(QZ);
   if (!QZP) QZP = new Promise((res) => { if (window.WD) return res(); const sc = document.createElement("script"); sc.src = "../word-detective/js/data.js"; sc.onload = sc.onerror = () => res(); document.head.appendChild(sc); })
-    .then(() => import("./quiz.js?v=1.2")).then((m) => (QZ = m)).catch((e) => { QZP = null; throw e; });
+    .then(() => import("./quiz.js?v=1.3")).then((m) => (QZ = m)).catch((e) => { QZP = null; throw e; });
   return QZP;
 }
 /* points: clearly progressive by length (2 words = 4, each extra word worth more), times level, combo and golden word */
@@ -158,6 +162,28 @@ function speak(text) {
 /* ---------- layout: menus on a fixed stage scaled to fit; the race is full screen ---------- */
 const stage = $("#stage"), vp = $("#vp");
 stage.classList.toggle("ltr", DIR === "ltr");
+
+/* A tap on Continue / Ready must fire even if a keyboard-dismiss resize replaces the button before click. */
+function bindTap(el, fn) {
+  if (!el) return;
+  let lock = 0;
+  const run = (e) => {
+    if (lock) { if (e && e.cancelable) try { e.preventDefault(); } catch (x) {} return; }
+    lock = 1;
+    setTimeout(() => { lock = 0; }, 500);
+    if (e) { if (e.cancelable) try { e.preventDefault(); } catch (x) {} try { e.stopPropagation(); } catch (x) {} }
+    fn(e);
+  };
+  el.addEventListener("pointerdown", run);
+  el.addEventListener("touchend", run, { passive: false });
+  el.addEventListener("click", run);
+}
+function isTyping() {
+  const a = document.activeElement;
+  return !!(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") && a.type !== "button" && a.type !== "submit");
+}
+/* 1.3: a touch screen gets the joystick + jump button even on a big screen (tablet) */
+const TOUCH = ("ontouchstart" in window) || (navigator.maxTouchPoints || 0) > 0 || !!(window.matchMedia && matchMedia("(pointer: coarse)").matches);
 let MOBILE = false, SCALE = 1, MH = 844;
 function fit() {
   const vv = window.visualViewport, vw = Math.round(vv ? Math.min(window.innerWidth, vv.width) : window.innerWidth), vh = Math.round(vv ? Math.min(window.innerHeight, vv.height) : window.innerHeight);
@@ -174,7 +200,17 @@ let VIEW = { name: "", render: null };
 function show(name, render) { hideGame(); VIEW = { name, render }; vp.style.display = ""; render(); }
 let rsz = 0;
 let lastMH = 0;
-const onRsz = () => { clearTimeout(rsz); rsz = setTimeout(() => { const ch = fit(); if (VIEW.name === "game") gameLayout(); else if ((ch || (MOBILE && MH !== lastMH)) && VIEW.render) VIEW.render(); lastMH = MH; }, 120); };
+const onRsz = () => { clearTimeout(rsz); rsz = setTimeout(() => {
+    const ch = fit();
+    if (VIEW.name === "game") { gameLayout(); lastMH = MH; return; }
+    /* Keyboard open/close changes visualViewport height (MH) on Android. Do not re-render the join / name
+       screens unless the layout actually flips between phone and desktop — fit() already relaid the stage.
+       While a text field is focused, skip a height-only redraw so the caret and the typed value stay put. */
+    const form = VIEW.name === "join" || VIEW.name === "character";
+    if (!ch && (form || isTyping())) { lastMH = MH; return; }
+    if ((ch || (MOBILE && MH !== lastMH)) && VIEW.render) VIEW.render();
+    lastMH = MH;
+  }, 120); };
 window.addEventListener("resize", onRsz);
 window.addEventListener("orientationchange", onRsz);
 if (window.visualViewport) window.visualViewport.addEventListener("resize", onRsz);
@@ -285,27 +321,71 @@ function homeScreen() {
 /* ---------- join with a code ---------- */
 function joinScreen(code, err) {
   leaveAll();
+  let live = String(code || "").replace(/\D/g, "").slice(0, 6);
+  let liveErr = err || "";
+  let focusI = live.length < 6 ? live.length : 5;
+  let boxOn = !err;
+  let joining = false;
   show("join", () => {
-    const d = String(code || "").replace(/\D/g, "").slice(0, 6).padEnd(6, " ");
+    const d = live.padEnd(6, " ");
+    const spin = joining ? `<span class="join-spin" aria-hidden="true"></span>` : `${ico("play", 24, 2.6, "#fff", "#fff")}`;
     stage.innerHTML = `<section class="scr" id="s-join">${bgDiv()}
       <div class="topbar"><div class="grp"><span id="langSlot"></span></div><div class="grp">${backHub()}<button class="pill iconbtn" id="bBack" aria-label="חזרה" style="padding:0;justify-content:center">${ico(BACK, 22, 2.8)}</button></div></div>
       <div class="card joincard" style="${MOBILE ? "width:350px;top:140px" : ""}">
         <div style="font:900 ${MOBILE ? 26 : 32}px var(--ui)">הקלידו את קוד החדר</div>
-        <div class="codein">${[0, 1, 2, 3, 4, 5].map((i) => `<input inputmode="numeric" maxlength="1" pattern="[0-9]*" aria-label="digit ${i + 1}" value="${d[i].trim()}" style="${MOBILE ? "width:46px;height:58px;font-size:30px" : ""}">`).join("")}</div>
-        <div class="err" id="jerr">${esc(err || "")}</div>
-        <button class="btn green" id="bJoin" style="width:100%;margin-top:12px">${ico("play", 24, 2.6, "#fff", "#fff")}<span>המשך</span></button>
+        <div class="codein">${[0, 1, 2, 3, 4, 5].map((i) => `<input inputmode="numeric" maxlength="6" pattern="[0-9]*" aria-label="digit ${i + 1}" value="${d[i].trim()}" style="${MOBILE ? "width:46px;height:58px;font-size:30px" : ""}">`).join("")}</div>
+        <div class="err" id="jerr">${esc(liveErr || "")}</div>
+        <button class="btn green" id="bJoin" style="width:100%;margin-top:12px"${joining ? " disabled aria-busy=\"true\"" : ""}>${spin}<span>המשך</span></button>
       </div>${credit()}</section>`;
     wireTop();
     const ins = $$(".codein input");
-    const val = () => ins.map((i) => i.value).join("");
+    const read = () => { live = ins.map((x) => x.value.replace(/\D/g, "")).join("").replace(/\D/g, "").slice(0, 6); return live; };
+    const paint = (digits, start) => {
+      const t = String(digits || "").replace(/\D/g, "").slice(0, 6);
+      if (start > 0) {
+        const prefix = ins.slice(0, start).map((x) => x.value.replace(/\D/g, "").slice(0, 1)).join("");
+        live = (prefix + t).replace(/\D/g, "").slice(0, 6);
+      } else live = t;
+      ins.forEach((x, j) => { x.value = live[j] || ""; });
+      focusI = live.length < 6 ? live.length : 5;
+      return live;
+    };
+    const focusBox = () => { const el = ins[Math.min(Math.max(0, focusI), 5)] || ins[0]; try { el.focus(); if (el.setSelectionRange) el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} };
     ins.forEach((inp, i) => {
-      inp.oninput = () => { inp.value = inp.value.replace(/\D/g, "").slice(-1); if (inp.value && ins[i + 1]) ins[i + 1].focus(); if (val().length === 6) $("#bJoin").focus(); };
-      inp.onkeydown = (e) => { if (e.key === "Backspace" && !inp.value && ins[i - 1]) ins[i - 1].focus(); if (e.key === "Enter") $("#bJoin").click(); };
-      inp.onpaste = (e) => { const t = (e.clipboardData.getData("text") || "").replace(/\D/g, "").slice(0, 6); if (t) { e.preventDefault(); ins.forEach((x, j) => (x.value = t[j] || "")); } };
+      inp.oninput = () => {
+        const raw = inp.value.replace(/\D/g, "");
+        if (raw.length > 1) paint(raw, i);
+        else { inp.value = raw.slice(-1); read(); focusI = inp.value && ins[i + 1] ? i + 1 : i; }
+        boxOn = true;
+        if (liveErr && live.length === 6) { liveErr = ""; const e = $("#jerr"); if (e) e.textContent = ""; }
+        try { (ins[focusI] || inp).focus(); } catch (e) {}
+      };
+      inp.onkeydown = (e) => {
+        if (e.key === "Backspace" && !inp.value && ins[i - 1]) { ins[i - 1].value = ""; focusI = i - 1; try { ins[i - 1].focus(); } catch (x) {} read(); e.preventDefault(); }
+        if (e.key === "Enter") go();
+        if (e.key === "ArrowLeft" && ins[i - 1]) { focusI = i - 1; ins[i - 1].focus(); }
+        if (e.key === "ArrowRight" && ins[i + 1]) { focusI = i + 1; ins[i + 1].focus(); }
+      };
+      inp.onpaste = (e) => { const t = (e.clipboardData.getData("text") || "").replace(/\D/g, "").slice(0, 6); if (t) { e.preventDefault(); paint(t, 0); boxOn = true; try { (ins[focusI] || ins[5]).focus(); } catch (x) {} } };
+      inp.onfocus = () => { boxOn = true; focusI = i; };
     });
+    const go = () => {
+      read();
+      if (joining) return;
+      if (live.length !== 6) {
+        liveErr = T_("הקוד צריך 6 ספרות");
+        const e = $("#jerr"); if (e) e.textContent = liveErr;
+        return;
+      }
+      joining = true; liveErr = "";
+      const btn = $("#bJoin");
+      if (btn) { btn.disabled = true; btn.setAttribute("aria-busy", "true"); btn.innerHTML = `<span class="join-spin" aria-hidden="true"></span><span>המשך</span>`; }
+      SFX.tap();
+      characterScreen({ code: live });
+    };
     $("#bBack").onclick = () => homeScreen();
-    $("#bJoin").onclick = () => { const c = val(); if (c.length !== 6) { $("#jerr").textContent = T_("הקוד צריך 6 ספרות"); return; } SFX.tap(); characterScreen({ code: c }); };
-    if (!err) setTimeout(() => { const f = ins.find((x) => !x.value) || ins[0]; try { f.focus(); } catch (e) {} }, 50);
+    bindTap($("#bJoin"), go);
+    if (!joining && (boxOn || !liveErr)) setTimeout(focusBox, 50);
   });
 }
 
@@ -315,6 +395,7 @@ function characterScreen(o) {
   try { if (!name && window.EnglishiaAuth && EnglishiaAuth.user) name = cleanName(EnglishiaAuth.user.displayName || EnglishiaAuth.user.username); } catch (e) {}
   let ch = LS.get("ss-ch", "zik"); if (!CH[ch]) ch = "zik";
   const code = o.code || (H ? H.code : "");
+  let caret = (name || "").length, nameOn = false;
   show("character", () => {
     const grid = CHARS.map((c) => `<button class="chc ${c.id === ch ? "on" : ""}" data-ch="${c.id}" aria-pressed="${c.id === ch}"><img src="${IMG_BASE}cheer-${c.id}.png" alt="">${c.id === ch ? `<span class="ok">${ico("check", 16, 3.4, "#fff")}</span>` : ""}<div class="n">${c.he}</div></button>`).join("");
     const pc = CHAR_COLORS[ch];
@@ -347,16 +428,21 @@ function characterScreen(o) {
     wireTop();
     $("#bBack").onclick = () => { SFX.tap(); if (o.change && (PS.code || H)) lobbyScreen(); else leaveToMenu(); };
     const inp = $("#nameIn");
-    inp.oninput = () => { name = cleanName(inp.value); $("#nc").textContent = inp.value.length + "/12"; };
-    inp.onkeydown = (e) => { if (e.key === "Enter") $("#bReady").click(); };
+    const syncName = () => { name = cleanName(inp.value); const nc = $("#nc"); if (nc) nc.textContent = inp.value.length + "/12"; try { caret = inp.selectionStart; } catch (e) {} };
+    inp.oninput = syncName;
+    inp.onfocus = () => { nameOn = true; };
+    inp.onblur = () => { nameOn = false; try { caret = inp.selectionStart; } catch (e) {} };
+    inp.onkeydown = (e) => { if (e.key === "Enter") goReady(); };
     $$("[data-ch]").forEach((b) => (b.onclick = () => { ch = b.dataset.ch; name = cleanName(inp.value); SFX.tap(); VIEW.render(); }));
-    $("#bReady").onclick = () => {
+    const goReady = () => {
       name = cleanName(inp.value);
-      if (!name) { $("#nerr").textContent = T_("כתבו שם (עד 12 תווים)"); inp.focus(); return; }
+      if (!name) { const e = $("#nerr"); if (e) e.textContent = T_("כתבו שם (עד 12 תווים)"); inp.focus(); return; }
       LS.set("ss-name", name); LS.set("ss-ch", ch); SFX.go();
       if (o.host || (o.change && PS.local && H)) hostJoinLocal(name, ch); else if (o.change && PS.code) { PS.name = name; PS.ch = ch; sendHello(); waitScreen(); } else playerJoin(o.code, name, ch);
     };
-    if (!name) setTimeout(() => { try { inp.focus(); } catch (e) {} }, 60);
+    bindTap($("#bReady"), goReady);
+    if (nameOn) { try { inp.focus(); const c = Math.max(0, Math.min(caret, inp.value.length)); if (inp.setSelectionRange) inp.setSelectionRange(c, c); } catch (e) {} }
+    else if (!name) setTimeout(() => { try { inp.focus(); } catch (e) {} }, 60);
   });
 }
 
@@ -405,7 +491,7 @@ function hostRecv(m, cid) {
     const r = addPlayer(cid, name, ch, false);
     if (r === "late" || r === "full") { H.net.send(cid, { t: r }); H.net.forget(cid); return; }
     H.net.send(cid, { t: "you", pid: r.pid, x: Math.round(r.x), y: Math.round(r.y), race: H.race, held: r.held });
-    if (H.ph === "race" && isNew && (H.set.md || "b") !== "b" && QZ && H.rnd) hostNextQ(r, H.L.start + 420);   // late joiner in a quiz mode: first question
+    if (H.ph === "race" && isNew && (H.set.md || "b") !== "b" && QZ && H.rnd) hostNextQ(r, H.L.start + 560);   // late joiner in a quiz mode: first question
     if (H.ph === "race" && r.q && !r.q.done) setTimeout(() => { if (H && r.q && !r.q.done) H.net.send(cid, pubQ(r.q)); }, 400);
     hostBroadcast(); hostView();
   } else if (m.t === "p") hostPos(p, m);
@@ -516,7 +602,7 @@ function hostAnswer(p, m) {
   // the next question floats in ahead of the runner (the device's own position, kept believable)
   let x = Number(m.x); x = isFinite(x) ? Math.max(p.x - 150, Math.min(p.x + 900, x)) : p.x;
   const race = H.race, qid = q.id;
-  setTimeout(() => { if (H && H.race === race && H.ph === "race" && p.q && p.q.id === qid) hostNextQ(p, x + 360); }, ok ? 650 : 450);
+  setTimeout(() => { if (H && H.race === race && H.ph === "race" && p.q && p.q.id === qid) hostNextQ(p, x + Q_AHEAD); }, ok ? 650 : 450);
   hostBroadcast(); hostView();
 }
 /* a device that waits too long for its next question (a lost message) asks again */
@@ -531,12 +617,14 @@ function hostResendQ(p, m) {
 function hostSkipQ(p, m) {
   if (!p || H.ph !== "race" || H.set.sk === false || (H.set.md || "b") === "b" || !p.q || p.q.done || p.fin || now() < H.startAt || (m && (m.q | 0) !== p.q.id)) return;
   if (now() - (p.lastSk || 0) < 700) return; p.lastSk = now(); p.sk = (p.sk || 0) + 1;
-  const mx = Number(m && m.x), ax = isFinite(mx) && mx ? Math.min(p.x + 900, Math.max(p.x - 150, mx)) + 360 : p.x + 360;
+  const mx = Number(m && m.x), ax = isFinite(mx) && mx ? Math.min(p.x + 900, Math.max(p.x - 150, mx)) + Q_AHEAD : p.x + Q_AHEAD;
   p.q.done = 1; hostNextQ(p, ax);
 }
+/* 1.3: how far ahead of the runner a new question's balloons appear (world px; ~2.5 s of running) */
+const Q_AHEAD = 600;
 function hostSkipAll() {
   if (!H || H.ph !== "race" || H.set.sk === false || (H.set.md || "b") === "b" || now() < H.startAt) return;
-  for (const p of H.players.values()) if (p.q && !p.q.done && !p.fin) { p.q.done = 1; p.sk = (p.sk || 0) + 1; hostNextQ(p, p.x + 360); }
+  for (const p of H.players.values()) if (p.q && !p.q.done && !p.fin) { p.q.done = 1; p.sk = (p.sk || 0) + 1; hostNextQ(p, p.x + Q_AHEAD); }
 }
 /* 1.2: the teacher removes a player (lobby or mid-race). Only this device's identity is blocked from coming back. */
 function hostKick(cid) {
@@ -591,14 +679,18 @@ function broadcastFx(m) {
 }
 const rankOf = () => {
   const arr = [...H.players.values()];
-  /* 1.2: placing = race position (finishers in finish order, then by distance along the track); points only break an exact tie.
-     Balloons / power-ups never enter this: they change points or speed, never the order by themselves. */
-  arr.sort((a, b) => (a.fin ? 0 : 1) - (b.fin ? 0 : 1) || (a.fin && b.fin ? a.fin - b.fin : 0) || Math.round(b.x) - Math.round(a.x) || b.pts - a.pts || a.pid - b.pid);
+  /* 1.3: placing = race position only (finishers in finish order, then by distance along the track). No points on screen.
+     Answers give a short dash and power-ups (speed), never places by themselves. p.pts is kept only as the hidden
+     practice score sent to the student's Englishia profile at the end (same as before), it is never shown or ranked. */
+  arr.sort((a, b) => (a.fin ? 0 : 1) - (b.fin ? 0 : 1) || (a.fin && b.fin ? a.fin - b.fin : 0) || Math.round(b.x) - Math.round(a.x) || (a.finT || 0) - (b.finT || 0) || a.pid - b.pid);
   return new Map(arr.map((p, i) => [p.cid, i + 1]));
 };
 function stateMsg() {
   const rank = rankOf();
-  const pl = [...H.players.values()].sort((a, b) => a.pid - b.pid).map((p) => [p.pid, p.name, p.ch, p.pts, p.on || p.local ? 1 : 0, p.fin, p.sents, p.words, p.pus, rank.get(p.cid)]);
+  /* [10] finish time (ms from the start, 0 = not finished), [11] how far along the track (0-100) */
+  const finMs = (p) => (p.fin && p.finT && H.startAt ? Math.max(0, p.finT - H.startAt) : 0);
+  const prc = (p) => (H.L ? Math.round(100 * Math.max(0, Math.min(1, (p.x - H.L.start) / (H.L.finish - H.L.start)))) : 0);
+  const pl = [...H.players.values()].sort((a, b) => a.pid - b.pid).map((p) => [p.pid, p.name, p.ch, p.pts, p.on || p.local ? 1 : 0, p.fin, p.sents, p.words, p.pus, rank.get(p.cid), finMs(p), p.fin ? 100 : prc(p)]);
   const t = now();
   return { t: "st", ph: H.ph, code: H.code, mode: H.mode, set: setMsg(), seed: H.seed, race: H.race, pl,
     go: H.startAt - t, left: Math.max(0, H.endAt - t), ff: H.firstFin ? 1 : 0, feed: H.feed.slice(-4) };
@@ -649,7 +741,7 @@ function hostStart() {
   H.ph = "race";
   LS.set("ss-settings", H.set);
   hostBroadcast(); hostView();
-  if ((H.set.md || "b") !== "b") { H.rnd = QZ.rng(H.seed ^ 0x51ab); for (const p of H.players.values()) hostNextQ(p, H.L.start + 420); }
+  if ((H.set.md || "b") !== "b") { H.rnd = QZ.rng(H.seed ^ 0x51ab); for (const p of H.players.values()) hostNextQ(p, H.L.start + 560); }
 }
 function hostEnd() { if (!H || H.ph !== "race") return; H.ph = "end"; hostBroadcast(); hostView(); }
 function hostRematch() { if (!H) return; H.ph = "lobby"; for (const p of H.players.values()) resetStats(p); H.startAt = 0; H.endAt = 0; hostBroadcast(); hostView(); if (H.mode === "present" || !PS.local) lobbyScreen(); }
@@ -908,7 +1000,7 @@ function gameScreen(st, projector) {
   vp.style.display = "none";
   const set = levelSet(st.set);
   const L = buildLevel(set, st.seed);
-  const el = document.createElement("div"); el.id = "game"; el.className = DIR === "ltr" ? "ltr" : "";
+  const el = document.createElement("div"); el.id = "game"; el.className = (DIR === "ltr" ? "ltr" : "") + (TOUCH ? " touch" : "") + (set.md !== "b" && !projector ? " qm" : "");
   document.body.appendChild(el); document.body.classList.add("ingame");
   el.innerHTML = `<canvas id="cv" aria-label="Sentence Sprint"></canvas><div id="hud"></div>`;
   const me = st.pl.find((p) => p[0] === PS.pid);
@@ -943,7 +1035,7 @@ function gameScreen(st, projector) {
     }, 100);
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKeyUp);
-    window.addEventListener("blur", () => { if (PS.G) PS.G.input = { l: 0, r: 0 }; });
+    window.addEventListener("blur", () => { if (PS.G) PS.G.input = { l: 0, r: 0, ax: 0 }; if (GAME && GAME.joyEnd) GAME.joyEnd(); });
     const cv = $("#cv", el); cv.addEventListener("pointerdown", (e) => { e.preventDefault(); G.jump(); });
   }
   gameState(st);
@@ -964,7 +1056,13 @@ function gameLayout() {
   const baseW = vw / k;
   el.style.setProperty("--bw", Math.max(420, Math.min(960, baseW - (portrait ? 20 : phone ? 2 * 240 : 2 * 232))) + "px");
   // portrait: the track gets its own band between the top HUD and the sentence bar + buttons, so nothing covers the runners
-  GAME.G.band = portrait && !GAME.projector ? { top: Math.round(212 * k), bottom: Math.round(268 * k) } : portrait ? { top: Math.round(180 * k), bottom: Math.round(120 * k) } : null;
+  GAME.G.band = portrait && !GAME.projector ? { top: Math.round(212 * k), bottom: Math.round(284 * k) } : portrait ? { top: Math.round(180 * k), bottom: Math.round(120 * k) } : null;
+  const qt = !GAME.projector && GAME.qm && el.querySelector("#qtop .qcard");
+  if (qt) {
+    const qb = Math.round(qt.getBoundingClientRect().bottom - el.getBoundingClientRect().top);
+    el.style.setProperty("--qb", qb + "px");
+    if (qb > 0) GAME.G.band = portrait ? { top: qb + Math.round(4 * k), bottom: Math.round(200 * k) } : { top: qb + 2, bottom: 0 };
+  }
   el.style.setProperty("--bandTop", (GAME.G.band ? GAME.G.band.top : 0) + "px");
   // projector: the progress bar shrinks so it never runs under the top-right buttons (long ar/ru labels)
   const pr = GAME.projector && !portrait && el.querySelector("#prog"), trB = pr && el.querySelector(".hud.tr"), tlB = pr && el.querySelector(".hud.tl");
@@ -987,15 +1085,18 @@ function buildHud() {
     $("#bEnd").onclick = () => { if (confirm(T_("לסיים את המירוץ עכשיו?"))) hostEnd(); };
     $("#bExit").insertAdjacentHTML("beforebegin", fullBtn("gbtn ic"));
   } else {
-    hud.innerHTML = `<div class="hud tl"><div class="row"><span class="hp" id="hPts"><span>ניקוד</span> <b class="en o">0</b></span><span class="hp" id="hPlace"><span>מקום</span> <b class="en">1/1</b></span></div><span class="hp" id="hTime">${ico("clock", 18, 2.6)}<b class="en">0:00</b></span></div>
+    /* 1.3: no points on screen (the place in the race decides), a round joystick instead of the arrow pads,
+       and in Balloons / Translation the question sits in a big bar at the top with the answers in their balloon colours */
+    const skipB = skipOK(st) ? `<button class="qskip" id="bSkipQ" aria-label="${T_("דילוג על השאלה")}" title="${T_("דילוג על השאלה")}">${ico("skip-forward", 20, 2.8)}<span>${T_("דילוג")}</span></button>` : "";
+    hud.innerHTML = `<div class="hud tl"><div class="row"><span class="hp place" id="hPlace">${ico("flag-fin", 18, 2.4)}<span>מקום</span> <b class="en">1/1</b></span></div><span class="hp" id="hTime">${ico("clock", 18, 2.6)}<b class="en">0:00</b></span></div>
       <div class="hud tc"><div class="prog" id="prog"><span class="fl s">${ico("flag", 20, 2.6)}</span><div class="tr"><div class="fill" id="pfill"></div><div id="heads"></div></div><span class="fl e">${ico("flag-fin", 20, 2.4)}</span></div></div>
       <div class="hud tr"><div class="row">${exitBtn("gbtn")}${fullBtn("gbtn ic")}${musicBtnHTML("gbtn ic")}<button class="gbtn ic" id="bHelp" aria-label="איך משחקים" title="איך משחקים">${ico("help", 22, 2.6)}</button><button class="gbtn ic" id="bMenu" aria-label="תפריט" title="תפריט">${ico("pause", 22, 2.6, "currentColor", "currentColor")}</button></div></div>
+      ${GAME.qm ? `<div class="hud qtop" id="qtop"><div class="qcard" id="sbar"><div class="qhead"><span class="qlead" id="qLead">${ico(modeOf(GAME.qm).ico, 18, 2.6)}<span></span></span><span class="qhint" id="sHint"></span>${skipB}</div>
+        <div class="qtx" id="qTx"></div><div class="qopts" id="qOpts" dir="ltr"></div></div></div>` : ""}
       <div class="hud bl"><button class="pwr empty" id="bPwr" aria-label="הפעל כוח-על"><img id="pwrImg" src="${IMG_BASE}pu-boost-speed.png" alt=""><span class="e"><span>הפעל</span><kbd>E</kbd></span></button>
-        <div class="pads" dir="ltr"><button class="btn orange pad" id="bLeft" aria-label="שמאלה">${ico("arrow-left", 58, 3.6)}</button><button class="btn orange pad" id="bRight" aria-label="ימינה">${ico("arrow-right", 58, 3.6)}</button></div></div>
-      <div class="hud bc">${GAME.qm ? `<div class="sbar qbar" id="sbar"><div class="lab"><div class="a" id="qLead">${ico(modeOf(GAME.qm).ico, 14, 2.6)}<span></span></div><div class="b" id="sHint"></div></div>
-        <div class="qtx" id="qTx"></div><span class="hp combo" id="hCombo" style="display:none" title="קומבו"><span>קומבו</span><b class="en">x1</b></span><span class="spts" id="spts"></span>${skipOK(st) ? `<button class="qskip" id="bSkipQ" aria-label="${T_("דילוג על השאלה")}" title="${T_("דילוג על השאלה")}">${ico("skip-forward", 20, 2.8)}<span>${T_("דילוג")}</span></button>` : ""}</div>`
-        : `<div class="sbar" id="sbar"><div class="lab"><div class="a">${ico("puzzle", 14, 2.6)}<span>בנו משפט באנגלית</span></div><div class="b" id="sHint"></div></div>
-        <div class="slots" id="slots"></div><span class="scount" id="scount"></span><span class="hp combo" id="hCombo" style="display:none" title="קומבו"><span>קומבו</span><b class="en">x1</b></span><span class="spts" id="spts"></span>
+        <div class="joy" id="joy" role="slider" aria-label="ריצה ימינה ושמאלה" aria-valuemin="-1" aria-valuemax="1" aria-valuenow="0"><div class="joy-base" id="joyBase"><span class="ja l">${ico("chev-left", 34, 3.4)}</span><span class="ja r">${ico("chev-right", 34, 3.4)}</span><span class="ja d">${ico("arrow-down", 22, 3)}</span><span class="joy-knob" id="joyKnob"></span></div></div></div>
+      <div class="hud bc">${GAME.qm ? "" : `<div class="sbar" id="sbar"><div class="lab"><div class="a">${ico("puzzle", 14, 2.6)}<span>בנו משפט באנגלית</span></div><div class="b" id="sHint"></div></div>
+        <div class="slots" id="slots"></div><span class="scount" id="scount"></span>
         <div class="sact"><button class="btn red del" id="bUndo" aria-label="מחק מילה" title="מחק מילה (Backspace)">${ico("backspace", 26, 2.6)}<span>מחק</span></button><button class="btn green go" id="bSend" title="Enter">${ico("check", 24, 3.2)}<span>שלח</span></button></div></div>`}</div>
       <div class="hud br"><div class="keys"><span class="gbtn">${ico("arrow-right", 15, 3)}<span>ריצה</span><kbd>← → / A D</kbd></span><span class="gbtn">${ico("arrow-up", 15, 3)}<span>קפיצה</span><kbd>SPACE</kbd></span><span class="gbtn">${ico("arrow-up", 15, 3)}<span>קפיצה כפולה</span><kbd>×2</kbd></span><span class="gbtn">${ico("arrow-down", 15, 3)}<span>ירידה קומה</span><kbd>↓ / S</kbd></span>${GAME.qm ? `<span class="gbtn">${ico("balloon", 15, 2.6)}<span>קופצים לבלון הנכון</span></span>` : `<span class="gbtn">${ico("check", 15, 3)}<span>שלח</span><kbd>ENTER</kbd></span><span class="gbtn">${ico("backspace", 15, 2.6)}<span>מחק מילה</span><kbd>⌫</kbd></span>`}</div>
         <div class="jcol"><button class="btn blue down" id="bDown" aria-label="ירידה קומה">${ico("arrow-down", 34, 3.4)}<span>ירידה</span></button>
@@ -1005,12 +1106,8 @@ function buildHud() {
       <div class="ov" id="ov"></div>`;
     $("#bJump").addEventListener("pointerdown", (e) => { e.preventDefault(); PS.G && PS.G.jump(); });
     $("#bDown").addEventListener("pointerdown", (e) => { e.preventDefault(); doDrop(); });
-    // hold-to-run pads (multi-touch: one thumb runs while the other jumps)
-    for (const [id, k] of [["#bLeft", "l"], ["#bRight", "r"]]) {
-      const b = $(id), on = (v) => (e) => { e.preventDefault(); if (PS.G) PS.G.input[k] = v; b.classList.toggle("held", !!v); if (v && b.setPointerCapture) try { b.setPointerCapture(e.pointerId); } catch (x) {} };
-      b.addEventListener("pointerdown", on(1)); for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(ev, on(0));
-      b.addEventListener("contextmenu", (e) => e.preventDefault());
-    }
+    for (const b of [$("#bJump"), $("#bDown")]) b.addEventListener("contextmenu", (e) => e.preventDefault());
+    wireJoy();
     $("#bHelp").onclick = () => helpDlg();
     $("#bPwr").onclick = () => usePower();
     if ($("#bUndo")) $("#bUndo").onclick = () => undoWord();
@@ -1019,6 +1116,43 @@ function buildHud() {
     renderBar(); renderPower();
   }
   GAME.built = true;
+}
+/* ---------- 1.3: the round joystick (left thumb). Analog: a small push walks, a full push runs; a dead zone in the middle.
+   Pull it down = drop a floor, push it straight up = jump (the jump button stays for the right thumb).
+   Touch events with the touch id, so it works together with the jump thumb on iPhone Safari and Android; a mouse / pen uses pointer events. ---------- */
+const JOY_DZ = 0.16, JOY_FULL = 0.68;
+function joyAxis(nx) { const a = Math.abs(nx); return a < JOY_DZ ? 0 : Math.sign(nx) * Math.min(1, (a - JOY_DZ) / (JOY_FULL - JOY_DZ)); }
+function wireJoy() {
+  const joy = $("#joy"), base = $("#joyBase"), knob = $("#joyKnob"); if (!joy || !base || !knob) return;
+  let id = null, cx = 0, cy = 0, rad = 1, sc = 1, dropped = false, jumped = false;
+  const move = (dx, dy) => {
+    const d = Math.hypot(dx, dy), m = Math.min(1, d / rad), a = Math.atan2(dy, dx);
+    const kx = (Math.cos(a) * m * rad * 0.72) / sc, ky = (Math.sin(a) * m * rad * 0.72) / sc;   // the knob stays inside the ring
+    knob.style.transform = `translate(${kx.toFixed(1)}px,${ky.toFixed(1)}px)`;
+    const nx = Math.max(-1, Math.min(1, dx / rad)), ny = Math.max(-1, Math.min(1, dy / rad)), ax = joyAxis(nx);
+    if (PS.G) PS.G.input.ax = ax;
+    joy.classList.toggle("l", ax < 0); joy.classList.toggle("r", ax > 0); joy.setAttribute("aria-valuenow", ax.toFixed(2));
+    if (ny > 0.72 && Math.abs(nx) < 0.62) { if (!dropped) { dropped = true; doDrop(); } } else if (ny < 0.35) dropped = false;
+    if (ny < -0.8 && Math.abs(nx) < 0.55) { if (!jumped) { jumped = true; PS.G && PS.G.jump(); } } else if (ny > -0.45) jumped = false;
+  };
+  const start = (x, y) => {
+    const r = base.getBoundingClientRect();
+    cx = r.left + r.width / 2; cy = r.top + r.height / 2; rad = Math.max(20, r.width * 0.42); sc = r.width / (base.offsetWidth || r.width) || 1;
+    joy.classList.add("on"); move(x - cx, y - cy);
+  };
+  const end = () => { id = null; dropped = jumped = false; joy.classList.remove("on", "l", "r"); knob.style.transform = ""; joy.setAttribute("aria-valuenow", "0"); if (PS.G) PS.G.input.ax = 0; };
+  const hasTouch = "ontouchstart" in window;
+  if (hasTouch) {
+    joy.addEventListener("touchstart", (e) => { e.preventDefault(); if (id !== null) return; const c = e.changedTouches[0]; id = "t" + c.identifier; start(c.clientX, c.clientY); }, { passive: false });
+    joy.addEventListener("touchmove", (e) => { e.preventDefault(); for (const c of e.changedTouches) if ("t" + c.identifier === id) move(c.clientX - cx, c.clientY - cy); }, { passive: false });
+    const te = (e) => { for (const c of e.changedTouches) if ("t" + c.identifier === id) end(); };
+    joy.addEventListener("touchend", te); joy.addEventListener("touchcancel", te);
+  }
+  joy.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch" && hasTouch) return; e.preventDefault(); if (id !== null) return; id = "p" + e.pointerId; try { joy.setPointerCapture(e.pointerId); } catch (x) {} start(e.clientX, e.clientY); });
+  joy.addEventListener("pointermove", (e) => { if (id === "p" + e.pointerId) move(e.clientX - cx, e.clientY - cy); });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) joy.addEventListener(ev, (e) => { if (id === "p" + e.pointerId) end(); });
+  joy.addEventListener("contextmenu", (e) => e.preventDefault());
+  GAME.joyEnd = end;
 }
 function onKey(e) {
   if (!PS.G || $(".menu-dlg")) { if (e.code === "Escape") { const d = $(".menu-dlg"); if (d && d.id !== "setDlg") d.remove(); } return; }
@@ -1102,13 +1236,11 @@ function onSentenceResult(m) {
   const words = p.w, level = GAME ? GAME.st.set.l : "normal";
   if (m.ok) {
     PS.combo = m.c || (PS.combo || 0) + 1;
-    PS.bar = []; PS.sel = -1; renderBar(); SFX.ok(); if ((m.cm || 1) > 1 || m.gd) setTimeout(SFX.combo, 180);
+    PS.bar = []; PS.sel = -1; renderBar(); SFX.ok(); if (m.gd) setTimeout(SFX.combo, 180);
     speak(pretty(words));                     // every correct sentence is read aloud, on every level
     recordAnswer(words, true);
-    bumpScore(m.pts); renderCombo();
-    if (PS.G) PS.G.apply("cheer");
-    const extra = [m.n ? `${m.n} ${T_("מילים")}` : "", (m.cm || 1) > 1 ? `${T_("קומבו")} x${m.cm}` : "", m.gd ? `${T_("מילה זהובה")} x2` : ""].filter(Boolean).join(" · ");
-    if (m.pu) roulette(words, m.pts, m.pu, extra); else toast(`+${m.pts} · ${T_("משפט נכון!")}${extra ? " · " + extra : ""}`, "good", 1800);
+    rewardDash(m.gd);
+    puStrip("משפט נכון!", m.pu, m.gd);
   } else if (m.why === "dup") { toast(T_("כבר בניתם את המשפט הזה. נסו משפט אחר"), "bad", 1800); SFX.no(); renderBar(); }
   else if (m.why === "fast") renderBar();
   else {
@@ -1140,40 +1272,50 @@ function applyQ() {
 const qLocal = (m) => (m && m.te && QZ ? QZ.localize(m) : m);
 function renderQ() {
   const tx = $("#qTx"); if (!tx || !GAME) return;
-  const m = qLocal(PS.q && PS.q.r === GAME.st.race ? PS.q : null), lead = $("#qLead span"), hint = $("#sHint"), sp = $("#spts");
-  if (!m) { lead.textContent = T_(GAME.qm === "t" ? "תרגום" : "בלונים"); tx.className = "qtx wait"; tx.textContent = PS.finPlace ? T_("סיימתם!") : "…"; hint.className = "b"; hint.textContent = ""; if (sp) sp.innerHTML = ""; return; }
+  const raw = PS.q && PS.q.r === GAME.st.race ? PS.q : null, m = qLocal(raw), lead = $("#qLead span"), hint = $("#sHint"), opts = $("#qOpts");
+  if (!m) { lead.textContent = T_(GAME.qm === "t" ? "תרגום" : "בלונים"); tx.className = "qtx wait"; tx.textContent = PS.finPlace ? T_("סיימתם!") : "…"; if (hint) hint.textContent = ""; if (opts) opts.innerHTML = ""; return; }
   lead.textContent = T_(QLEAD[m.k] || "");
   const native = m.k === "tr" || m.k === "def";
   if (m.k === "gap") tx.innerHTML = `<span class="en" translate="no">${esc(m.tx).replace("___", '<i class="blank"></i>')}</span>`;
   else if (native) tx.innerHTML = `<span class="nat" dir="auto">${esc(m.tx)}</span>`;
   else tx.innerHTML = `<span dir="ltr"><b class="en" translate="no">${esc(m.tx)}</b>${m.k === "opp" || m.k === "syn" ? "<span>?</span>" : ""}</span>`;
-  tx.className = "qtx" + (native ? " n" : "") + (m.tx.length > 34 ? " long" : "");
-  hint.className = "b"; hint.textContent = T_("קפצו לבלון עם התשובה הנכונה");
-  if (sp) { const v = qPts(levelOf(GAME.st.set.l).mul, (PS.combo || 0) + 1, m.g); sp.className = "spts" + (m.g ? " gold" : ""); sp.innerHTML = `${m.g ? ico("star", 16, 2.6, "currentColor", "currentColor") : ""}<span class="en">+${v}</span>`; }
+  tx.className = "qtx" + (native ? " n" : "") + (m.tx.length > 60 ? " xlong" : m.tx.length > 34 ? " long" : "");
+  if (hint) hint.textContent = T_("קפצו לבלון בצבע של התשובה");
+  /* 1.3: the answers, in the colours of their balloons on the track and in the same order (left to right) */
+  if (opts) {
+    const id = raw.q, set = PS.G && PS.G.qb && PS.G.qb.id === id ? PS.G.qb : null;
+    opts.innerHTML = raw.o.map((w, i) => { const ci = raw.g ? 8 : (id + i) % 8, [c1, c2, cd] = ci === 8 ? BUBBLE_GOLD : BUBBLE[ci % BUBBLE.length];
+      return `<span class="qo${set && set.pop.has(i) ? " out" : ""}${ci === 8 ? " gold" : ""}" style="--c1:${c1};--c2:${c2};--cd:${cd}" translate="no">${esc(w)}</span>`; }).join("");
+    opts.classList.toggle("many", raw.o.length > 3 || raw.o.join("").length > 26);
+  }
+  if (GAME.qShown !== raw.q) { GAME.qShown = raw.q; const c = $("#sbar"); if (c) { c.classList.remove("qnew"); void c.offsetWidth; c.classList.add("qnew"); } }
+  const card = $("#qtop .qcard"); if (card && GAME.qH !== card.offsetHeight) { const first = GAME.qH == null; GAME.qH = card.offsetHeight; if (!first) gameLayout(); }
 }
 function onAnswerResult(m) {
   const G = PS.G, q = PS.q; if (!q || m.q !== q.q) return;
+  PS.lastAr = { q: m.q, ok: m.ok, t: Date.now() };
   const set = G && G.qb, ans = q.o[m.a];
   if (set && set.id === m.q) { set.done = 1; set.doneT = performance.now(); set.wait = performance.now() + 20000; G.popBalloons(set, m.ok ? null : m.i, !!m.ok); }
+  if (m.ok) $$("#qOpts .qo").forEach((o, j) => o.classList.toggle("right", j === m.a));
   const lq = qLocal(q);
   if (m.ok) {
-    PS.combo = m.c || (PS.combo || 0) + 1; SFX.ok(); if ((m.cm || 1) > 1 || m.gd) setTimeout(SFX.combo, 180);
+    PS.combo = m.c || (PS.combo || 0) + 1; SFX.ok(); if (m.gd) setTimeout(SFX.combo, 180);
     speak(q.k === "gap" ? q.tx.replace("___", ans) : ans);
     recordQ(lq, ans, true, ans);
-    bumpScore(m.pts); renderCombo();
-    if (G) G.apply("cheer");
-    const extra = [(m.cm || 1) > 1 ? `${T_("קומבו")} x${m.cm}` : "", m.gd ? `${T_("בלון זהוב")} x2` : ""].filter(Boolean).join(" · ");
-    if (m.pu) roulette([q.k === "gap" ? q.tx.replace("___", ans) : ans], m.pts, m.pu, extra, "תשובה נכונה!"); else toast(`+${m.pts} · ${T_("תשובה נכונה!")}${extra ? " · " + extra : ""}`, "good", 1600);
+    rewardDash(m.gd);
+    puStrip("תשובה נכונה!", m.pu, m.gd);
   } else {
     SFX.no(); if (G) G.apply("wrong", 1.1);
     if (PS.combo) { PS.combo = 0; renderCombo(); }
     const sb = $("#sbar"); if (sb) { sb.classList.remove("shake"); void sb.offsetWidth; sb.classList.add("shake"); }
     toast(`${T_("לא נכון. התשובה:")} ${ans}`, "bad", 2000);
+    $$("#qOpts .qo").forEach((o, j) => { o.classList.toggle("out", j === m.i); o.classList.toggle("right", j === m.a); });
     recordQ(lq, q.o[m.i], false, ans);
   }
 }
 function renderCombo() { const c = $("#hCombo"); if (!c) return; const m = comboMul(PS.combo || 0); c.style.display = m > 1 ? "" : "none"; $("b", c).textContent = "x" + m; c.classList.remove("pop"); void c.offsetWidth; c.classList.add("pop"); renderBar(); }
-function bumpScore(pts) { const b = $("#hPts b"); if (b) b.textContent = String((+b.textContent || 0) + pts); }
+/* 1.3: a correct answer = a short dash (golden: twice as long) */
+function rewardDash(gold) { if (PS.G) { PS.G.apply("cheer"); PS.G.apply("dash", DUR.dash * (gold ? 2 : 1)); } }
 /* ---------- power-ups ---------- */
 function renderPower() {
   const b = $("#bPwr"); if (!b) return;
@@ -1229,37 +1371,34 @@ function fitRou() {
   const W = vv ? Math.min(innerWidth, vv.width) : innerWidth, Hh = vv ? Math.min(innerHeight, vv.height) : innerHeight;
   box.style.transform = `translate(-50%,-50%) scale(${Math.min(k, Hh / needH, W / 1240).toFixed(3)})`;
 }
-function roulette(words, pts, pu, extra, head) {
-  const ov = $("#ov"); if (!ov) return;
-  const keys = GAME && GAME.qm ? PU_KEYS.filter((k) => k !== "magnet") : PU_KEYS, items = [];
-  for (let i = 0; i < 26; i++) items.push(keys[Math.floor(Math.random() * keys.length)]);
-  const win = 21; items[win] = pu;
-  const ch = PS.ch;
-  ov.innerHTML = `<div class="ovk"><div class="rou">
-    <div class="head"><span class="hi green" style="width:46px;height:46px;border-radius:50%">${ico("check", 28, 3.4, "#fff")}</span><span class="ttl" style="font-size:44px">${head || "משפט נכון!"}</span><span class="plus en">+${pts}</span></div>${extra ? `<div class="rx">${esc(extra)}</div>` : ""}
-    <div class="sent">${words.map((w) => `<span class="tile">${esc(disp(w))}</span>`).join("")}</div>
-    <div class="arr d"></div>
-    <div class="strip"><div class="rail" id="rail">${items.map((k) => `<div class="it"><img src="${IMG_BASE}${PU[k].img}.png" alt=""><i style="background:${PU[k].boost ? "#14b05a" : "#f2392c"}"></i></div>`).join("")}</div><div class="win"></div></div>
-    <div class="arr u"></div>
-    <div class="lbl" id="rlbl">${ico("shuffle", 30, 2.8, "#fff")}<span>מגריל כוח-על…</span></div>
-    <div class="legend"><span><i style="background:#14b05a"></i>עוזר לי</span><span><i style="background:#f2392c"></i>פוגע ביריבים</span></div>
-    ${MOBILE || LOW ? "" : `<img class="cheer" src="${IMG_BASE}cheer-${ch}.png" alt="">`}
-  </div></div>`;
-  ov.classList.add("dim"); ov.classList.toggle("lowfx", LOW); GAME.el.classList.add("rouon");
-  fitRou();
-  const rail = $("#rail"), itemW = 118 + 22, stripW = 760;
-  const target = -(win * itemW + itemW / 2 - stripW / 2) + 11;
-  rail.style.transform = "translateX(0px)";
-  void rail.offsetWidth;
-  rail.style.transition = "transform 2s cubic-bezier(.15,.65,.18,1)";
-  rail.style.transform = `translateX(${target}px)`;
-  let n = 0; const tk = setInterval(() => { if (++n > 18) return clearInterval(tk); SFX.roll(); }, 100);
-  clearTimeout(PS.rouT);
-  PS.rouT = setTimeout(() => {
-    const l = $("#rlbl"); if (l) l.innerHTML = `${ico("zap", 30, 2.8, "#fff")}<span>${esc(T_("קיבלתם:"))} ${esc(T_(PU[pu].he))}</span>`;
-    PS.held = pu; renderPower(); SFX.go();
-    PS.rouT = setTimeout(() => { const o = $("#ov"); if (o && o.querySelector(".rou")) { o.innerHTML = ""; o.classList.remove("dim"); } if (GAME) GAME.el.classList.remove("rouon"); }, 900);
-  }, 2100);
+/* 1.3: the power-up draw is a small strip at the top of the screen (no window, no blur, nothing hidden):
+   the icons roll for about a second, land on the prize and it drops into the power button. The runner keeps running. */
+function puStrip(head, pu, gold) {
+  if (!GAME) return;
+  clearTimeout(PS.rouT); clearInterval(PS.rouI);
+  const old = $("#pus"); if (old) old.remove();
+  const tt = $("#toast"); if (tt) tt.style.display = "none";
+  const el = document.createElement("div"); el.id = "pus"; el.className = "pus" + (gold ? " gold" : ""); el.setAttribute("role", "status");
+  el.innerHTML = `<span class="pc">${ico("check", 22, 3.4, "#fff")}</span><span class="ph">${esc(T_(head))}</span>`
+    + `<span class="pd">${ico("zap", 18, 2.8, "currentColor", "currentColor")}<span>${esc(T_(gold ? "האצה כפולה" : "האצה"))}</span></span>`
+    + (pu ? `<span class="pw"><img id="pusImg" src="${IMG_BASE}${PU[pu].img}.png" alt=""></span><span class="pl" id="pusL">${esc(T_("מגריל כוח-על…"))}</span>` : "");
+  GAME.el.appendChild(el);
+  if (pu) {
+    const keys = GAME.qm ? PU_KEYS.filter((k) => k !== "magnet") : PU_KEYS, im = $("#pusImg", el); let n = 0;
+    PS.rouI = setInterval(() => {
+      if (++n >= 11) {
+        clearInterval(PS.rouI);
+        if (im) im.src = IMG_BASE + PU[pu].img + ".png";
+        el.classList.add("won"); const l = $("#pusL", el); if (l) l.innerHTML = `<span>${esc(T_("קיבלתם:"))}</span> <b>${esc(T_(PU[pu].he))}</b>`;
+        PS.held = pu; renderPower(); SFX.go();
+        const b = $("#bPwr"); if (b) { b.classList.remove("got"); void b.offsetWidth; b.classList.add("got"); }
+        return;
+      }
+      if (im) im.src = IMG_BASE + PU[keys[(n * 3) % keys.length]].img + ".png";
+      if (n % 2) SFX.roll();
+    }, 85);
+  }
+  PS.rouT = setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 320); }, pu ? 2300 : 1400);
 }
 let toastT = 0;
 /* 1.1.1: why a sentence is wrong, in short words. {a} {b} {c} are English words from the sentence (kept left-to-right). */
@@ -1290,10 +1429,10 @@ function showFinish() {
   const ov = $("#ov"); if (!ov || !GAME) return;
   SFX.win(); ov.classList.remove("dim"); GAME.el.classList.remove("rouon");
   ov.innerHTML = `<div class="ovk"><div class="fin-ov"><div class="big">${esc(T_("סיימתם!"))} <span>${esc(T_("מקום"))}</span> <b class="en">${PS.finPlace}</b></div>
-    <div class="sm"><span class="en" style="color:var(--o2);font-weight:700">+${PS.finBonus}</span> <span>${esc(T_("נקודות על הסיום"))}</span></div><div class="sm" id="finWait">${esc(T_("ממתינים לשאר הרצים…"))}</div></div></div>`;
+    <div class="sm" id="finWait">${esc(T_("ממתינים לשאר הרצים…"))}</div></div></div>`;
 }
 function gameMenu() {
-  if (PS.G) PS.G.input = { l: 0, r: 0 };
+  if (PS.G) PS.G.input = { l: 0, r: 0, ax: 0 }; if (GAME && GAME.joyEnd) GAME.joyEnd();
   const dlg = document.createElement("div"); dlg.className = "menu-dlg";
   const vh0 = window.visualViewport ? visualViewport.height : window.innerHeight;
   dlg.innerHTML = `<div class="card" style="--k2:${Math.min(1.2, Math.max(0.5, Math.min(window.innerWidth / 420, vh0 / 560)))}"><h3>תפריט</h3>
@@ -1317,35 +1456,29 @@ function gameMenu() {
 /* in-game help: controls, points by length, golden words, combo, power-ups */
 function helpDlg() {
   const old = $("#helpDlg"); if (old) { old.remove(); return; }
-  const st = GAME ? GAME.st : null, mul = st ? levelOf(st.set.l).mul : 1, L = GAME ? GAME.L : { lo: 2, hi: 8 }, qm = GAME ? GAME.qm : "";
-  const rows = []; for (let n = Math.max(2, L.lo); n <= L.hi; n++) rows.push(`<span><b class="en">${n}</b> ${T_("מילים")}</span><span class="en">+${sentencePts(n, mul, 1, 0)}</span>`);
+  const qm = GAME ? GAME.qm : "";
   const dlg = document.createElement("div"); dlg.className = "menu-dlg"; dlg.id = "helpDlg";
   dlg.innerHTML = `<div class="card help" style="--k2:${1}"><h3>${ico("help", 24, 2.6)}<span>איך משחקים</span></h3>
     <div class="hgrid">
       <div class="hsec"><h4>שליטה</h4>
-        <p>${ico("arrow-right", 18, 3)}<span>ריצה: לוחצים ומחזיקים את החיצים (במחשב ← → או A D). עוזבים = עוצרים. אפשר לחזור קצת אחורה כדי לתפוס מילה</span></p>
-        <p>${ico("arrow-up", 18, 3)}<span>קפיצה: כפתור הקפיצה, מקש רווח או ↑ (פעמיים = קפיצה כפולה)</span></p>
-        <p>${ico("arrow-down", 18, 3)}<span>ירידה קומה: כפתור הירידה, ↓ או S. יורדים דרך הפלטפורמה לקומה שמתחת (לא דרך הקרקע)</span></p>
-        ${qm ? `<p>${ico(qm === "t" ? "languages" : "balloon", 18, 2.6)}<span>${qm === "t" ? "בפס למטה מופיעה מילה בשפה שלכם. קופצים לבלון עם המילה הנכונה באנגלית" : "בפס למטה מופיעה שאלה: השלמת משפט, הגדרה, הפכים, מילים נרדפות או צורות פועל. קופצים לבלון עם התשובה הנכונה"}</span></p>
-        <p>${ico("arrow-up", 18, 3)}<span>הבלונים מרחפים מעל הראש: הליכה עוברת מתחתם, קפיצה נוגעת בבלון. חץ בצד המסך מראה איפה הבלונים</span></p>
-        <p>${ico("zap", 18, 2.6)}<span>תשובה נכונה מגרילה כוח-על. מפעילים בכפתור הכוח או במקש E</span></p></div>
-      <div class="hsec"><h4>ניקוד</h4><div class="ptab"><span>תשובה נכונה</span><span class="en">+${qPts(mul, 1, 0)}</span><span>קומבו x2</span><span class="en">+${qPts(mul, 3, 0)}</span></div>
-        <p class="gold">${ico("star", 18, 2.4, "currentColor", "currentColor")}<span>בלונים זהובים: ניקוד כפול</span></p>
-        <p>${ico("zap", 18, 2.6)}<span>קומבו: 2 תשובות נכונות ברצף x1.5, שלוש ומעלה x2. תשובה שגויה מאפסת את הקומבו</span></p>
-        <p>${ico("x", 18, 2.8)}<span>תשובה שגויה: הבלון מתפוצץ, האטה קצרה ושאלה חדשה</span></p></div>`
-        : `<p>${ico("puzzle", 18, 2.6)}<span>רצים לתוך בועות מילים ובונים מהן משפט בפס. לחיצה על מילה מוציאה אותה, כפתור "מחק" מוחק את האחרונה. להחלפת סדר: לחיצה ארוכה על מילה ואז לחיצה על מילה אחרת. שולחים ב"שלח" (Enter)</span></p>
-        <p>${ico("zap", 18, 2.6)}<span>משפט נכון מגריל כוח-על. מפעילים בכפתור הכוח או במקש E</span></p></div>
-      <div class="hsec"><h4>ניקוד: כל מילה נוספת שווה יותר</h4><div class="ptab">${rows.join("")}</div>
-        <p class="gold">${ico("star", 18, 2.4, "currentColor", "currentColor")}<span>מילה זהובה במשפט: ניקוד כפול</span></p>
-        <p>${ico("zap", 18, 2.6)}<span>קומבו: 2 משפטים נכונים ברצף x1.5, שלושה ומעלה x2. משפט שגוי מאפס את הקומבו</span></p>
-        <p>${ico("x", 18, 2.8)}<span>משפט שגוי: האטה קצרה. המילים נשארות בפס כדי לתקן</span></p></div>`}
+        <p>${ico("chev-right", 18, 3)}<span>ריצה: מזיזים את הג׳ויסטיק העגול (אגודל שמאל) ימינה או שמאלה. דחיפה קטנה = הליכה, עד הסוף = ריצה. במחשב: ← → או A D</span></p>
+        <p>${ico("arrow-up", 18, 3)}<span>קפיצה: הכפתור הירוק (אגודל ימין), מקש רווח או ↑. פעמיים = קפיצה כפולה</span></p>
+        <p>${ico("arrow-down", 18, 3)}<span>ירידה קומה: מושכים את הג׳ויסטיק למטה, כפתור הירידה, ↓ או S</span></p>
+        ${qm ? `<p>${ico(qm === "t" ? "languages" : "balloon", 18, 2.6)}<span>${qm === "t" ? "למעלה מופיעה מילה בשפה שלכם, והתשובות באנגלית בצבעים של הבלונים. קופצים לבלון בצבע של התשובה הנכונה" : "למעלה מופיעה שאלה, והתשובות בצבעים של הבלונים. קופצים לבלון בצבע של התשובה הנכונה"}</span></p>
+        <p>${ico("arrow-up", 18, 3)}<span>הבלונים מרחפים מעל הראש: הליכה עוברת מתחתם, קפיצה נוגעת בבלון</span></p>`
+        : `<p>${ico("puzzle", 18, 2.6)}<span>רצים לתוך בועות מילים ובונים מהן משפט בפס. לחיצה על מילה מוציאה אותה, כפתור "מחק" מוחק את האחרונה. להחלפת סדר: לחיצה ארוכה על מילה ואז לחיצה על מילה אחרת. שולחים ב"שלח" (Enter)</span></p>`}</div>
+      <div class="hsec"><h4>מי מנצח?</h4>
+        <p>${ico("flag-fin", 18, 2.4)}<span>מי שמגיע ראשון לקו הסיום. אין נקודות: רק המקום במירוץ קובע</span></p>
+        <p>${ico("zap", 18, 2.6)}<span>${qm ? "תשובה נכונה" : "משפט נכון"}: האצה קצרה וכוח-על. מפעילים את הכוח בכפתור הכוח או במקש E</span></p>
+        <p class="gold">${ico("star", 18, 2.4, "currentColor", "currentColor")}<span>${qm ? "בלון זהוב: האצה כפולה" : "מילה זהובה במשפט: האצה כפולה"}</span></p>
+        <p>${ico("x", 18, 2.8)}<span>${qm ? "תשובה שגויה: האטה קצרה ושאלה חדשה" : "משפט שגוי: האטה קצרה. המילים נשארות בפס כדי לתקן"}</span></p></div>
     </div>
     <button class="btn green" id="hOk">${ico("play", 22, 2.6, "#fff", "#fff")}<span>הבנתי</span></button></div>`;
   (GAME ? GAME.el : document.body).appendChild(dlg); fitDlg(dlg);
   $("#hOk", dlg).onclick = () => dlg.remove();
   dlg.onclick = (e) => { if (e.target === dlg) dlg.remove(); };
 }
-/* new room state during the race: names, ranks, points, finish */
+/* new room state during the race: names, ranks, finish */
 function gameState(st) {
   if (!GAME) return;
   GAME.st = st;
@@ -1360,17 +1493,19 @@ function gameState(st) {
 function renderBoard(st) {
   st = st || (GAME && GAME.st); const lb = $("#lb"); if (!lb || !st || !GAME) return;
   const G = GAME.G;
-  /* 1.2: the order and the badges are the race position (progress along the track); points are the small number on the right */
+  /* 1.2: the order and the badges are the race position (progress along the track) */
   const rk = (p) => { const q = G.players.get(p[0]); return (q && q.rank) || p[9]; };
   const all = st.pl.slice().sort((a, b) => rk(a) - rk(b) || a[0] - b[0]);
   const order = all.slice(0, 8), wp = G.watch && all.find((p) => p[0] === G.watch);
   if (wp && !order.includes(wp)) order.push(wp);   // the watched player is always listed
-  const sig = order.map((p) => p[0] + ":" + rk(p) + ":" + p[3] + ":" + p[1]).join(",") + "|" + G.watch + "|" + (G.watch ? 0 : G.leadPid);
+  /* 1.3: the right column is how far along the track (or the finish time), not points */
+  const far = (p) => { if (p[5]) return -1; const q = G.posOf(p[0]); return q ? Math.round(100 * G.progress(q.x)) : p[11] || 0; };
+  const sig = order.map((p) => p[0] + ":" + rk(p) + ":" + far(p) + ":" + p[1]).join(",") + "|" + G.watch + "|" + (G.watch ? 0 : G.leadPid);
   if (GAME.bsig !== sig) {
     GAME.bsig = sig;
-    lb.innerHTML = `<h4>${ico("trophy", 22, 2.6, "#ff7a00")}<span>טבלת הניקוד</span></h4>` + order.map((p) => `<div class="rr${G.watch === p[0] ? " watch" : ""}" data-pid="${p[0]}" role="button" tabindex="0" aria-label="${esc(p[1])}"><span class="rk">${rk(p)}</span>${av(p[2], 32)}<span class="n" translate="no">${esc(p[1])}</span>${G.watch === p[0] ? `<span class="wi">${ico("eye", 16, 2.8, "#fff")}</span>` : ""}<span class="s">${p[3]}</span></div>`).join("") + (PROJ && H ? watchBarHTML() : "");
+    lb.innerHTML = `<h4>${ico("trophy", 22, 2.6, "#ff7a00")}<span>מיקום במירוץ</span></h4>` + order.map((p) => `<div class="rr${G.watch === p[0] ? " watch" : ""}" data-pid="${p[0]}" role="button" tabindex="0" aria-label="${esc(p[1])}"><span class="rk">${rk(p)}</span>${av(p[2], 32)}<span class="n" translate="no">${esc(p[1])}</span>${G.watch === p[0] ? `<span class="wi">${ico("eye", 16, 2.8, "#fff")}</span>` : ""}${far(p) < 0 ? `<span class="s fin">${ico("flag-fin", 16, 2.4)}</span>` : `<span class="s pr">${far(p)}%</span>`}</div>`).join("") + (PROJ && H ? watchBarHTML() : "");
   }
-  const fd = $("#feed"); if (fd && st === GAME.st && GAME.fsig !== JSON.stringify(st.feed || [])) { GAME.fsig = JSON.stringify(st.feed || []); fd.innerHTML = (st.feed || []).slice(-3).map((f) => `<div class="fi">${av(f.ch, 34)}<span translate="no">${esc(f.n)}</span><span class="en" translate="no">${esc(f.s)}</span><b>+${f.pts}</b>${f.gd ? `<span class="fg">${ico("star", 18, 2.4, "currentColor", "currentColor")}x2</span>` : ""}${f.c > 1 ? `<span class="fc en">x${comboMul(f.c)}</span>` : ""}</div>`).join(""); }
+  const fd = $("#feed"); if (fd && st === GAME.st && GAME.fsig !== JSON.stringify(st.feed || [])) { GAME.fsig = JSON.stringify(st.feed || []); fd.innerHTML = (st.feed || []).slice(-3).map((f) => `<div class="fi">${av(f.ch, 34)}<span translate="no">${esc(f.n)}</span><span class="en" translate="no">${esc(f.s)}</span><b class="fz">${ico("zap", 18, 2.8, "currentColor", "currentColor")}</b>${f.gd ? `<span class="fg">${ico("star", 18, 2.4, "currentColor", "currentColor")}</span>` : ""}</div>`).join(""); }
 }
 function fmt(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
 function hudTick() {
@@ -1442,7 +1577,7 @@ function playerInfo(pid) {
   if (!H) return null;
   for (const p of H.players.values()) if (p.pid === pid) {
     const racing = H.ph === "race";
-    return { pid, name: p.name, ch: p.ch, local: !!p.local, cid: p.cid, pts: p.pts, rk: racing || H.ph === "end" ? rankOf().get(p.cid) : 0, pr: racing || H.ph === "end" ? progOf(p) : 0, fin: p.fin,
+    return { pid, name: p.name, ch: p.ch, local: !!p.local, cid: p.cid, sents: p.sents, rk: racing || H.ph === "end" ? rankOf().get(p.cid) : 0, pr: racing || H.ph === "end" ? progOf(p) : 0, fin: p.fin,
       canWatch: racing && H.mode === "present" && !!PROJ, watching: !!(PROJ && PROJ.watch === pid), on: p.on || p.local };
   }
   return null;
@@ -1454,7 +1589,7 @@ function popHTML(info, confirmStep, sticky) {
     if (confirmStep) act = `<div class="pp-q">${T_("להוציא מהמשחק?")}</div><div class="pp-b"><button class="btn sm red" data-pp="yes">${ico("user-x", 18, 2.8, "#fff")}<span>${T_("כן, להוציא")}</span></button><button class="btn sm wbtn" data-pp="no"><span>${T_("ביטול")}</span></button></div>`;
     else act = `<div class="pp-b">${info.canWatch ? `<button class="btn sm ${info.watching ? "orange" : "blue"}" data-pp="watch">${ico(info.watching ? "eye-off" : "eye", 18, 2.8, "#fff")}<span>${T_(info.watching ? "להפסיק לצפות" : "צפייה בשחקן")}</span></button>` : ""}${kick ? `<button class="btn sm red pp-kick" data-pp="kick">${ico("user-x", 18, 2.8, "#fff")}<span>${T_("הוצאה מהמשחק")}</span></button>` : ""}</div>`;
   }
-  const stats = (info.rk ? `<span class="pp-st"><span>${T_("מקום")}</span> <b class="fred">${info.rk}</b></span><span class="pp-st"><span>${T_("מהמסלול")}</span> <b class="fred">${Math.round(info.pr * 100)}%</b></span>` : "") + (H && H.ph !== "lobby" ? `<span class="pp-st"><span>${T_("ניקוד")}</span> <b class="fred">${info.pts}</b></span>` : "") + (!info.on ? `<span class="pp-st off">${T_("לא מחובר")}</span>` : "");
+  const stats = (info.rk ? `<span class="pp-st"><span>${T_("מקום")}</span> <b class="fred">${info.rk}</b></span><span class="pp-st"><span>${T_("מהמסלול")}</span> <b class="fred">${Math.round(info.pr * 100)}%</b></span>` : "") + (H && H.ph !== "lobby" ? `<span class="pp-st"><span>${T_("תשובות נכונות")}</span> <b class="fred">${info.sents}</b></span>` : "") + (!info.on ? `<span class="pp-st off">${T_("לא מחובר")}</span>` : "");
   return `<div class="pp-h">${av(info.ch, 44)}<span class="pp-n" style="--c:${c[0]}" translate="no">${esc(info.name)}</span>${info.local ? `<em class="pp-me">${T_("אני")}</em>` : ""}${sticky ? `<button class="pp-x" data-pp="close" aria-label="${T_("סגירה")}" title="${T_("סגירה")}">${ico("x", 18, 3.2)}</button>` : ""}</div>${stats ? `<div class="pp-s">${stats}</div>` : ""}${act}`;
 }
 /* anchor: a DOM element, or a point {x, y} (a runner on the canvas) */
@@ -1474,7 +1609,7 @@ function openPop(pid, anchor, o) {
   if (sticky) POP.t = setTimeout(() => { if (POP && !POP.confirm) closePop(); }, 25000);
   popPlace();
 }
-const popSig = (i) => [i.name, i.rk, i.pts, Math.round(i.pr * 20), i.watching, i.on, i.canWatch].join("|");
+const popSig = (i) => [i.name, i.rk, i.sents, Math.round(i.pr * 20), i.watching, i.on, i.canWatch].join("|");
 function popPlace() {
   if (!POP) return;
   const { el, anchor } = POP, vv = window.visualViewport, W = vv ? Math.min(innerWidth, vv.width) : innerWidth, Hh = vv ? Math.min(innerHeight, vv.height) : innerHeight;
@@ -1775,6 +1910,8 @@ function recordEnd(m) {
 const waitScreen = () => lobbyScreen();
 
 /* ================= 06 RESULTS ================= */
+/* 1.3: under each name on the podium and in the list: the finish time, or how far along the track */
+const resWhat = (p) => (p[5] && p[10] ? `${ico("flag-fin", 16, 2.4)}<span class="en">${fmt(p[10])}</span>` : `<span class="en">${p[11] == null ? "" : p[11] + "%"}</span><small>${esc(T_("מהמסלול"))}</small>`);
 function resultsScreen(st, projector) {
   if (!st) return;
   show("results", () => {
@@ -1791,12 +1928,12 @@ function resultsScreen(st, projector) {
       const left = Math.round(s.cx * W);
       const chH = Math.round((MOBILE ? (s.i ? 104 : 120) : (s.i ? 172 : 196)));
       const label = `<div class="pod" style="left:${left}px;top:${(MOBILE ? ih + 130 : 560) - blockTop + (MOBILE ? 10 : 18)}px;width:${MOBILE ? 100 : 160}px"><div class="pl en" style="${MOBILE ? "font-size:34px" : ""}">${s.i + 1}</div>
-        ${p ? `<div class="pn" translate="no" style="${MOBILE ? "font-size:15px" : ""}">${esc(p[1])}${p[0] === PS.pid && !projector ? ` <span class="me">${esc(T_("אני"))}</span>` : ""}</div><div class="pp"><span class="en">${p[3]}</span> <span>${MOBILE ? "נק׳" : "נקודות"}</span></div>` : ""}</div>`;
+        ${p ? `<div class="pn" translate="no" style="${MOBILE ? "font-size:15px" : ""}">${esc(p[1])}${p[0] === PS.pid && !projector ? ` <span class="me">${esc(T_("אני"))}</span>` : ""}</div><div class="pp">${resWhat(p)}</div>` : ""}</div>`;
       const ch = p ? `<div class="podc" style="left:${left}px;bottom:${blockTop - Math.round(chH * 0.035)}px">${s.i === 0 ? `<span class="crown" style="bottom:${chH + 4}px">${ico("crown", MOBILE ? 30 : 44, 2.4, "#c98a00", "#ffc83a")}</span>` : ""}<img src="${IMG_BASE}cheer-${p[2]}.png" alt="" style="height:${chH}px"></div>` : "";
       return label + ch;
     }).join("");
     const podium = `<div class="podium" style="${MOBILE ? `left:15px;width:${W}px;top:${Math.max(118, Math.min(170, MH - 690))}px;height:${ih + 130}px;bottom:auto` : ""}"><img class="pimg" src="${IMG_BASE}podium.png" alt="" style="width:${W}px;bottom:${baseB}px">${pod}</div>`;
-    const list = rest.slice(0, MOBILE ? 4 : 12).map((p) => `<div class="rr ${p[0] === PS.pid && !projector ? "me" : ""}"><span class="rk">${p[9]}</span>${av(p[2], 34)}<span class="n" translate="no">${esc(p[1])}</span><span class="s">${p[3]} <small>נק׳</small></span></div>`).join("") || `<div class="sub" style="justify-content:center">${esc(T_("רק רץ אחד במירוץ"))}</div>`;
+    const list = rest.slice(0, MOBILE ? 4 : 12).map((p) => `<div class="rr ${p[0] === PS.pid && !projector ? "me" : ""}"><span class="rk">${p[9]}</span>${av(p[2], 34)}<span class="n" translate="no">${esc(p[1])}</span><span class="s">${resWhat(p)}</span></div>`).join("") || `<div class="sub" style="justify-content:center">${esc(T_("רק רץ אחד במירוץ"))}</div>`;
     const myPl = me ? `<div class="mypl">${ico("medal", 20, 2.6)}<span>סיימת במקום</span> <b>${me[9]}</b> <span>מתוך</span> <b>${order.length}</b></div>` : "";
     const stats = me ? `<div class="sub" style="margin-top:2px">התוצאות שלי</div><div class="stats">
       <div class="stat"><span class="hi green">${ico("check", 16, 3, "#fff")}</span><b>${me[6]}</b><span>${qmR ? "תשובות נכונות" : "משפטים נכונים"}</span></div>
