@@ -76,7 +76,7 @@ export function initRoom(A) {
   /* ================= MENU CARD ================= */
   function menuCard() {
     return `<div class="classcard glass" id="classCard"><div class="kick">${ic("users", M() ? 18 : 26)}<span>כיתה אונליין</span></div>
-      <div class="cc-btns"><button class="btn blue cc-b" id="bProject">${ic("projector", M() ? 24 : 34, 2.6)}<span>הקרנה על הלוח</span></button>
+      <div class="cc-btns"><button class="btn blue cc-b" id="bProject" data-teacher-host="1">${ic("projector", M() ? 24 : 34, 2.6)}<span>הקרנה על הלוח</span></button>
       <button class="btn purple cc-b" id="bJoinClass">${ic("hash", M() ? 24 : 32, 2.8)}<span>הצטרפות עם קוד</span></button></div>
       <div class="cc-note">המורה מקרין/ה, כל תלמיד משחק בטלפון שלו</div></div>`;
   }
@@ -133,6 +133,7 @@ export function initRoom(A) {
   let H = null;
   const newCode = () => String(100000 + Math.floor(Math.random() * 900000));
   function createRoom(set) {
+    if (window.EnglishiaTeacher && !EnglishiaTeacher.canHost()) return;
     leaveAll();
     H = { code: newCode(), set, ph: "lobby", round: 0, seed: 0, prompts: [], items: null, players: new Map(), banned: new Set(), net: null, status: "", endsAt: 0, t0: 0, editing: false, beatN: 0, zoom: 0 };
     hostConnect();

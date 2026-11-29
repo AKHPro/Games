@@ -149,7 +149,8 @@
 })();
 </script>
 <script src="../js/englishia-auth.js?v=12.9"></script>
-<script src="../js/bug-report.js?v=1.3"></script>
+<script src="../js/bug-report.js?v=1.4"></script>
+<script src="../js/teacher-role.js?v=1.0"></script>
 <script>
 (function () {
   "use strict";
@@ -333,7 +334,8 @@
     if (decBtn) {
       var decision = decBtn.getAttribute("data-decide");
       decBtn.disabled = true;
-      var fn = BR.markDecision ? BR.markDecision(id, decision) : BR.markDone(id, true);
+      var recD = cache.filter(function (r) { return r.id === id; })[0];
+      var fn = BR.markDecision ? BR.markDecision(id, decision, recD) : BR.markDone(id, true);
       fn.then(function () {
         var rec = cache.filter(function (r) { return r.id === id; })[0];
         if (rec) { rec.status = "done"; rec.decision = decision; rec.resolvedAt = new Date(); }

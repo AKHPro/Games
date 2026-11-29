@@ -21,7 +21,7 @@ import { check, pretty, disp, gloss, knownWord, GEN, LENS, findOrder, diagnose }
 import { buildLevel } from "./level.js?v=1.3.4";
 import { createGame, loadImages, img, PU, PU_KEYS, DUR, F, CHAR_COLORS, BUBBLE, BUBBLE_GOLD } from "./game.js?v=1.3.4";
 
-const VERSION = "1.3.4", GAME_ID = "sentence-sprint", MAX_PLAYERS = 30;
+const VERSION = "1.3.5", GAME_ID = "sentence-sprint", MAX_PLAYERS = 30;
 const DEMO = /\/demo\//.test(location.pathname);
 const HUB = DEMO ? "../" : "../../";
 const URLP = new URLSearchParams(location.search);
@@ -349,7 +349,7 @@ function homeScreen() {
         <div class="home-logo" style="top:${Math.max(62, top - 232)}px">${logo(top < 250 ? 50 : 58, 5, 4, true)}<div style="margin-top:10px"><span class="ribbon" style="font-size:20px">ספרינט המשפטים</span></div></div>
         <div class="mbtns" style="top:${top}px">
           <button class="btn green" id="go-join">${ico("hash", 24, 3)}<span>הצטרפות עם קוד</span></button>
-          <button class="btn blue" id="go-online">${ico("globe", 24, 2.8)}<span>פתיחת חדר אונליין</span></button>
+          <button class="btn blue" id="go-online" data-teacher-host="1">${ico("globe", 24, 2.8)}<span>פתיחת חדר אונליין</span></button>
         </div>
         ${how}
         ${charH >= 70 ? `<div class="m-chars" style="height:${charH}px;align-items:flex-end;bottom:${MH - howTop - 52 - charH > 60 ? 50 : 44}px">${["gal", "zik", "fox"].map((c) => `<img src="${IMG_BASE}cheer-${c}.png" alt="" style="height:${charH}px">`).join("")}</div>` : ""}
@@ -362,13 +362,13 @@ function homeScreen() {
       stage.innerHTML = `<section class="scr" id="s-home">${bgDiv()}
         <div class="topbar">${topLeft()}<div class="grp">${backHub()}</div></div>
         <div class="home-logo" style="top:52px">${logo(96)}<div style="margin-top:14px"><span class="ribbon">ספרינט המשפטים</span></div></div>
-        <div class="home-cards">${cards.map(([k, i, c, t, s]) => `<button class="card hcard" id="go-${k}"><span class="hi ${c}">${ico(i, 24, 2.6, "#fff")}</span><span class="go ${c}">${ico(FWD, 18, 3, "#fff")}</span><div class="t">${t}</div><div class="s">${s}</div></button>`).join("")}</div>
+        <div class="home-cards">${cards.map(([k, i, c, t, s]) => `<button class="card hcard" id="go-${k}"${k!=="join"?" data-teacher-host=\"1\"":""}><span class="hi ${c}">${ico(i, 24, 2.6, "#fff")}</span><span class="go ${c}">${ico(FWD, 18, 3, "#fff")}</span><div class="t">${t}</div><div class="s">${s}</div></button>`).join("")}</div>
         ${how}
         <div class="home-chars">${["gal", "zik", "ale", "saar", "fox", "bear"].map((c) => `<img src="${IMG_BASE}cheer-${c}.png" alt="">`).join("")}</div>
         ${credit()}</section>`;
     }
     wireTop();
-    const go = (k) => { SFX.tap(); if (k === "join") joinScreen(""); else createRoom(k); };
+    const go = (k) => { SFX.tap(); if (k === "join") joinScreen(""); else { if (window.EnglishiaTeacher && !EnglishiaTeacher.canHost()) return; createRoom(k); } };
     $$("[id^=go-]").forEach((b) => (b.onclick = () => go(b.id.slice(3))));
   });
 }

@@ -1,5 +1,5 @@
 /* Englishia bug report — shared side button + dialog + Firebase write.
-   Version 1.3. Include with a relative path, e.g. <script src="../js/bug-report.js?v=1.3"></script>
+   Version 1.4. Include with a relative path, e.g. <script src="../js/bug-report.js?v=1.4"></script>
    Optional: data-game="word-race" data-version="1.0.8"
    Games may listen for "englishia-bugreport-pause" / "englishia-bugreport-resume"
    / "englishia-bugreport-capture" (redraw before the screenshot).
@@ -9,7 +9,7 @@
   "use strict";
   if (global.EnglishiaBugReport && global.EnglishiaBugReport._v) return;
 
-  var VERSION = "1.3";
+  var VERSION = "1.4";
   var MAX_DESC = 300;
   var MAX_EDGE = 960;
   var MAX_DATA_URL = 700000;
@@ -982,9 +982,21 @@
       return batch.commit();
     });
   }
-  function markDecision(id, decision) {
+  function applyRoleDecision(rec, dec) {
+    rec = rec || {};
+    if (!isTeacherSignup(rec)) return Promise.resolve();
+    if (global.EnglishiaTeacher && typeof EnglishiaTeacher.applyOwnerDecision === "function") {
+      return EnglishiaTeacher.applyOwnerDecision(rec, dec || "rejected");
+    }
+    return Promise.resolve();
+  }
+  function markDecision(id, decision, recHint) {
     var dec = decision === "approved" || decision === "rejected" ? decision : "";
-    if (mockList && mockWriter) return Promise.resolve(mockWriter({ op: "decision", id: id, decision: dec, done: !!dec }));
+    if (mockList && mockWriter) {
+      return Promise.resolve(mockWriter({ op: "decision", id: id, decision: dec, done: !!dec })).then(function (r) {
+        return applyRoleDecision(recHint || { id: id, type: "teacherSignup" }, dec).then(function () { return r; });
+      });
+    }
     return getDbForUser().then(function (ctx) {
       var F = ctx.F, db = ctx.db;
       var patch = {
@@ -992,7 +1004,13 @@
         resolvedAt: dec ? F.serverTimestamp() : null,
         decision: dec || null
       };
-      return F.updateDoc(F.doc(db, "bugReports", id), patch);
+      return F.updateDoc(F.doc(db, "bugReports", id), patch).then(function () {
+        return F.getDoc(F.doc(db, "bugReports", id)).then(function (s) {
+          var rec = (s && s.exists && s.exists()) ? s.data() : (recHint || {});
+          rec.id = rec.id || id;
+          return applyRoleDecision(rec, dec);
+        });
+      });
     });
   }
   function listReports() {

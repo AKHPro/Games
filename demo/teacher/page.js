@@ -1,0 +1,243 @@
+(function () {
+  var T = window.EnglishiaTeacher, A = window.EnglishiaAuth;
+  var $ = function (id) { return document.getElementById(id); };
+  var currentGroup = null;
+  var roster = [];
+  var groups = [];
+  var cardsByUid = {};
+
+  function say(t, ok) { var m = $("msg"); m.textContent = t || ""; m.className = ok ? "ok" : (t ? "bad" : ""); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]; }); }
+  function rankTxt(s) {
+    if (s.customName) return esc(s.customName);
+    if (s.rankLabel) return esc(s.rankLabel);
+    if (s.total != null) return "ניקוד " + s.total;
+    return "אין דירוג עדיין";
+  }
+  function showTab(name) {
+    $("tab-students").classList.toggle("hidden", name !== "students");
+    $("tab-groups").classList.toggle("hidden", name !== "groups");
+    $("tab-group").classList.toggle("hidden", name !== "group");
+    $("tab-students-btn").setAttribute("aria-selected", name === "students" ? "true" : "false");
+    $("tab-groups-btn").setAttribute("aria-selected", (name === "groups" || name === "group") ? "true" : "false");
+  }
+  function studentRow(s) {
+    var name = esc(s.displayName || s.username || s.uid);
+    var el = document.createElement("tr");
+    el.innerHTML = "<td><b></b></td><td class='muted'></td><td></td><td></td>";
+    el.querySelector("b").textContent = s.displayName || s.username || s.uid;
+    el.querySelector(".muted").textContent = s.username || "";
+    el.children[2].textContent = rankTxt(s).replace(/&[^;]+;/g, "") || ("ניקוד " + (s.total || 0));
+    // rankTxt returns escaped html; for textContent use plain
+    el.children[2].textContent = (s.customName || s.rankLabel || ("ניקוד " + (s.total || 0))) + " · " + String(s.total || 0);
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn bad";
+    btn.setAttribute("data-rem", s.uid);
+    btn.textContent = "הוצאה מהקבוצה";
+    el.children[3].appendChild(btn);
+    return el;
+  }
+  function renderStudents() {
+    $("n-students").textContent = String(roster.length);
+    var box = $("students");
+    if (!roster.length) {
+      box.innerHTML = "<p class='hint'>עוד לא נוספו תלמידים. פתחו קבוצת לימוד והוסיפו תלמידים מהחיפוש.</p>";
+      return;
+    }
+    box.innerHTML = "<table><thead><tr><th>שם</th><th>שם משתמש</th><th>דירוג / ניקוד</th><th></th></tr></thead><tbody></tbody></table>";
+    var tb = box.querySelector("tbody");
+    roster.forEach(function (s) { tb.appendChild(studentRow(s)); });
+    box.querySelectorAll("[data-rem]").forEach(function (b) {
+      b.onclick = function () {
+        var uid = b.getAttribute("data-rem");
+        var s = cardsByUid[uid] || {};
+        if (!confirm("להוציא את " + (s.displayName || s.username || "התלמיד/ה") + " מהתלמידים שלכם?")) return;
+        T.removeStudent(uid).then(refresh).then(function () { say("התלמיד/ה הוצא/ה מהקבוצה.", true); }).catch(function (e) { say((e && e.heb) || "ההוצאה נכשלה."); });
+      };
+    });
+  }
+  function renderGroups() {
+    $("n-groups").textContent = String(groups.length);
+    var box = $("groups");
+    if (!groups.length) {
+      box.innerHTML = "<p class='hint'>אין עדיין קבוצות. כתבו שם ולחצו על יצירת קבוצה.</p>";
+      return;
+    }
+    box.innerHTML = "";
+    groups.forEach(function (g) {
+      var n = (g.memberUids || []).length;
+      var card = document.createElement("div");
+      card.className = "list-card";
+      card.innerHTML = "<div><b></b><div class='muted'></div></div>";
+      card.querySelector("b").textContent = g.name;
+      card.querySelector(".muted").textContent = n + " תלמידים";
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn";
+      btn.setAttribute("data-open", g.id);
+      btn.textContent = "פתיחת הקבוצה";
+      card.appendChild(btn);
+      box.appendChild(card);
+    });
+    box.querySelectorAll("[data-open]").forEach(function (b) {
+      b.onclick = function () { openGroup(b.getAttribute("data-open")); };
+    });
+  }
+  function openGroup(id) {
+    currentGroup = groups.filter(function (g) { return g.id === id; })[0];
+    if (!currentGroup) return;
+    $("g-title").textContent = currentGroup.name;
+    $("g-search").value = "";
+    $("eng-tr-suggest").hidden = true;
+    renderMembers();
+    showTab("group");
+  }
+  function renderMembers() {
+    var ids = (currentGroup && currentGroup.memberUids) || [];
+    var box = $("g-members");
+    if (!ids.length) {
+      box.innerHTML = "<p class='hint'>אין תלמידים בקבוצה הזו עדיין.</p>";
+      return;
+    }
+    box.innerHTML = "";
+    ids.forEach(function (uid) {
+      var s = cardsByUid[uid] || { uid: uid };
+      var card = document.createElement("div");
+      card.className = "list-card";
+      card.innerHTML = "<div><b></b><div class='muted'></div></div>";
+      card.querySelector("b").textContent = s.displayName || s.username || uid;
+      card.querySelector(".muted").textContent = (s.username || "") + " · " + (s.customName || s.rankLabel || ("ניקוד " + (s.total || 0)));
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn bad";
+      btn.setAttribute("data-grem", uid);
+      btn.textContent = "הוצאה מהקבוצה";
+      card.appendChild(btn);
+      box.appendChild(card);
+    });
+    box.querySelectorAll("[data-grem]").forEach(function (b) {
+      b.onclick = function () {
+        T.removeStudent(b.getAttribute("data-grem"), currentGroup.id).then(refresh).then(function () {
+          openGroup(currentGroup.id); say("הוצא/ה מהקבוצה.", true);
+        }).catch(function (e) { say((e && e.heb) || "ההוצאה נכשלה."); });
+      };
+    });
+  }
+  function refresh() {
+    return Promise.all([T.loadRoster(), T.loadGroups()]).then(function (r) {
+      var uids = r[0] || [];
+      groups = r[1] || [];
+      groups.forEach(function (g) { (g.memberUids || []).forEach(function (id) { if (uids.indexOf(id) === -1) uids.push(id); }); });
+      return T.loadStudentCards(uids).then(function (cards) {
+        roster = cards;
+        cardsByUid = {};
+        cards.forEach(function (s) { cardsByUid[s.uid] = s; });
+        renderStudents();
+        renderGroups();
+        if (currentGroup) {
+          var fresh = groups.filter(function (g) { return g.id === currentGroup.id; })[0];
+          if (fresh) { currentGroup = fresh; renderMembers(); }
+        }
+      });
+    });
+  }
+  $("tab-students-btn").onclick = function () { showTab("students"); };
+  $("tab-groups-btn").onclick = function () { showTab("groups"); };
+  $("g-back").onclick = function () { currentGroup = null; showTab("groups"); };
+  $("add-group").onclick = function () {
+    var name = $("new-group").value;
+    T.createGroup(name).then(function () { $("new-group").value = ""; return refresh(); }).then(function () { say("הקבוצה נוצרה.", true); }).catch(function (e) { say((e && e.heb) || "יצירת הקבוצה נכשלה."); });
+  };
+  $("g-rename").onclick = function () {
+    if (!currentGroup) return;
+    var name = prompt("שם חדש לקבוצה:", currentGroup.name);
+    if (name == null) return;
+    T.renameGroup(currentGroup.id, name).then(refresh).then(function () { openGroup(currentGroup.id); say("השם עודכן.", true); }).catch(function (e) { say((e && e.heb) || "שינוי השם נכשל."); });
+  };
+  $("g-del").onclick = function () {
+    if (!currentGroup) return;
+    if (!confirm("למחוק את הקבוצה «" + currentGroup.name + "»? התלמידים יישארו ברשימת התלמידים שלכם.")) return;
+    T.deleteGroup(currentGroup.id).then(function () { currentGroup = null; return refresh(); }).then(function () { showTab("groups"); say("הקבוצה נמחקה.", true); }).catch(function (e) { say((e && e.heb) || "המחיקה נכשלה."); });
+  };
+  var sugTimer = 0;
+  $("g-search").addEventListener("input", function () {
+    var q = $("g-search").value;
+    clearTimeout(sugTimer);
+    var box = $("eng-tr-suggest");
+    if (String(q).trim().length < 2) { box.hidden = true; box.innerHTML = ""; return; }
+    sugTimer = setTimeout(function () {
+      T.searchDirectory(q).then(function (list) {
+        box.innerHTML = "";
+        if (!list.length) {
+          var li = document.createElement("li");
+          var b = document.createElement("button");
+          b.type = "button"; b.disabled = true; b.textContent = "אין תוצאות";
+          li.appendChild(b); box.appendChild(li); box.hidden = false; return;
+        }
+        list.forEach(function (s) {
+          var li = document.createElement("li");
+          var b = document.createElement("button");
+          b.type = "button";
+          b.setAttribute("data-uid", s.uid);
+          b.setAttribute("data-name", s.displayName || "");
+          b.innerHTML = "<b></b> <span class='muted'></span>";
+          b.querySelector("b").textContent = s.displayName || "";
+          b.querySelector(".muted").textContent = s.username || "";
+          b.onclick = function () {
+            if (!currentGroup) return;
+            T.addStudent(b.getAttribute("data-uid"), b.getAttribute("data-name"), currentGroup.id).then(refresh).then(function () {
+              $("g-search").value = ""; box.hidden = true; openGroup(currentGroup.id); say("התלמיד/ה נוסף/ה לקבוצה.", true);
+            }).catch(function (e) { say((e && e.heb) || "ההוספה נכשלה."); });
+          };
+          li.appendChild(b); box.appendChild(li);
+        });
+        box.hidden = false;
+      });
+    }, 180);
+  });
+  function enterApp(user) {
+    $("gate").classList.add("hidden");
+    $("app").classList.remove("hidden");
+    $("who").textContent = (user && (user.displayName || user.username)) || "מורה";
+    refresh().catch(function (e) { say((e && e.heb) || "טעינת הרשימה נכשלה."); });
+  }
+  function showGate(msg, login) {
+    $("gate").classList.remove("hidden");
+    $("app").classList.add("hidden");
+    $("gate-msg").textContent = msg;
+    $("gate-login").classList.toggle("hidden", !login);
+  }
+  function decide() {
+    A = window.EnglishiaAuth;
+    T = window.EnglishiaTeacher;
+    var u = A && A.user;
+    if (!u) { showGate("צריך להתחבר עם חשבון מורה מאושר.", true); return; }
+    var go = function () {
+      if (T && T.canHost && T.canHost()) { enterApp(u); return; }
+      if (T && T.isPendingTeacher && T.isPendingTeacher()) {
+        showGate("ההרשמה כמורה ממתינה לאישור. עד אז יש לכם הרשאות של תלמיד רגיל — בלי מצב כיתה ובלי דף המורה.", false);
+        return;
+      }
+      showGate("דף זה פתוח רק למורה שאושר, או לבעל האתר ולמנהלים.", !u);
+    };
+    if (T && T.ready) T.ready().then(go, go);
+    else go();
+  }
+  $("gate-login").onclick = function () { if (A && A.openLogin) A.openLogin(); };
+  function bootPage() {
+    A = window.EnglishiaAuth;
+    T = window.EnglishiaTeacher;
+    if (!A || !T) return false;
+    if (A.ready) A.ready().then(decide, decide);
+    else decide();
+    if (A.onChange) A.onChange(decide);
+    if (T.onChange) T.onChange(function () { if ($("app") && !$("app").classList.contains("hidden")) return; decide(); });
+    return true;
+  }
+  if (!bootPage()) {
+    var n = 0, tmr = setInterval(function () {
+      if (bootPage() || ++n > 80) clearInterval(tmr);
+    }, 50);
+  }
+})();

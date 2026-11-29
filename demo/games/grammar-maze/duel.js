@@ -1450,7 +1450,7 @@ VIEWS.menu = {
     <p class="he">כל שחקן עונה בטלפון שלו, על אותה שאלה. שניכם צודקים: החרבות מתנגשות. רק אחד צודק: הוא פוגע בשני. שניכם טועים: המכות מפספסות.</p>
     <canvas class="big" id="dlDemo" style="display:block;width:100%;height:min(34vh,330px);border-radius:16px;margin:10px 0;border:1.5px solid var(--line,rgba(234,217,174,.28))"></canvas>
     <div class="dl-menu">
-      <button type="button" class="dl-btn" data-act="host">${ico("swords", 34, 2.4)}<span class="he">פתיחת חדר (מורה / לוח)</span><small class="en">Open a room for the class</small></button>
+      <button type="button" class="dl-btn" data-act="host" data-teacher-host="1">${ico("swords", 34, 2.4)}<span class="he">פתיחת חדר (מורה / לוח)</span><small class="en">Open a room for the class</small></button>
       <button type="button" class="dl-btn sec" data-act="tojoin">${ico("users", 34, 2.4)}<span class="he">הצטרפות עם קוד</span><small class="en">Join with a code</small></button>
       <button type="button" class="dl-btn sec" data-act="solo" id="dlSoloBtn">${ico("cpu", 34, 2.2)}<span class="he">מול המחשב (שחקן יחיד)</span><small class="en">Single player vs the computer</small></button>
     </div>${credit()}</div></div>`,

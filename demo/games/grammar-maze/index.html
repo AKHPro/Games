@@ -7,8 +7,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Grammar Maze 2 – Classroom Edition</title>
 <script src="../../js/englishia-lang.js?v=1.0" data-mount="#startScreen .card" data-prepend></script>
-<script src="../../js/bug-report.js?v=1.3" data-game="grammar-maze" data-version="2.6.4"></script>
+<script src="../../js/bug-report.js?v=1.4" data-game="grammar-maze" data-version="2.6.4"></script>
 <script src="../../js/login-gate.js?v=1.0" data-game="grammar-maze"></script>
+<script src="../../js/teacher-role.js?v=1.0" data-game="grammar-maze"></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -3450,6 +3451,7 @@ function mpCodeNew() {
   return s;
 }
 async function mpCreate() {
+  if (window.EnglishiaTeacher && !EnglishiaTeacher.canHost()) return;
   mpSay("");
   if (!mpConfigured()) { MP.view = "note"; MP.note = "Multiplayer not set up yet"; mpBuilt = ""; mpSync(); return; }
   await mpEnsure();
@@ -3740,7 +3742,7 @@ function mpHome(card) {
     el("h2", { text: "Multiplayer" }),
     el("p", {}, [mpHe("משחק מרובה משתתפים")]),
     el("p", { text: "The teacher opens a room. Students join on their phones, then everyone answers the same questions." }),
-    mpBtn("Create room", "חדר חדש", "go", mpCreate),
+    (function(){ const b = mpBtn("Create room", "חדר חדש", "go", mpCreate); b.setAttribute("data-teacher-host","1"); return b; })(),
     mpBtn("Join with a code", "הצטרפות", "go secondary", () => { MP.view = "join"; MP.codeDraft = MP.codeDraft || mpParam(); mpBuilt = ""; mpSync(); }),
     mpBtn("Back", "חזרה", "go secondary", mpClose),
     el("p", { id: "mpMsg", class: "mp-msg", "aria-live": "polite", text: MP.msg })

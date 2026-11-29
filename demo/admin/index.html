@@ -137,7 +137,8 @@
   </div>
 </main>
 <script src="../js/englishia-auth.js?v=12.9"></script>
-<script src="../js/bug-report.js?v=1.3"></script>
+<script src="../js/bug-report.js?v=1.4"></script>
+<script src="../js/teacher-role.js?v=1.0"></script>
 <script>
 (function () {
   "use strict";
@@ -355,6 +356,8 @@
       html += "<h3>📝 היסטוריית שינויים (שם, סיסמה, עריכות מנהל)</h3>" + actRows(changes, false) +
         "<h3>🕒 פעילות ב-7 הימים האחרונים</h3>" + actRows(acts, false);
       box.innerHTML = html;
+      box.setAttribute("data-uid", uid);
+      if (window.EnglishiaTeacher && EnglishiaTeacher.paintAdminUser) EnglishiaTeacher.paintAdminUser(box, uid);
       $("u-back").onclick = function () { tab("users"); };
       Array.prototype.forEach.call(box.querySelectorAll("[data-pe-game]"), function (d) {
         d.addEventListener("toggle", function () {
