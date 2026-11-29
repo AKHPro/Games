@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>דיווחי תקלות · אינגלישיה</title>
+<title>דיווחים ובקשות · אינגלישיה</title>
 <link rel="icon" href="../../assets/icons/icon-32.png" type="image/png">
 <style>
   body{margin:0;background:#14181f;color:#1d1a16;font:20px/1.45 'Segoe UI',Arial,'Noto Sans Hebrew',sans-serif}
@@ -32,6 +32,18 @@
   .desc{white-space:pre-wrap;word-break:break-word}
   .tag{display:inline-block;border-radius:999px;padding:2px 10px;font-size:15px;font-weight:700;background:#fff3bf;color:#7a4b00}
   .tag.done{background:#d3f9d8;color:#14532d}
+  .tag.teacher{background:#d0ebff;color:#0b4f8a}
+  .tag.approved{background:#d3f9d8;color:#14532d}
+  .tag.rejected{background:#ffe3e0;color:#8a1c12}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 12px}
+  .chip{font:700 18px/1.2 inherit;min-height:44px;padding:8px 14px;border:3px solid #d9c9a8;border-radius:999px;background:#fff;color:#2b2418;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+  .chip[aria-pressed="true"]{border-color:#ef8f1e;background:#fff6e8}
+  .chip .n{min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#ff3b30;color:#fff;font:700 12px/18px inherit;text-align:center}
+  .chip .n.zero{background:#c5bba6;color:#fff}
+  .btn.ok{background:#2f9e44;color:#fff;box-shadow:0 3px 0 #1b6b2b}
+  .btn.no{background:#c9372c;color:#fff;box-shadow:0 3px 0 #7d1f18}
+  .report.teacher{grid-template-columns:1fr}
+  .ico{width:1.15em;height:1.15em;display:inline-block;vertical-align:-.2em}
   #gate{text-align:center}
   #lightbox{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px;cursor:zoom-out}
   #lightbox[hidden]{display:none}
@@ -58,14 +70,23 @@
   </div>
   <div id="app" class="hidden">
     <div class="card">
-      <p class="hint">רק בעל האתר רואה את הדיווחים. התלמידים לא רואים דיווחים של אחרים. הרשימה מהחדש לישן.</p>
+      <p class="hint">רק בעל האתר רואה את הדיווחים ואת בקשות הרשמת המורים. התלמידים לא רואים דיווחים של אחרים.</p>
+      <div class="chips" id="cats" role="tablist" aria-label="קטגוריה">
+        <button type="button" class="chip" role="tab" data-cat="all" aria-pressed="true">הכל <span class="n" id="n-all">0</span></button>
+        <button type="button" class="chip" role="tab" data-cat="bugs" aria-pressed="false">דיווחי באגים <span class="n" id="n-bugs">0</span></button>
+        <button type="button" class="chip" role="tab" data-cat="teachers" aria-pressed="false">בקשות הרשמת מורים <span class="n" id="n-teachers">0</span></button>
+      </div>
       <div class="row">
         <label>משחק: <select class="f" id="f-game"><option value="">הכל</option></select></label>
-        <label>תלמיד/ה: <input class="f" id="f-student" type="search" placeholder="שם או שם משתמש"></label>
+        <label>חיפוש: <input class="f" id="f-student" type="search" placeholder="שם, משתמש, דוא״ל או תיאור"></label>
         <label>סטטוס: <select class="f" id="f-status">
           <option value="open">פתוחים</option>
           <option value="all">הכל</option>
           <option value="done">טופלו</option>
+        </select></label>
+        <label>תאריך: <select class="f" id="f-sort">
+          <option value="new">מהחדש לישן</option>
+          <option value="old">מהישן לחדש</option>
         </select></label>
         <button class="btn" id="reload" type="button">רענון</button>
       </div>
@@ -90,7 +111,8 @@
     var FAKE = window.__BUG_MOCK_DATA || [
       { id: "r1", studentName: "דנה לוי", username: "dana", uid: "fake-dana", gameId: "grammar-maze", gameVersion: "2.6.3", description: "המפלצת נתקעה אחרי תשובה נכונה", screenshot: "", hasScreenshot: false, userAgent: "Mozilla/5.0 TestPhone", screen: "390x844", roomCode: "AB12CD", status: "open", createdAt: new Date("2026-11-29T17:40:00+02:00") },
       { id: "r2", studentName: "יוסי כהן", username: "yossi", uid: "fake-yossi", gameId: "sentence-sprint", gameVersion: "1.3.2", description: "כפתור הקפיצה לא מגיב במסך לרוחב", screenshot: "", hasScreenshot: false, userAgent: "Mozilla/5.0 TestTablet", screen: "844x390", roomCode: "", status: "open", createdAt: new Date("2026-11-29T16:15:00+02:00") },
-      { id: "r3", studentName: "נעם בר", username: "noam", uid: "fake-noam", gameId: "word-blast", gameVersion: "1.1.1", description: "הניקוד לא נשמר", screenshot: "", hasScreenshot: true, userAgent: "Mozilla/5.0 TestPhone", screen: "412x915", roomCode: "QZ99", status: "done", createdAt: new Date("2026-11-28T19:05:00+02:00") }
+      { id: "r3", studentName: "נעם בר", username: "noam", uid: "fake-noam", gameId: "word-blast", gameVersion: "1.1.1", description: "הניקוד לא נשמר", screenshot: "", hasScreenshot: true, userAgent: "Mozilla/5.0 TestPhone", screen: "412x915", roomCode: "QZ99", status: "done", createdAt: new Date("2026-11-28T19:05:00+02:00") },
+      { id: "t1", type: "teacherSignup", studentName: "רותם אביב", username: "rotem", email: "rotem@example.com", uid: "fake-rotem", gameId: "englishia", gameVersion: "signup", description: "בקשת הרשמת מורה", screenshot: "", hasScreenshot: false, userAgent: "Mozilla/5.0 TestPhone", screen: "390x844", roomCode: "", status: "open", createdAt: new Date("2026-11-29T18:05:00+02:00") }
     ];
     window.__BUG_MOCK_DATA = FAKE;
     BR.useMock({
@@ -99,13 +121,35 @@
         if (p && p.op === "done") {
           FAKE.forEach(function (r) { if (r.id === p.id) { r.status = p.done ? "done" : "open"; r.resolvedAt = p.done ? new Date() : null; } });
         }
+        if (p && p.op === "decision") {
+          FAKE.forEach(function (r) {
+            if (r.id === p.id) {
+              r.decision = p.decision || "";
+              r.status = p.done ? "done" : "open";
+              r.resolvedAt = p.done ? new Date() : null;
+            }
+          });
+        }
+        if (p && p.op === "teacherSignup") {
+          FAKE.unshift({
+            id: "t-" + Date.now(),
+            type: "teacherSignup",
+            studentName: p.studentName,
+            username: p.username,
+            email: p.email,
+            status: "open",
+            gameId: "englishia",
+            description: "בקשת הרשמת מורה",
+            createdAt: new Date()
+          });
+        }
       }
     });
   };
 })();
 </script>
 <script src="../js/englishia-auth.js?v=12.9"></script>
-<script src="../js/bug-report.js?v=1.2"></script>
+<script src="../js/bug-report.js?v=1.3"></script>
 <script>
 (function () {
   "use strict";
@@ -137,10 +181,26 @@
     $("who").textContent = u ? (u.displayName || u.username || "") : "";
   }
   function allowed() { return !!(E && E.isOwner); }
+  function isTeacher(r) {
+    if (BR && typeof BR.isTeacherSignup === "function") return BR.isTeacherSignup(r);
+    return !!(r && (r.type === "teacherSignup" || r.gameId === "teacher-signup"));
+  }
+  function isOpen(r) { return r && r.status !== "done"; }
+  function catOf(r) { return isTeacher(r) ? "teachers" : "bugs"; }
+  var cat = "all";
+  function ico(name) {
+    var p = {
+      bug: '<path d="M8 6L5 3M16 6l3-3M8 18l-3 3M16 18l3 3"/><rect x="7" y="7" width="10" height="10" rx="4"/><path d="M12 7V4M4 12h3M17 12h3M12 12v5"/>',
+      user: '<circle cx="12" cy="8" r="3.3" fill="none"/><path d="M5 19.2c.4-3.2 3.2-5.2 7-5.2s6.6 2 7 5.2" fill="none"/>',
+      check: '<path d="M5 12.5 10 17l9-10" fill="none"/>',
+      x: '<path d="M7 7l10 10M17 7 7 17" fill="none"/>'
+    };
+    return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (p[name] || "") + "</svg>";
+  }
   function paintFilters() {
     var sel = $("f-game"), cur = sel.value;
     var ids = {};
-    cache.forEach(function (r) { if (r.gameId) ids[r.gameId] = 1; });
+    cache.forEach(function (r) { if (r.gameId && !isTeacher(r)) ids[r.gameId] = 1; });
     sel.innerHTML = '<option value="">הכל</option>';
     Object.keys(ids).sort().forEach(function (id) {
       var o = document.createElement("option");
@@ -149,24 +209,77 @@
     });
     if (cur && ids[cur]) sel.value = cur;
   }
+  function paintCats() {
+    var st = $("f-status").value;
+    function count(kind) {
+      var n = 0;
+      cache.forEach(function (r) {
+        if (kind !== "all" && catOf(r) !== kind) return;
+        if (st === "open" && !isOpen(r)) return;
+        if (st === "done" && isOpen(r)) return;
+        n++;
+      });
+      return n;
+    }
+    [["n-all", "all"], ["n-bugs", "bugs"], ["n-teachers", "teachers"]].forEach(function (it) {
+      var el = $(it[0]), n = count(it[1]);
+      if (!el) return;
+      el.textContent = n;
+      el.classList.toggle("zero", n === 0);
+    });
+    var chips = document.querySelectorAll("#cats .chip");
+    for (var i = 0; i < chips.length; i++) chips[i].setAttribute("aria-pressed", chips[i].getAttribute("data-cat") === cat ? "true" : "false");
+    var gameWrap = $("f-game") && $("f-game").closest("label");
+    if (gameWrap) gameWrap.style.display = cat === "teachers" ? "none" : "";
+  }
   function render() {
+    paintCats();
     var game = $("f-game").value;
     var q = ($("f-student").value || "").trim().toLowerCase();
     var st = $("f-status").value;
+    var sort = $("f-sort") ? $("f-sort").value : "new";
     var rows = cache.filter(function (r) {
-      if (game && r.gameId !== game) return false;
+      if (cat !== "all" && catOf(r) !== cat) return false;
+      if (cat !== "teachers" && game && r.gameId !== game) return false;
       if (st === "open" && r.status === "done") return false;
       if (st === "done" && r.status !== "done") return false;
       if (q) {
-        var blob = ((r.studentName || "") + " " + (r.username || "") + " " + (r.uid || "")).toLowerCase();
+        var blob = ((r.studentName || "") + " " + (r.username || "") + " " + (r.uid || "") + " " + (r.email || "") + " " + (r.description || "")).toLowerCase();
         if (blob.indexOf(q) === -1) return false;
       }
       return true;
+    }).slice();
+    rows.sort(function (a, b) {
+      function ms(x) {
+        var d = x && x.createdAt;
+        d = d && d.toDate ? d.toDate() : (d && d.seconds ? new Date(d.seconds * 1000) : (d ? new Date(d) : 0));
+        return d ? d.getTime() : 0;
+      }
+      return sort === "old" ? ms(a) - ms(b) : ms(b) - ms(a);
     });
     var el = $("list");
-    if (!rows.length) { el.textContent = cache.length ? "אין דיווחים שתואמים לסינון." : "אין דיווחים עדיין."; return; }
+    if (!rows.length) { el.textContent = cache.length ? "אין פריטים שתואמים לסינון." : "אין דיווחים עדיין."; return; }
     el.innerHTML = rows.map(function (r) {
       var done = r.status === "done";
+      var teacher = isTeacher(r);
+      if (teacher) {
+        var dec = r.decision === "approved" ? "אושר" : (r.decision === "rejected" ? "נדחה" : (done ? "טופל" : "פתוח"));
+        var decCls = r.decision === "approved" ? " approved" : (r.decision === "rejected" ? " rejected" : (done ? " done" : " teacher"));
+        var actions = done
+          ? '<button class="btn sm" data-done="0">החזרה לפתוח</button>'
+          : '<button class="btn sm ok" data-decide="approved">' + ico("check") + " אשר</button>"
+            + '<button class="btn sm no" data-decide="rejected">' + ico("x") + " דחה</button>";
+        return '<article class="report teacher' + (done ? " done" : "") + '" data-id="' + esc(r.id) + '" data-kind="teacher">'
+          + "<div>"
+          + "<h3>" + ico("user") + " הרשמת מורה · " + esc(r.studentName || "בלי שם")
+          + (r.username ? " <span class=\"hint\">(" + esc(r.username) + ")</span>" : "") + "</h3>"
+          + '<p class="meta">' + esc(fmt(r.createdAt))
+          + (r.email ? " · " + esc(r.email) : "")
+          + "</p>"
+          + '<div class="row"><span class="tag' + decCls + '">' + esc(dec) + "</span>" + actions + "</div>"
+          + (r.decision === "approved" ? '<p class="hint">הבקשה סומנה כמאושרת. אין באתר תפקיד מורה נפרד, לכן הרשאות ניהול לא ניתנו אוטומטית.</p>' : "")
+          + "</div></article>";
+      }
       var shot = r.hasScreenshot && r.screenshot ? '<img class="thumb" data-full="1" src="' + esc(r.screenshot) + '" alt="צילום מסך">' : '<div class="nothumb">בלי צילום</div>';
       return '<article class="report' + (done ? " done" : "") + '" data-id="' + esc(r.id) + '">'
         + shot
@@ -196,6 +309,13 @@
   $("f-game").onchange = render;
   $("f-status").onchange = render;
   $("f-student").oninput = render;
+  if ($("f-sort")) $("f-sort").onchange = render;
+  $("cats").addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest(".chip");
+    if (!b) return;
+    cat = b.getAttribute("data-cat") || "all";
+    render();
+  });
   $("reload").onclick = function () { load(); };
   $("list").addEventListener("click", function (e) {
     var img = e.target.closest && e.target.closest("img.thumb");
@@ -205,16 +325,40 @@
       box.hidden = false;
       return;
     }
+    var decBtn = e.target.closest && e.target.closest("button[data-decide]");
     var btn = e.target.closest && e.target.closest("button[data-done]");
-    if (!btn) return;
-    var art = btn.closest(".report");
+    var art = (decBtn || btn) && (decBtn || btn).closest(".report");
     var id = art && art.getAttribute("data-id");
     if (!id) return;
+    if (decBtn) {
+      var decision = decBtn.getAttribute("data-decide");
+      decBtn.disabled = true;
+      var fn = BR.markDecision ? BR.markDecision(id, decision) : BR.markDone(id, true);
+      fn.then(function () {
+        var rec = cache.filter(function (r) { return r.id === id; })[0];
+        if (rec) { rec.status = "done"; rec.decision = decision; rec.resolvedAt = new Date(); }
+        render();
+      }).catch(function (err) {
+        decBtn.disabled = false;
+        alert("העדכון נכשל: " + ((err && err.message) || err));
+      });
+      return;
+    }
+    if (!btn) return;
     var done = btn.getAttribute("data-done") === "1";
     btn.disabled = true;
-    BR.markDone(id, done).then(function () {
+    var job = (function () {
+      var rec0 = cache.filter(function (r) { return r.id === id; })[0];
+      if (!done && rec0 && rec0.decision && BR.markDecision) return BR.markDecision(id, "");
+      return BR.markDone(id, done);
+    })();
+    job.then(function () {
       var rec = cache.filter(function (r) { return r.id === id; })[0];
-      if (rec) { rec.status = done ? "done" : "open"; rec.resolvedAt = done ? new Date() : null; }
+      if (rec) {
+        rec.status = done ? "done" : "open";
+        rec.resolvedAt = done ? new Date() : null;
+        if (!done) rec.decision = "";
+      }
       render();
     }).catch(function (err) {
       btn.disabled = false;

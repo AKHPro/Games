@@ -1,5 +1,5 @@
 /* Englishia bug report — shared side button + dialog + Firebase write.
-   Version 1.2. Include with a relative path, e.g. <script src="../js/bug-report.js?v=1.2"></script>
+   Version 1.3. Include with a relative path, e.g. <script src="../js/bug-report.js?v=1.3"></script>
    Optional: data-game="word-race" data-version="1.0.8"
    Games may listen for "englishia-bugreport-pause" / "englishia-bugreport-resume"
    / "englishia-bugreport-capture" (redraw before the screenshot).
@@ -9,7 +9,7 @@
   "use strict";
   if (global.EnglishiaBugReport && global.EnglishiaBugReport._v) return;
 
-  var VERSION = "1.2";
+  var VERSION = "1.3";
   var MAX_DESC = 300;
   var MAX_EDGE = 960;
   var MAX_DATA_URL = 700000;
@@ -939,6 +939,62 @@
     });
   }
 
+  function isTeacherSignup(r) {
+    r = r || {};
+    return r.type === "teacherSignup" || r.gameId === "teacher-signup";
+  }
+  function notifyTeacherSignup(info) {
+    info = info || {};
+    if (mockWriter) {
+      return Promise.resolve(mockWriter({
+        op: "teacherSignup",
+        type: "teacherSignup",
+        studentName: String(info.name || info.studentName || "מורה").slice(0, 20) || "מורה",
+        username: String(info.username || "").slice(0, 15),
+        email: String(info.email || "").slice(0, 80),
+        status: "open"
+      }));
+    }
+    return getDbForUser().then(function (ctx) {
+      var F = ctx.F, db = ctx.db, user = ctx.user;
+      if (!user || user.isAnonymous) return Promise.reject({ heb: "צריך חשבון כדי לשלוח בקשת מורה." });
+      var data = {
+        uid: user.uid,
+        studentName: String(info.name || info.studentName || "מורה").slice(0, 20) || "מורה",
+        username: String(info.username || "").slice(0, 15),
+        gameId: "englishia",
+        gameVersion: "signup",
+        description: "בקשת הרשמת מורה",
+        screenshot: "",
+        hasScreenshot: false,
+        userAgent: String((typeof navigator !== "undefined" && navigator.userAgent) || "").slice(0, 400),
+        screen: String((typeof screen !== "undefined" && screen.width) || (typeof window !== "undefined" && window.innerWidth) || 0) + "x" + String((typeof screen !== "undefined" && screen.height) || (typeof window !== "undefined" && window.innerHeight) || 0),
+        roomCode: "",
+        status: "open",
+        source: (typeof location !== "undefined" && /\/demo\//.test(location.pathname)) ? "demo" : "site",
+        createdAt: F.serverTimestamp(),
+        type: "teacherSignup",
+        email: String(info.email || user.email || "").slice(0, 80)
+      };
+      var batch = F.writeBatch(db);
+      batch.set(F.doc(db, "bugReportMeta", user.uid), { lastAt: F.serverTimestamp() });
+      batch.set(F.doc(F.collection(db, "bugReports")), data);
+      return batch.commit();
+    });
+  }
+  function markDecision(id, decision) {
+    var dec = decision === "approved" || decision === "rejected" ? decision : "";
+    if (mockList && mockWriter) return Promise.resolve(mockWriter({ op: "decision", id: id, decision: dec, done: !!dec }));
+    return getDbForUser().then(function (ctx) {
+      var F = ctx.F, db = ctx.db;
+      var patch = {
+        status: dec ? "done" : "open",
+        resolvedAt: dec ? F.serverTimestamp() : null,
+        decision: dec || null
+      };
+      return F.updateDoc(F.doc(db, "bugReports", id), patch);
+    });
+  }
   function listReports() {
     if (mockList) return Promise.resolve(mockList());
     return getDbForUser().then(function (ctx) {
@@ -1102,6 +1158,9 @@
     roomCode: roomCode,
     listReports: listReports,
     markDone: markDone,
+    markDecision: markDecision,
+    notifyTeacherSignup: notifyTeacherSignup,
+    isTeacherSignup: isTeacherSignup,
     compress: compress,
     useMock: function (opts) {
       opts = opts || {};
