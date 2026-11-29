@@ -89,6 +89,9 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:4px solid var(-
 .runner .tag em{font-style:normal;background:#fff;color:var(--ink);border-radius:999px;padding:0 7px;font-size:.78em;margin-inline-start:2px}
 .runner .tag .plus{direction:ltr;unicode-bidi:isolate;position:absolute;left:100%;top:-14px;margin-left:6px;font-family:var(--fred);font-weight:700;color:#fff;background:var(--green);border:2.5px solid var(--ink);border-radius:12px;padding:0 8px;font-size:1em;box-shadow:0 3px 0 var(--ink);animation:plus 1.4s ease-out forwards}
 @keyframes plus{0%{opacity:0;transform:translateY(8px)}15%{opacity:1;transform:none}75%{opacity:1}100%{opacity:0;transform:translateY(-10px)}}
+.runner .tag .plus.spd{background:var(--blue);display:inline-flex;align-items:center;gap:3px;top:-16px;padding:1px 8px 2px 6px;animation-duration:2.4s;white-space:nowrap}
+.fbk .spdchip{display:inline-flex;align-items:center;gap:4px;margin-inline-start:10px;background:rgba(255,255,255,.2);border:2px solid #fff;border-radius:999px;padding:2px 10px 2px 8px;font:800 22px var(--fred)}
+/* 1.0.6: speed bonus tag */
 .runner .tag.mini{padding:2px}
 .runner.off{opacity:.45;filter:grayscale(.6)}
 .me-ring{position:absolute;border-radius:50%;background:rgba(255,255,255,.55);border:3px solid #fff;box-shadow:0 0 0 3px var(--yellow)}
@@ -544,3 +547,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:4px solid var(-
 .m .skipbtn{min-height:52px;font-size:20px;border-radius:16px;padding:8px 14px;margin-top:8px;box-shadow:0 4px 0 var(--ink)}
 .m .panel{padding-bottom:10px}
 .m .skn{font-size:14px} .m .skn .fred{font-size:16px}
+
+/* wait mark on Join, shown while the join step is accepted */
+.join-spin{display:inline-block;width:18px;height:18px;margin-inline-end:8px;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:joinSpin .7s linear infinite;vertical-align:middle}
+@keyframes joinSpin{to{transform:rotate(360deg)}}

@@ -1,9 +1,10 @@
-/* Word Race 1.0 · מירוץ המילים — online multiplayer English quiz race.
+/* Word Race 1.0.7 · מירוץ המילים — online multiplayer English quiz race.
    Host-authoritative room over the Word Detective transport (net.js). Screens follow the Imagina mockups.
+   1.0.7: keep the room code and the name if a resize redraws the join / name screen (keyboard dismiss); Join still works if that redraw replaces the button.
    © 2026 Amir · Englishia · All rights reserved */
 import { LEVELS, levelOf, AGES, QTYPES, buildRace, publicQ, localize } from "./questions.js";
 
-const VERSION = "1.0.5", GAME_ID = "word-race", MAX_PLAYERS = 30;
+const VERSION = "1.0.7", GAME_ID = "word-race", MAX_PLAYERS = 30;
 const DEMO = /\/demo\//.test(location.pathname);
 /* absolute (from this script's own URL) so the address bar can show /word-race/ without moving the Englishia link */
 const HUB = new URL(DEMO ? "../../" : "../../../", import.meta.url).href;
@@ -202,6 +203,26 @@ const stage = $("#stage");
 const DIR = (window.EnglishiaLang && EnglishiaLang.dir) || "rtl";
 stage.style.direction = DIR; stage.classList.toggle("ltr", DIR === "ltr");
 const FWD = DIR === "ltr" ? "arrow-right" : "arrow-left", BACK = DIR === "ltr" ? "arrow-left" : "arrow-right";
+
+/* A tap on Continue / Ready must fire even if a keyboard-dismiss resize replaces the button before click. */
+function bindTap(el, fn) {
+  if (!el) return;
+  let lock = 0;
+  const run = (e) => {
+    if (lock) { if (e && e.cancelable) try { e.preventDefault(); } catch (x) {} return; }
+    lock = 1;
+    setTimeout(() => { lock = 0; }, 500);
+    if (e) { if (e.cancelable) try { e.preventDefault(); } catch (x) {} try { e.stopPropagation(); } catch (x) {} }
+    fn(e);
+  };
+  el.addEventListener("pointerdown", run);
+  el.addEventListener("touchend", run, { passive: false });
+  el.addEventListener("click", run);
+}
+function isTyping() {
+  const a = document.activeElement;
+  return !!(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") && a.type !== "button" && a.type !== "submit");
+}
 let MOBILE = false, SCALE = 1, MH = 844;
 function fit() {
   const vw = window.innerWidth, vh = window.innerHeight;
@@ -222,7 +243,22 @@ function fit() {
 let VIEW = { name: "", render: null };
 function show(name, render) { closePop(); closeQR(); VIEW = { name, render }; render(); stage.scrollTop = 0; stage.scrollLeft = 0; musicSync(); }
 let rsz = 0;
-window.addEventListener("resize", () => { clearTimeout(rsz); rsz = setTimeout(() => { const ch = fit(); if (VIEW.name === "race") fitAnswers(); if (ch && VIEW.render) { if (VIEW.name === "race" && PS.st) raceScreen(PS.st, RACE && RACE.projector); else VIEW.render(); } }, 120); });
+const onRsz = () => { clearTimeout(rsz); rsz = setTimeout(() => {
+    const ch = fit();
+    if (VIEW.name === "race") fitAnswers();
+    /* Skip a re-render on the join / name screens unless the phone/desktop layout actually flipped.
+       fit() already relaid the stage. While a text field is focused, keep the caret and the typed value. */
+    const form = VIEW.name === "join" || VIEW.name === "char";
+    if (!ch && (form || isTyping())) return;
+    if (ch && VIEW.render) {
+      if (form || isTyping()) { VIEW.render(); return; }
+      if (VIEW.name === "race" && PS.st) raceScreen(PS.st, RACE && RACE.projector);
+      else VIEW.render();
+    }
+  }, 120); };
+window.addEventListener("resize", onRsz);
+window.addEventListener("orientationchange", onRsz);
+if (window.visualViewport) window.visualViewport.addEventListener("resize", onRsz);
 const T_ = (s) => { try { return window.EnglishiaLang ? EnglishiaLang.t(s) : s; } catch (e) { return s; } };
 /* count words that follow a number in another element: Hebrew as in the design, ar/ru from their own dictionary key */
 const W_OK = () => (LANG === "he" ? "נכונות" : T_("מספר תשובות נכונות")), W_PL = () => (LANG === "he" ? "שחקנים" : T_("מספר שחקנים"));
@@ -392,6 +428,16 @@ function hostRecv(m, cid) {
   }
 }
 /* anti-cheat: only the host knows the answer; it checks phase, question, one answer each, the option range and the deadline */
+/* 1.0.6: base points stay as they were (round(10 * level multiplier)).
+   Correct answers only also get a small speed bonus: up to 20% of that base, scaled by remaining time.
+   Wrong / skipped / timed-out answers get 0 and no bonus. Host-authoritative (phones never send points).
+   Track position still uses the number of correct answers, so a faster answer does not take a bigger step. */
+function scoreCorrect(ms, dur, mul) {
+  const base = Math.round(10 * mul);
+  const frac = dur > 0 ? Math.max(0, Math.min(1, (dur - Math.max(0, ms)) / dur)) : 0;
+  const bonus = Math.round(base * 0.2 * frac);
+  return { base, bonus, pts: base + bonus };
+}
 function hostAnswer(p, qi, a) {
   if (!H || !p || H.ph !== "q" || qi !== H.qi || p.ans[qi]) return;
   const q = H.qs[qi]; a = Number(a);
@@ -399,9 +445,9 @@ function hostAnswer(p, qi, a) {
   const ms = now() - H.t0; if (ms > H.dur + 1000) return;
   p.on = true; p.last = now();
   const ok = a === q.ans, L = levelOf(H.set.level);
-  let pts = 0;
-  if (ok) { pts = Math.round(10 * L.mul) + Math.round(5 * L.mul * Math.max(0, H.dur - ms) / H.dur); p.ok++; p.pts += pts; p.tsum += ms; }
-  p.ans[qi] = { a, ok, ms, pts };
+  let pts = 0, base = 0, bonus = 0;
+  if (ok) { ({ base, bonus, pts } = scoreCorrect(ms, H.dur, L.mul)); p.ok++; p.pts += pts; p.tsum += ms; }
+  p.ans[qi] = { a, ok, ms, pts, base, bonus };
   if ([...H.players.values()].filter((x) => x.on || x.local).every((x) => x.ans[qi])) H.phEnd = Math.min(H.phEnd, now() + 800);
   hostBroadcast(); hostView();
 }
@@ -425,7 +471,7 @@ function stateMsg() {
   const rank = new Map(ranked().map((p, i) => [p.cid, i + 1]));
   const pl = [...H.players.values()].sort((a, b) => a.lane - b.lane).map((p) => {
     const an = H.ph === "q" || H.ph === "rev" ? p.ans[H.qi] : null;
-    return [p.pid, p.name, p.ch, p.lane, p.ok, p.pts, p.on || p.local ? 1 : 0, an ? (an.skip ? 3 : an.ok ? 2 : 1) : 0, rank.get(p.cid), an ? an.a : -1, p.sk || 0];
+    return [p.pid, p.name, p.ch, p.lane, p.ok, p.pts, p.on || p.local ? 1 : 0, an ? (an.skip ? 3 : an.ok ? 2 : 1) : 0, rank.get(p.cid), an ? an.a : -1, p.sk || 0, an && an.ok ? (an.bonus || 0) : 0];
   });
   const m = { t: "st", ph: H.ph, code: H.code, mode: H.mode, set: { l: H.set.level, a: H.set.age, n: H.set.n, tm: H.set.time, sk: H.set.skip !== false }, n: H.set.n, qi: H.qi, race: H.race, pl, left: Math.max(0, H.phEnd - now()), dur: H.dur };
   if ((H.ph === "q" || H.ph === "rev") && H.qs[H.qi]) m.q = publicQ(H.qs[H.qi]);
@@ -557,17 +603,23 @@ function leaveAll() {
 /* ---------- m02 join with a room code ---------- */
 function joinScreen(code, err) {
   leaveAll();
+  let live = String(code || "").replace(/\D/g, "").slice(0, 6);
+  let liveErr = err || "";
+  let caret = live.length;
+  let codeOn = !err;
+  let joining = false;
   show("join", () => {
     const boxes = [0, 1, 2, 3, 4, 5].map((i) => `<span class="dg" data-i="${i}"></span>`).join("");
+    const spin = joining ? `<span class="join-spin" aria-hidden="true"></span>` : `${ico(FWD, 28, 3.2, "#fff")}`;
     stage.innerHTML = `<section class="scr on" id="s-join">${LOW ? "" : clouds([[250, 110, 110, 0.7], [900, 140, 150, 0.6]])}
       <div class="topbar"><div class="tb-r"><button class="iconbtn" id="bBack" aria-label="חזרה">${ico(BACK, 30, 3)}</button></div>${logo(MOBILE ? 30 : 40, 5, 3)}</div>
       <div style="position:absolute;top:${MOBILE ? 118 : 70}px;left:0;right:0;text-align:center"><div class="title" style="font-size:${MOBILE ? 36 : 48}px">הצטרפו למירוץ</div></div>
       <div class="card joinbox">
         <div style="font:800 22px var(--ui);display:flex;align-items:center;gap:8px">${ico("hash", 24, 2.8, "#22b573")}קוד החדר</div>
-        <div class="digits" translate="no">${boxes}<input id="codeIn" type="tel" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="קוד החדר" value="${esc(code || "")}"></div>
+        <div class="digits" translate="no">${boxes}<input id="codeIn" type="tel" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-label="קוד החדר" value="${esc(live)}"></div>
         <div class="joinhelp">את הקוד רואים על הלוח של המורה, או סרקו את ה-QR שעל המסך</div>
-        <div class="err" id="joinErr" style="text-align:center;margin-top:8px">${err ? esc(err) : ""}</div>
-        <button class="btn green mbtn" id="bJoin" style="margin-top:10px">הצטרף${ico(FWD, 28, 3.2, "#fff")}</button>
+        <div class="err" id="joinErr" style="text-align:center;margin-top:8px">${liveErr ? esc(liveErr) : ""}</div>
+        <button class="btn green mbtn" id="bJoin" style="margin-top:10px"${joining ? " disabled aria-busy=\"true\"" : ""}>${joining ? spin + "הצטרף" : "הצטרף" + spin}</button>
       </div>
       ${MOBILE && MH < 800 ? "" : `<div class="joinurl"><span class="hud" style="font-size:18px">${ico("link", 20, 2.8, "#2f7bff")}<span class="en fred" translate="no" style="font-weight:600">${esc(shortAddr())}</span></span></div>`}
       ${MOBILE ? `<svg class="home-ground" width="390" height="170" viewBox="0 0 390 170"><path d="M0 26 Q195 0 390 26 V170 H0Z" fill="#5cc43f" stroke="#2b2140" stroke-width="3"/><path d="M0 52 Q195 24 390 52 V170 H0Z" fill="#fff"/><path d="M0 58 Q195 30 390 58 V170 H0Z" fill="#f0623f"/>${[0, 1, 2].map((i) => `<path d="M0 ${80 + i * 26} Q195 ${52 + i * 27} 390 ${80 + i * 26}" fill="none" stroke="#fff" stroke-width="3"/>`).join("")}</svg>
@@ -575,13 +627,23 @@ function joinScreen(code, err) {
       ${credit()}
     </section>`;
     const inp = $("#codeIn");
-    const paint = () => { const v = inp.value.replace(/\D/g, "").slice(0, 6); inp.value = v; $$(".dg").forEach((d, i) => { d.textContent = v[i] || ""; d.classList.toggle("cur", i === v.length); }); };
-    const go = () => { const v = inp.value.replace(/\D/g, ""); if (v.length !== 6) { $("#joinErr").textContent = T_("קוד החדר הוא 6 ספרות"); return; } SFX.tap(); characterScreen({ code: v }); };
+    const paint = () => { live = (inp.value || "").replace(/\D/g, "").slice(0, 6); inp.value = live; $$(".dg").forEach((d, i) => { d.textContent = live[i] || ""; d.classList.toggle("cur", i === live.length); }); try { caret = inp.selectionStart; } catch (e) {} };
+    const go = () => {
+      paint();
+      if (joining) return;
+      if (live.length !== 6) { liveErr = T_("קוד החדר הוא 6 ספרות"); const e = $("#joinErr"); if (e) e.textContent = liveErr; return; }
+      joining = true; liveErr = "";
+      const btn = $("#bJoin");
+      if (btn) { btn.disabled = true; btn.setAttribute("aria-busy", "true"); btn.innerHTML = `<span class="join-spin" aria-hidden="true"></span>הצטרף`; }
+      SFX.tap(); characterScreen({ code: live });
+    };
     inp.oninput = paint; paint();
+    inp.onfocus = () => { codeOn = true; };
+    inp.onblur = () => { codeOn = false; try { caret = inp.selectionStart; } catch (e) {} };
     inp.onkeydown = (e) => { if (e.key === "Enter") go(); };
-    $("#bJoin").onclick = go;
     $("#bBack").onclick = () => homeScreen();
-    setTimeout(() => { try { inp.focus(); } catch (e) {} }, 50);
+    bindTap($("#bJoin"), go);
+    if (!joining && (codeOn || !liveErr)) setTimeout(() => { try { inp.focus(); const c = Math.max(0, Math.min(caret, inp.value.length)); if (inp.setSelectionRange) inp.setSelectionRange(c, c); } catch (e) {} }, 50);
   });
 }
 
@@ -591,6 +653,7 @@ function characterScreen(o) {
   let name = saved.name || "", sel = CH[saved.ch] ? saved.ch : "perah";
   try { if (!name && window.EnglishiaAuth && EnglishiaAuth.user) name = cleanName(EnglishiaAuth.user.displayName || EnglishiaAuth.user.username); } catch (e) {}
   const code = o.code || (H && H.code) || "";
+  let caret = (name || "").length, nameOn = false;
   show("char", () => {
     const idx = Math.max(0, CHARS.findIndex((c) => c.id === sel));
     const cards = CHARS.map((c, i) => `<button class="cc ${c.id === sel ? "sel" : ""}" style="--c:${c.shirt}" data-ch="${c.id}" aria-pressed="${c.id === sel}">${c.id === sel ? `<span class="okb">${ico("check", MOBILE ? 14 : 22, 3.6, "#fff")}</span>` : ""}<div class="cc-a">${front(c.id, i + 1, MOBILE ? 62 : 104)}</div><div class="cc-n" translate="no">${esc(c[LANG] || c.he)}</div></button>`).join("");
@@ -606,15 +669,19 @@ function characterScreen(o) {
       <button class="btn green readybtn" id="bReady">${ico("zap", 34, 2.6, "#fff", "#fff")}מוכנים לזנק!</button>
     </section>`;
     const inp = $("#nameIn");
-    inp.oninput = () => { const v = inp.value.replace(/[<>]/g, "").slice(0, 12); if (v !== inp.value) inp.value = v; name = v; $("#ptag").textContent = v || " "; $("#nameCnt").textContent = v.length + "/12"; };
+    inp.oninput = () => { const v = inp.value.replace(/[<>]/g, "").slice(0, 12); if (v !== inp.value) inp.value = v; name = v; const tag = $("#ptag"); if (tag) tag.textContent = v || " "; const cnt = $("#nameCnt"); if (cnt) cnt.textContent = v.length + "/12"; try { caret = inp.selectionStart; } catch (e) {} };
+    inp.onfocus = () => { nameOn = true; };
+    inp.onblur = () => { nameOn = false; try { caret = inp.selectionStart; } catch (e) {} };
     $$("[data-ch]").forEach((b) => (b.onclick = () => { sel = b.dataset.ch; SFX.tap(); name = inp.value; VIEW.render(); }));
     $("#bBack").onclick = () => { if (o.host) settingsScreen("online"); else joinScreen(code); };
-    $("#bReady").onclick = () => {
+    const goReady = () => {
       const nm = cleanName(inp.value);
-      if (!nm) { $("#charErr").textContent = T_("כתבו שם (עד 12 אותיות)"); inp.focus(); return; }
+      if (!nm) { const e = $("#charErr"); if (e) e.textContent = T_("כתבו שם (עד 12 אותיות)"); inp.focus(); return; }
       SFX.go(); LS.set("wr-me", { name: nm, ch: sel });
       if (o.host) hostJoinLocal(nm, sel); else playerJoin(code, nm, sel);
     };
+    bindTap($("#bReady"), goReady);
+    if (nameOn) { try { inp.focus(); const c = Math.max(0, Math.min(caret, inp.value.length)); if (inp.setSelectionRange) inp.setSelectionRange(c, c); } catch (e) {} }
   });
 }
 
@@ -804,7 +871,7 @@ function placeRunners(m) {
   const meP = m.pl.find((p) => p[0] === PS.pid && !projector);
   const base = Math.min(sp.base, (sp.bw / L) * 0.76), seen = new Set(), wk = Math.round(base);
   for (const p of m.pl) {
-    const [pid, name, ch, lane, ok, , on, , rk] = p; seen.add(pid);
+    const [pid, name, ch, lane, ok, , on, , rk, , , bonus] = p; seen.add(pid);
     const t = RACE.t0 + (1 - RACE.t0) * Math.min(1, ok / m.n), sc = T.sc(t), u = (lane + 0.5) / L;
     const w = base * sc, hh = w * 152 / 120, x = T.x(t, u), y = T.y(t);
     const me = !!meP && pid === meP[0];
@@ -829,7 +896,15 @@ function placeRunners(m) {
     tag.style.cssText = `--c:${shirt(ch)};font-size:${(ts * wk / w).toFixed(1)}px`;
     tag.className = "tag" + (showName ? "" : " mini");
     const h = `<b class="rk rk${rk}">${rk}</b>` + (showName ? `<span translate="no">${esc(name)}</span>` : "") + (me ? "<em>אני</em>" : "");
-    if (tag._h !== h || gained) { tag.innerHTML = h + (gained ? `<span class="plus">+${ok - r._ok}</span>` : ""); tag._h = h; }
+    if (tag._h !== h || gained) {
+      let extra = "";
+      if (gained) {
+        extra = (bonus > 0)
+          ? `<span class="plus spd">${ico("zap", 14, 2.8, "#fff")}<span>+${bonus} ${T_("מהירות")}</span></span>`
+          : `<span class="plus">+${ok - r._ok}</span>`;
+      }
+      tag.innerHTML = h + extra; tag._h = h;
+    }
     r._ok = ok;
   }
   for (const [pid, r] of RACE.runners) if (!seen.has(pid)) { r.remove(); RACE.runners.delete(pid); }
@@ -894,7 +969,7 @@ function raceUpdate(m, projector) {
     if (RACE.picked === -1 && st === 3) RACE.picked = -2;
     if (RACE.picked === -1 && meP[9] >= 0) RACE.picked = meP[9];
     $$(".ans").forEach((b) => { const i = +b.dataset.a; b.disabled = st > 0 || m.ph !== "q" || RACE.picked !== -1; b.classList.toggle("chosen", i === RACE.picked && RACE.picked >= 0); });
-    if (st && RACE.fbk !== key + st) { RACE.fbk = key + st; feedback(st === 3 ? "skip" : st === 2 ? "ok" : "no"); if (st === 2) SFX.ok(); else if (st === 1) SFX.no(); }
+    if (st && RACE.fbk !== key + st) { RACE.fbk = key + st; feedback(st === 3 ? "skip" : st === 2 ? "ok" : "no", st === 2 ? { bonus: meP[11] || 0 } : null); if (st === 2) SFX.ok(); else if (st === 1) SFX.no(); }
   }
   if (m.ph === "rev") {
     $$(".ans").forEach((b) => { const i = +b.dataset.a; b.disabled = true; b.classList.toggle("right", i === m.ok); b.classList.toggle("dim", i !== m.ok); });
@@ -945,10 +1020,11 @@ function pickAnswer(i) {
   if (PS.local && H) hostAnswer(H.players.get("host-" + CID), qi, i);
   else if (PS.net) { PS.net.send({ t: "ans", qi, a: i }); setTimeout(() => { if (RACE && RACE.picked === i && PS.st && PS.st.qi === qi && PS.st.ph === "q") { const me = PS.st.pl.find((p) => p[0] === PS.pid); if (me && !me[7]) PS.net.send({ t: "ans", qi, a: i }); } }, 1500); }
 }
-function feedback(kind) {
+function feedback(kind, extra) {
   let f = $("#fbk");
   if (!f) { f = document.createElement("div"); f.id = "fbk"; ($("#panel") || $("#s-race") || stage).appendChild(f); }
-  const txt = { ok: ico("check", 28, 3.4, "#fff") + "<span>נכון!</span>", no: ico("x", 28, 3.4, "#fff") + "<span>לא נכון</span>", wait: ico("timer", 26, 2.8, "#fff") + "<span>התשובה נשלחה</span>", late: ico("timer", 26, 2.8, "#fff") + "<span>נגמר הזמן</span>", skip: ico("skip-forward", 26, 2.6, "#fff") + "<span>דולג</span>" }[kind];
+  let txt = { ok: ico("check", 28, 3.4, "#fff") + "<span>נכון!</span>", no: ico("x", 28, 3.4, "#fff") + "<span>לא נכון</span>", wait: ico("timer", 26, 2.8, "#fff") + "<span>התשובה נשלחה</span>", late: ico("timer", 26, 2.8, "#fff") + "<span>נגמר הזמן</span>", skip: ico("skip-forward", 26, 2.6, "#fff") + "<span>דולג</span>" }[kind];
+  if (kind === "ok" && extra && extra.bonus > 0) txt += `<span class="spdchip">${ico("zap", 18, 2.6, "#fff")}<span>+${extra.bonus} ${T_("מהירות")}</span></span>`;
   f.className = "fbk " + (kind === "ok" ? "ok" : kind === "wait" ? "wait" : kind === "skip" ? "skip" : "no");
   f.innerHTML = txt;
   const pn = $("#panel");
@@ -1428,4 +1504,4 @@ fit();
 }
 window.addEventListener("pagehide", () => { try { if (PS.net) PS.net.send({ t: "bye" }); } catch (e) {} });
 // read-only status for the automated tests (nothing here can change a score)
-window.__WR = { get host() { return H ? { code: H.code, ph: H.ph, qi: H.qi, n: H.players.size, status: H.status, skip: H.set.skip !== false, ans: [...H.players.values()].map((p) => [p.pid, p.ans[H.qi] ? p.ans[H.qi].a : -1, p.ok, p.sk || 0, !!(p.ans[H.qi] && p.ans[H.qi].skip)]) } : null; }, get player() { return { pid: PS.pid, ph: PS.st && PS.st.ph, qi: PS.st && PS.st.qi, view: VIEW.name }; }, get joindock() { return !!(H && JOINDOCK_ON && document.getElementById("jdock")); } };
+window.__WR = { scoreCorrect, get host() { return H ? { code: H.code, ph: H.ph, qi: H.qi, n: H.players.size, status: H.status, skip: H.set.skip !== false, dur: H.dur, mul: levelOf(H.set.level).mul, level: H.set.level, correct: (H.ph === "q" || H.ph === "rev") && H.qs[H.qi] ? H.qs[H.qi].ans : -1, ans: [...H.players.values()].map((p) => { const an = p.ans[H.qi]; return { pid: p.pid, name: p.name, ok: p.ok, pts: p.pts, a: an ? an.a : -1, skip: !!(an && an.skip), last: an ? { ms: an.ms, pts: an.pts, base: an.base || 0, bonus: an.bonus || 0, ok: !!an.ok } : null }; }) } : null; }, get player() { return { pid: PS.pid, ph: PS.st && PS.st.ph, qi: PS.st && PS.st.qi, view: VIEW.name }; }, get joindock() { return !!(H && JOINDOCK_ON && document.getElementById("jdock")); } };
