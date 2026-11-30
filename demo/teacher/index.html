@@ -82,6 +82,32 @@
   #report-view th,#report-view td{text-align:right;padding:8px;border-bottom:1px solid var(--line)}
   .eng-tr-short{margin-top:6px;font-size:16px;color:var(--muted);line-height:1.4}
   header{padding-right:max(80px, env(safe-area-inset-right, 0px))}
+
+  #tab-reports .eng-rep-w, #tab-student .eng-rep-w{font-size:20px;line-height:1.5}
+  #tab-student .stu-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+  #tab-student .stu-stats, .stu-detail .stu-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:10px 0 16px}
+  #tab-student .stu-stats .stat, .stu-detail .stu-stats .stat{background:#fff;border:2px solid var(--line);border-radius:16px;padding:10px;text-align:center}
+  #tab-student .stu-stats .stat b, .stu-detail .stu-stats .stat b{display:block;font-size:26px}
+  #tab-student .activity, .stu-detail .activity{list-style:none;padding:0;margin:0}
+  #tab-student .activity li, .stu-detail .activity li{border-bottom:1px solid var(--line);padding:10px 0;font-size:20px}
+  #tab-student .activity .when, .stu-detail .activity .when{display:block;color:var(--muted);font-size:16px}
+  .report-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 16px}
+  tr[data-stu], .stu-card[data-stu], .list-card[data-stu], .rep-card[data-stu]{cursor:pointer}
+  tr[data-stu]:hover, .stu-card[data-stu]:hover, .list-card[data-stu]:hover, .rep-card[data-stu]:hover{background:#fff3d6}
+  .allg-tools{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 14px;align-items:center}
+  .allg-tools input, .allg-tools select{flex:1;min-width:180px;font:inherit;font-size:20px;padding:10px 12px;border:3px solid var(--line);border-radius:14px;background:#fff}
+  .allg-card{border:2px solid var(--line);border-radius:16px;padding:14px 16px;margin:10px 0;background:#fff;cursor:pointer}
+  .allg-card:hover{background:#fff3d6}
+  .allg-card h3{margin:0 0 8px;font-size:24px}
+  .allg-card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:18px}
+  .allg-card dt{color:var(--muted);font-weight:700}
+  .allg-card .code{font:800 22px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.12em;background:#fff3d6;border-radius:10px;padding:4px 8px}
+  .mgr-card{border:2px solid var(--line);border-radius:16px;padding:14px 16px;margin:10px 0;background:#fff}
+  .mgr-card h3{margin:0 0 8px;font-size:22px}
+  .perm-grid{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+  .perm-grid label{display:flex;align-items:flex-start;gap:10px;font-size:20px;line-height:1.35;cursor:pointer}
+  .perm-grid input{width:22px;height:22px;flex:none;margin-top:4px}
+  #mgr-form{margin-top:16px;border-top:2px solid var(--line);padding-top:16px}
   footer{text-align:center;color:var(--muted);font-size:16px;padding:8px 16px 24px}
 </style>
 </head>
@@ -109,6 +135,8 @@
       <button type="button" id="tab-students-btn" aria-selected="true" role="tab">התלמידים שלי <span class="n" id="n-students">0</span></button>
       <button type="button" id="tab-groups-btn" aria-selected="false" role="tab">קבוצות לימוד <span class="n" id="n-groups">0</span></button>
       <button type="button" id="tab-reports-btn" aria-selected="false" role="tab">דוחות ביצועים</button>
+      <button type="button" id="tab-allgroups-btn" class="hidden" aria-selected="false" role="tab">כל הקבוצות</button>
+      <button type="button" id="tab-managers-btn" class="hidden" aria-selected="false" role="tab">מנהלים</button>
     </div>
 
     <section class="card" id="tab-students">
@@ -172,12 +200,61 @@
       </div>
     </section>
 
+    <section class="card hidden" id="tab-student">
+      <div class="stu-head">
+        <div>
+          <button type="button" class="btn sec" id="stu-back">חזרה</button>
+          <h2 id="stu-title">דוח תלמיד/ה</h2>
+          <p class="hint" id="stu-sub"></p>
+        </div>
+      </div>
+      <div class="stu-stats" id="stu-stats"></div>
+      <div id="stu-report">טוען…</div>
+      <h3>היסטוריית פעילות</h3>
+      <p class="hint">הצטרפות לקבוצה מופיעה כשיש תיעוד. עזיבה בעבר לא תמיד נשמרה, ולכן ייתכן שחסרה.</p>
+      <div id="stu-activity"></div>
+    </section>
+
+    <section class="card hidden" id="tab-allgroups">
+      <h2>כל הקבוצות</h2>
+      <p class="hint">כל קבוצות הלימוד באתר. לחיצה על קבוצה פותחת את החברים ואת הדוחות.</p>
+      <div class="allg-tools">
+        <input type="search" id="allg-search" placeholder="חיפוש לפי שם קבוצה" aria-label="חיפוש לפי שם קבוצה">
+        <select id="allg-teacher" aria-label="סינון לפי מורה"><option value="">כל המורים</option></select>
+        <select id="allg-sort" aria-label="מיון">
+          <option value="date-desc">תאריך: מהחדש לישן</option>
+          <option value="date-asc">תאריך: מהישן לחדש</option>
+          <option value="name">שם הקבוצה</option>
+          <option value="students">מספר תלמידים</option>
+          <option value="teacher">שם המורה</option>
+        </select>
+      </div>
+      <div id="allg-list">טוען…</div>
+    </section>
+
+    <section class="card hidden" id="tab-managers">
+      <h2>מנהלים והרשאות</h2>
+      <p class="hint">מינוי מנהלים והרשאות מותאמות — רק לבעל האתר. משתמשים במערכת ההרשאות הקיימת, בלי דרגות חדשות.</p>
+      <div id="mgr-list">טוען…</div>
+      <form id="mgr-form">
+        <h3 id="mgr-form-title">מינוי מנהל/ת</h3>
+        <label class="hint" for="mgr-who">שם משתמש או שם תצוגה</label>
+        <input type="text" id="mgr-who" maxlength="40" placeholder="שם משתמש" autocomplete="off">
+        <input type="hidden" id="mgr-uid">
+        <div class="perm-grid" id="mgr-perms"></div>
+        <div class="row">
+          <button type="submit" class="btn ok" id="mgr-save">שמירת הרשאות</button>
+          <button type="button" class="btn sec" id="mgr-cancel">ביטול</button>
+        </div>
+      </form>
+    </section>
+
     <p id="msg" role="status"></p>
   </div>
 </main>
-<footer>Englishia · Amir Khoury · Demo version 1.4.4.1 · דף המורה. <span lang="he">גרסת ניסיון · ניהול תלמידים וקבוצות לימוד.</span></footer>
+<footer>Englishia · Amir Khoury · Demo version 1.4.5 · דף המורה. <span lang="he">גרסת ניסיון · ניהול תלמידים וקבוצות לימוד.</span></footer>
 <script src="../js/englishia-auth.js?v=12.9"></script>
-<script src="../js/teacher-role.js?v=1.4.4.1"></script>
-<script src="page.js?v=1.4.4"></script>
+<script src="../js/teacher-role.js?v=1.4.5"></script>
+<script src="page.js?v=1.4.5"></script>
 </body>
 </html>

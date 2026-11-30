@@ -160,7 +160,7 @@
 </script>
 <script src="../js/englishia-auth.js?v=12.9"></script>
 <script src="../js/bug-report.js?v=1.5"></script>
-<script src="../js/teacher-role.js?v=1.4.4.1"></script>
+<script src="../js/teacher-role.js?v=1.4.5"></script>
 <script>
 (function () {
   "use strict";
@@ -199,6 +199,10 @@
   function isOpen(r) { return r && r.status !== "done"; }
   function catOf(r) { return isTeacher(r) ? "teachers" : "bugs"; }
   var cat = "all";
+  try {
+    var qc = new URLSearchParams(location.search).get("cat") || "";
+    if (qc === "teachers" || qc === "bugs" || qc === "all") cat = qc;
+  } catch (eCat) {}
   function ico(name) {
     var p = {
       bug: '<path d="M8 6L5 3M16 6l3-3M8 18l-3 3M16 18l3 3"/><rect x="7" y="7" width="10" height="10" rx="4"/><path d="M12 7V4M4 12h3M17 12h3M12 12v5"/>',

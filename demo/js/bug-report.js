@@ -1076,6 +1076,9 @@
     if (n > 99) return "99+";
     return String(n);
   }
+  var lastBugCount = 0;
+  var lastTeacherCount = 0;
+  var countListeners = [];
   function badgeTargets(el) {
     if (el) return [el];
     var out = [];
@@ -1087,51 +1090,95 @@
     } catch (e) {}
     return out;
   }
+  function teacherBadgeTargets() {
+    var out = [];
+    var t = $("teachers-tab-badge"); if (t) out.push(t);
+    try {
+      var extras = document.querySelectorAll("[data-eng-tr-req-badge]");
+      for (var i = 0; i < extras.length; i++) out.push(extras[i]);
+    } catch (e) {}
+    return out;
+  }
+  function paintCountBadge(node, n) {
+    if (!node) return;
+    var text = formatBadge(n);
+    if (!text) { node.hidden = true; node.classList.remove("on"); node.textContent = ""; }
+    else { node.hidden = false; node.classList.add("on"); node.textContent = text; }
+  }
+  function emitCounts() {
+    var payload = { bugs: lastBugCount, teachers: lastTeacherCount };
+    for (var i = 0; i < countListeners.length; i++) {
+      try { countListeners[i](payload); } catch (e) {}
+    }
+    try {
+      document.dispatchEvent(new CustomEvent("eng-br-counts", { detail: payload }));
+    } catch (e2) {}
+  }
   function setBadge(n, el) {
     lastOpenCount = Math.max(0, Math.floor(+n || 0));
-    var text = formatBadge(lastOpenCount);
+    lastBugCount = lastOpenCount;
     var els = badgeTargets(el);
-    for (var j = 0; j < els.length; j++) {
-      var node = els[j];
-      if (!node) continue;
-      if (!text) { node.hidden = true; node.classList.remove("on"); node.textContent = ""; }
-      else { node.hidden = false; node.classList.add("on"); node.textContent = text; }
-    }
+    for (var j = 0; j < els.length; j++) paintCountBadge(els[j], lastBugCount);
   }
-  function fallbackOpenCount(F, db) {
+  function setTeacherBadge(n) {
+    lastTeacherCount = Math.max(0, Math.floor(+n || 0));
+    var els = teacherBadgeTargets();
+    for (var j = 0; j < els.length; j++) paintCountBadge(els[j], lastTeacherCount);
+  }
+  function isOpenReport(d) {
+    d = d || {};
+    return d.status ? (d.status === "open") : (d.handled !== true);
+  }
+  function fallbackOpenCounts(F, db) {
     var q = F.query(F.collection(db, "bugReports"), F.orderBy("createdAt", "desc"), F.limit(200));
     return F.getDocs(q).then(function (snap) {
-      var n = 0;
+      var bugs = 0, teachers = 0;
       snap.forEach(function (doc) {
         var d = doc.data() || {};
-        var open = d.status ? (d.status === "open") : (d.handled !== true);
-        if (open) n++;
+        if (!isOpenReport(d)) return;
+        if (isTeacherSignup(d)) teachers++;
+        else bugs++;
       });
-      return n;
+      return { bugs: bugs, teachers: teachers };
     });
   }
-  function fetchOpenCount() {
-    if (!isOwnerUser()) return Promise.resolve(0);
+  function fetchOpenCounts() {
+    if (!isOwnerUser()) return Promise.resolve({ bugs: 0, teachers: 0 });
     countQueries += 1;
-    if (mockOpenCount != null) return Promise.resolve(mockOpenCount);
-    if (typeof mockCountFn === "function") return Promise.resolve(mockCountFn());
+    if (typeof mockCountFn === "function") {
+      return Promise.resolve(mockCountFn()).then(function (v) {
+        if (v && typeof v === "object") return { bugs: +v.bugs || 0, teachers: +v.teachers || 0 };
+        return { bugs: +v || 0, teachers: 0 };
+      });
+    }
+    if (mockOpenCount != null || mockTeacherCount != null) {
+      return Promise.resolve({
+        bugs: mockOpenCount == null ? 0 : +mockOpenCount || 0,
+        teachers: mockTeacherCount == null ? 0 : +mockTeacherCount || 0
+      });
+    }
     return getDbForUser().then(function (ctx) {
-      var F = ctx.F, db = ctx.db;
-      var col = F.collection(db, "bugReports");
-      if (F.getCountFromServer && F.where) {
-        var q = F.query(col, F.where("status", "==", "open"));
-        return F.getCountFromServer(q).then(function (snap) {
-          var n = snap && snap.data ? snap.data().count : null;
-          if (typeof n !== "number" || n < 0) return fallbackOpenCount(F, db);
-          return n;
-        }).catch(function () { return fallbackOpenCount(F, db); });
-      }
-      return fallbackOpenCount(F, db);
-    }).catch(function () { return lastOpenCount; });
+      return fallbackOpenCounts(ctx.F, ctx.db);
+    }).catch(function () { return { bugs: lastBugCount, teachers: lastTeacherCount }; });
+  }
+  var mockTeacherCount = null;
+  function fetchOpenCount() {
+    return fetchOpenCounts().then(function (c) { return c.bugs; });
   }
   function refreshCount() {
-    if (!isOwnerUser()) { setBadge(0); return Promise.resolve(0); }
-    return fetchOpenCount().then(function (n) { setBadge(n); return n; });
+    if (!isOwnerUser()) {
+      setBadge(0);
+      setTeacherBadge(0);
+      emitCounts();
+      return Promise.resolve(0);
+    }
+    return fetchOpenCounts().then(function (c) {
+      setBadge(c.bugs);
+      setTeacherBadge(c.teachers);
+      lastOpenCount = c.bugs;
+      emitCounts();
+      return c.bugs;
+    });
   }
   function startCountWatch() {
     if (!isOwnerUser()) return;
@@ -1163,6 +1210,12 @@
       tab.hidden = !owner;
       tab.classList.toggle("hidden", !owner);
       tab.classList.toggle("show", !!owner);
+    }
+    var ttab = $("teachers-tab");
+    if (ttab) {
+      ttab.hidden = !owner;
+      ttab.classList.toggle("hidden", !owner);
+      ttab.classList.toggle("show", !!owner);
     }
     if (owner) startCountWatch();
     else { stopCountWatch(); setBadge(0); }
@@ -1213,13 +1266,17 @@
       if ("list" in opts) mockList = opts.list || null;
       if ("isOwner" in opts) mockOwner = opts.isOwner == null ? null : !!opts.isOwner;
       if ("openCount" in opts) mockOpenCount = (opts.openCount == null) ? null : opts.openCount;
+      if ("teacherCount" in opts) mockTeacherCount = (opts.teacherCount == null) ? null : opts.teacherCount;
       if ("count" in opts) mockCountFn = opts.count || null;
       if (opts.resetQueries) countQueries = 0;
       applyOwnerChrome();
     },
     placeButton: placeButton,
     adminBugsUrl: adminBugsUrl,
-    openCount: function () { return lastOpenCount; },
+    openCount: function () { return lastBugCount; },
+    openBugCount: function () { return lastBugCount; },
+    openTeacherCount: function () { return lastTeacherCount; },
+    onCounts: function (cb) { if (typeof cb === "function") countListeners.push(cb); },
     countQueries: function () { return countQueries; },
     refreshCount: refreshCount,
     snapTargetFrom: snapTargetFrom,

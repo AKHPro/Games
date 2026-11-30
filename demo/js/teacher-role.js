@@ -6,7 +6,7 @@
 */
 (function (global) {
   "use strict";
-  var VERSION = "1.4.4.1";
+  var VERSION = "1.4.5";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var TITLE = "מורה";
   var PROTECTED_RANK_UIDS = {
@@ -269,23 +269,17 @@
         box.appendChild(hold);
       }
       var extra = "";
-      if (asProfile && isAccountProfileBox(box) && !state.staff && !state.approved) {
-        if (state.pending) {
-          extra += '<p class="eng-tr-req-status">ההרשמה כמורה ממתינה לאישור.</p>';
-        } else {
-          extra += '<button type="button" class="eng-tr-request">' + svg("users") + "<span>" +
-            (state.rejected ? "שליחה מחדש של בקשת מורה" : "בקש הרשאת מורה") + "</span></button>";
-        }
+      var profile = asProfile && isAccountProfileBox(box);
+      if (profile && state.pending && !state.staff && !state.approved) {
+        extra += '<p class="eng-tr-req-status">ההרשמה כמורה ממתינה לאישור.</p>';
       }
-      if (asProfile && state.myTeachers && state.myTeachers.length) {
+      if (profile && state.myTeachers && state.myTeachers.length) {
         extra += '<div class="eng-tr-teachers"><strong>המורים שלי</strong><ul>' +
-          state.myTeachers.map(function (t) { return "<li>" + escapeHtml(t.name || t.uid) + "</li>"; }).join("") +
+          state.myTeachers.map(function (t) { return "<li>" + escapeHtml(displayTeacherName(t)) + "</li>"; }).join("") +
           "</ul></div>";
       }
-      /* 1.3: write only when the content changes. Rewriting innerHTML on every
-         body mutation re-triggered this observer forever and froze the page
-         as soon as the profile / admin box opened. */
-      var next = html + (canHost() ? link : "") + extra;
+      /* Profile keeps info only. Actions (דף המורה, ניהול, בקשת מורה, הצטרפות…) live in the hamburger. */
+      var next = profile ? extra : (html + extra);
       if (hold._engTrHtml !== next) {
         hold._engTrHtml = next;
         hold.innerHTML = next;
@@ -297,6 +291,71 @@
   function escapeHtml(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
       return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c];
+    });
+  }
+  function looksLikeUid(s) {
+    s = String(s || "").trim();
+    return !s || (s.length >= 20 && /^[A-Za-z0-9]+$/.test(s));
+  }
+  function displayTeacherName(t, fallback) {
+    t = t || {};
+    var id = t.uid || t.id || "";
+    var n = String(t.displayName || t.teacherName || t.name || t.username || "").trim();
+    if (!n || n === id || looksLikeUid(n)) return fallback || "מורה";
+    return n;
+  }
+  function resolveTeacherNames(list) {
+    list = (list || []).map(function (t) { return t || {}; });
+    var named = list.map(function (t) {
+      return { uid: t.uid || t.id || "", name: displayTeacherName(t, ""), username: t.username || "", grantedAt: t.grantedAt || t.approvedAt || t.createdAt || 0, displayName: displayTeacherName(t, "") };
+    });
+    var need = named.filter(function (t) { return t.uid && (!t.name || looksLikeUid(t.name)); });
+    if (!need.length) {
+      named.forEach(function (t) { if (!t.name) t.name = "מורה"; t.displayName = t.name; });
+      return Promise.resolve(named);
+    }
+    var m = mock();
+    if (m) {
+      var dir = m.directory || [], approved = m.approvedTeachers || [];
+      named.forEach(function (t) {
+        if (t.name && !looksLikeUid(t.name)) return;
+        var hit = dir.concat(approved).filter(function (x) { return x && x.uid === t.uid; })[0];
+        t.name = displayTeacherName(hit || t, "מורה");
+        t.displayName = t.name;
+        if (hit && hit.username) t.username = hit.username;
+      });
+      return Promise.resolve(named);
+    }
+    return fb().then(function (ctx) {
+      if (!ctx) {
+        named.forEach(function (t) { if (!t.name) t.name = "מורה"; t.displayName = t.name; });
+        return named;
+      }
+      var F = ctx.F, db = ctx.db;
+      return Promise.all(named.map(function (t) {
+        if (t.name && !looksLikeUid(t.name)) return t;
+        return Promise.all([
+          F.getDoc(F.doc(db, "userDirectory", t.uid)).catch(function () { return null; }),
+          F.getDoc(F.doc(db, "teachers", t.uid)).catch(function () { return null; })
+        ]).then(function (r) {
+          var dir = r[0] && r[0].exists && r[0].exists() ? (r[0].data() || {}) : {};
+          var te = r[1] && r[1].exists && r[1].exists() ? (r[1].data() || {}) : {};
+          t.username = t.username || dir.username || "";
+          t.grantedAt = t.grantedAt || te.grantedAt || te.approvedAt || 0;
+          t.name = displayTeacherName({
+            uid: t.uid,
+            displayName: dir.displayName,
+            username: dir.username,
+            teacherName: te.teacherName || te.name,
+            name: te.name
+          }, "מורה");
+          t.displayName = t.name;
+          return t;
+        });
+      }));
+    }).catch(function () {
+      named.forEach(function (t) { if (!t.name) t.name = "מורה"; t.displayName = t.name; });
+      return named;
     });
   }
 
@@ -329,8 +388,12 @@
       state.ready = true;
       applyHostClass();
       paintMenuExtras();
-      emit();
-      return Promise.resolve(state);
+      return resolveTeacherNames(state.myTeachers).then(function (named) {
+        state.myTeachers = named;
+        paintMenuExtras();
+        emit();
+        return state;
+      });
     }
     var u = currentUser();
     var staff = isStaff();
@@ -365,14 +428,20 @@
         state.rejected = !tdoc && req && req.status === "rejected";
         state.pending = !tdoc && !state.rejected && (requestedRoleOf(u) === "teacher" || (req && req.status === "pending"));
         state.canHost = !!(staff || state.approved);
-        state.myTeachers = links.map(function (x) { return { uid: x.uid, name: x.name || "" }; });
+        state.myTeachers = links.map(function (x) {
+          return { uid: x.uid, name: x.teacherName || x.name || x.displayName || "", username: x.username || "" };
+        });
         state.ready = true;
         applyHostClass(); paintMenuExtras();
         syncDirectory(ctx, u);
         if (state.pending) ensurePendingRequest(ctx, u);
         injectAdminTeachers();
-        emit();
-        return state;
+        return resolveTeacherNames(state.myTeachers).then(function (named) {
+          state.myTeachers = named;
+          paintMenuExtras();
+          emit();
+          return state;
+        });
       });
     }).catch(function () {
       state.canHost = staff; state.ready = true; applyHostClass(); paintMenuExtras(); emit();
@@ -586,11 +655,13 @@
           var gs = r[2] && r[2].exists && r[2].exists() ? r[2].data() : {};
           var total = rank.total != null ? Number(rank.total) : (gs.t != null ? Number(gs.t) : 0);
           var title = (rank.customName || "").trim();
+          var seconds = gs.tt != null ? Number(gs.tt) : (gs.totalSeconds != null ? Number(gs.totalSeconds) : 0);
           return {
             uid: uid,
             displayName: dir.displayName || gs.name || "",
             username: dir.username || "",
             total: total,
+            seconds: seconds,
             customName: title,
             rankLabel: title || ""
           };
@@ -917,6 +988,27 @@
     }).catch(function (e) { return Promise.reject(tagErr(e)); });
   }
 
+  function listAllApprovedTeachers() {
+    var m = mock();
+    if (m && m.approvedTeachers) {
+      return resolveTeacherNames((m.approvedTeachers || []).map(function (x) {
+        return { uid: x.uid, displayName: x.displayName || x.name || "", username: x.username || "", grantedAt: x.grantedAt || x.approvedAt || 0 };
+      }));
+    }
+    return fb().then(function (ctx) {
+      if (!ctx) return [];
+      var F = ctx.F, db = ctx.db;
+      return F.getDocs(F.collection(db, "teachers")).then(function (snap) {
+        var docs = [];
+        snap.forEach(function (s) {
+          var d = s.data() || {};
+          docs.push({ uid: s.id, name: d.name || d.teacherName || "", teacherName: d.teacherName || d.name || "", grantedAt: d.grantedAt || d.approvedAt || 0 });
+        });
+        return resolveTeacherNames(docs);
+      });
+    }).catch(function (e) { return Promise.reject(tagErr(e)); });
+  }
+
   function addCoTeacher(groupId, teacherUid) {
     var m = mock();
     if (m && m.onAddCoTeacher) { m.onAddCoTeacher(groupId, teacherUid); return Promise.resolve(); }
@@ -1162,70 +1254,99 @@
   var shellReady = false;
 
   function injectCss144() {
-    if (document.getElementById("eng-teacher-role-css-144")) return;
-    var s = document.createElement("style");
-    s.id = "eng-teacher-role-css-144";
+    var s = document.getElementById("eng-teacher-role-css-145") || document.getElementById("eng-teacher-role-css-144");
+    if (!s) {
+      s = document.createElement("style");
+      (document.head || document.documentElement).appendChild(s);
+    }
+    s.id = "eng-teacher-role-css-145";
+    /* Self-contained drawer CSS (prefix #eng-tr-shell) so page styles cannot restyle the menu. */
+    var FNT = "'Segoe UI','Noto Sans Hebrew',Arial,sans-serif";
     s.textContent =
-      "#eng-tr-ham{position:fixed;top:max(10px,env(safe-area-inset-top,0px));right:max(10px,env(safe-area-inset-right,0px));z-index:2147481500;"
-      + "width:48px;height:48px;padding:0;margin:0;border:0;border-radius:14px;cursor:pointer;"
-      + "background:rgba(28,22,18,.94);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35);"
-      + "display:flex;align-items:center;justify-content:center;overflow:visible !important;"
-      + "-webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none}"
-      + "#eng-tr-ham:hover,#eng-tr-ham:focus-visible{background:#1c1612;outline:2px solid #ffd43b;outline-offset:2px}"
-      + "#eng-tr-ham svg{width:28px;height:28px;display:block;pointer-events:none}"
-      + "#eng-tr-ham .eng-br-count-badge,#eng-tr-menu .eng-br-count-badge{"
-      + "position:absolute;top:-6px;left:-6px;right:auto;z-index:2;"
-      + "min-width:22px;height:22px;padding:0 6px;border-radius:11px;"
-      + "background:#ff3b30;color:#fff;-webkit-text-fill-color:#fff;"
-      + "font:700 12px/18px -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;"
-      + "text-align:center;border:2px solid #1c1612;box-sizing:border-box;"
-      + "pointer-events:none;display:none}"
-      + "#eng-tr-ham .eng-br-count-badge.on,#eng-tr-menu .eng-br-count-badge.on{display:inline-block}"
-      + "#eng-tr-menu .eng-tr-item-badge-wrap{position:relative;display:inline-flex;align-items:center;gap:10px}"
-      + "#eng-tr-menu .eng-br-count-badge{top:-8px;left:auto;right:-18px}"
-      + "#eng-tr-layer{position:fixed;inset:0;z-index:2147481600;display:none}"
-      + "#eng-tr-layer.open{display:block}"
-      + "#eng-tr-backdrop{position:absolute;inset:0;background:rgba(8,8,10,.55)}"
-      + "#eng-tr-menu{position:absolute;top:0;right:0;bottom:0;width:min(360px,100%);background:#fffaf0;color:#1d1a16;"
-      + "direction:rtl;font:700 22px/1.35 'Segoe UI','Noto Sans Hebrew',Arial,sans-serif;"
-      + "padding:max(16px,env(safe-area-inset-top,0px)) 16px max(16px,env(safe-area-inset-bottom,0px));"
-      + "box-shadow:-8px 0 24px rgba(0,0,0,.2);overflow:auto;display:flex;flex-direction:column;gap:8px}"
-      + "#eng-tr-menu h2{margin:8px 0 12px;font-size:26px}"
-      + "#eng-tr-menu .eng-tr-item,#eng-tr-menu a.eng-tr-item{display:flex;align-items:center;justify-content:flex-start;"
-      + "min-height:52px;padding:12px 16px;border:0;border-radius:14px;background:#fff;color:#1d1a16;"
-      + "font:800 20px/1.3 inherit;text-decoration:none;cursor:pointer;text-align:right;width:100%;box-sizing:border-box;"
-      + "box-shadow:inset 0 0 0 2px #e6d8be}"
-      + "#eng-tr-menu .eng-tr-item:hover,#eng-tr-menu a.eng-tr-item:hover{background:#fff3d6}"
-      + "#eng-tr-menu .eng-tr-item[hidden],#eng-tr-menu a.eng-tr-item[hidden]{display:none !important}"
-      + ".eng-tr-modal{position:absolute;inset:0;display:none;align-items:center;justify-content:center;"
-      + "padding:max(12px,env(safe-area-inset-top,0px)) 12px max(12px,env(safe-area-inset-bottom,0px));direction:rtl}"
-      + ".eng-tr-modal.open{display:flex}"
-      + ".eng-tr-card{background:#fffaf0;color:#1d1a16;width:min(560px,100%);max-height:100%;overflow:auto;"
-      + "border-radius:20px;padding:18px 16px 20px;box-shadow:0 12px 40px rgba(0,0,0,.25);"
-      + "font:20px/1.45 'Segoe UI','Noto Sans Hebrew',Arial,sans-serif}"
-      + ".eng-tr-card h2{margin:0 0 12px;font-size:26px}"
-      + ".eng-tr-card .eng-tr-close{min-height:48px;padding:10px 16px;border:0;border-radius:14px;background:#1d1a16;color:#fff;font:800 18px inherit;cursor:pointer}"
-      + ".eng-tr-card input[type=text],.eng-tr-card input[type=tel]{width:100%;box-sizing:border-box;min-height:52px;padding:10px 14px;border:3px solid #d9c9a8;border-radius:14px;font:800 22px inherit;text-align:center;letter-spacing:.12em}"
-      + ".eng-tr-card .eng-tr-go{min-height:52px;width:100%;margin:10px 0;border:0;border-radius:14px;background:#ef8f1e;color:#fff;font:800 22px inherit;cursor:pointer;box-shadow:0 3px 0 #a85d0b}"
-      + ".eng-tr-card .eng-tr-go:disabled{opacity:.6;cursor:not-allowed;box-shadow:none}"
-      + ".eng-tr-nitem{border:2px solid #e6d8be;border-radius:16px;padding:12px 14px;margin:10px 0;background:#fff}"
-      + ".eng-tr-nitem .who{font-weight:800;font-size:22px}"
-      + ".eng-tr-nitem .meta{color:#5b5348;font-size:16px;margin-top:4px}"
-      + ".eng-tr-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}"
-      + ".eng-tr-actions button{flex:1;min-height:48px;border:0;border-radius:14px;font:800 18px inherit;cursor:pointer}"
-      + ".eng-tr-ok{background:#165d12;color:#fff}"
-      + ".eng-tr-no{background:#8a1c12;color:#fff}"
-      + ".eng-tr-set row,.eng-tr-set .row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0;min-height:52px}"
-      + ".eng-tr-set button.opt{min-height:48px;padding:8px 14px;border:2px solid #d9c9a8;border-radius:12px;background:#fff;font:800 18px inherit;cursor:pointer}"
-      + ".eng-tr-set button.opt.on{background:#1d1a16;color:#fff;border-color:#1d1a16}"
+      "#eng-tr-shell{all:initial;position:static;direction:rtl !important;"
+      + "font-family:" + FNT + " !important;font-size:22px !important;line-height:1.35 !important;color:#1d1a16 !important;text-align:right !important}"
+      + "#eng-tr-shell *,#eng-tr-shell *::before,#eng-tr-shell *::after{box-sizing:border-box !important;}"
+      + "#eng-tr-shell button,#eng-tr-shell a,#eng-tr-shell input,#eng-tr-shell h2,#eng-tr-shell p,#eng-tr-shell span,#eng-tr-shell nav,#eng-tr-shell div{"
+      + "font-family:" + FNT + " !important;letter-spacing:normal !important;text-transform:none !important;}"
+      + "#eng-tr-shell #eng-tr-ham{all:unset;position:fixed !important;top:max(10px,env(safe-area-inset-top,0px)) !important;right:max(10px,env(safe-area-inset-right,0px)) !important;left:auto !important;bottom:auto !important;"
+      + "z-index:2147484000 !important;width:48px !important;height:48px !important;min-width:48px !important;min-height:48px !important;"
+      + "padding:0 !important;margin:0 !important;border:0 !important;border-radius:14px !important;cursor:pointer !important;"
+      + "background:rgba(28,22,18,.94) !important;color:#fff !important;-webkit-text-fill-color:#fff !important;"
+      + "box-shadow:0 2px 10px rgba(0,0,0,.35) !important;display:flex !important;align-items:center !important;justify-content:center !important;"
+      + "overflow:visible !important;-webkit-tap-highlight-color:transparent !important;touch-action:manipulation !important;user-select:none !important;"
+      + "-webkit-appearance:none !important;appearance:none !important}"
+      + "#eng-tr-shell #eng-tr-ham:hover,#eng-tr-shell #eng-tr-ham:focus-visible{background:#1c1612 !important;outline:2px solid #ffd43b !important;outline-offset:2px !important}"
+      + "#eng-tr-shell #eng-tr-ham svg{width:28px !important;height:28px !important;display:block !important;pointer-events:none !important;flex:none !important;fill:none !important;stroke:currentColor !important}"
+      + "#eng-tr-shell #eng-tr-ham .eng-br-count-badge,#eng-tr-shell #eng-tr-menu .eng-br-count-badge{"
+      + "position:absolute !important;top:-6px !important;left:-6px !important;right:auto !important;z-index:2 !important;"
+      + "min-width:22px !important;height:22px !important;padding:0 6px !important;border-radius:11px !important;"
+      + "background:#ff3b30 !important;color:#fff !important;-webkit-text-fill-color:#fff !important;"
+      + "font:700 12px/18px " + FNT + " !important;text-align:center !important;border:2px solid #1c1612 !important;"
+      + "box-sizing:border-box !important;pointer-events:none !important;display:none !important}"
+      + "#eng-tr-shell #eng-tr-ham .eng-br-count-badge.on,#eng-tr-shell #eng-tr-menu .eng-br-count-badge.on{display:inline-block !important}"
+      + "#eng-tr-shell #eng-tr-menu .eng-tr-item-badge-wrap{position:relative !important;display:inline-flex !important;align-items:center !important;gap:10px !important;color:inherit !important;font:inherit !important}"
+      + "#eng-tr-shell #eng-tr-menu .eng-br-count-badge{top:-8px !important;left:auto !important;right:-18px !important}"
+      + "#eng-tr-shell #eng-tr-layer{position:fixed !important;inset:0 !important;z-index:2147484100 !important;display:none !important;margin:0 !important;padding:0 !important}"
+      + "#eng-tr-shell #eng-tr-layer.open{display:block !important}"
+      + "#eng-tr-shell #eng-tr-backdrop{position:absolute !important;inset:0 !important;background:rgba(8,8,10,.55) !important;margin:0 !important;border:0 !important}"
+      + "#eng-tr-shell #eng-tr-menu{all:unset;position:absolute !important;top:0 !important;right:0 !important;bottom:0 !important;left:auto !important;"
+      + "width:min(360px,100%) !important;max-width:360px !important;background:#fffaf0 !important;color:#1d1a16 !important;-webkit-text-fill-color:#1d1a16 !important;"
+      + "direction:rtl !important;font:700 22px/1.35 " + FNT + " !important;text-align:right !important;"
+      + "padding:max(16px,env(safe-area-inset-top,0px)) 16px max(16px,env(safe-area-inset-bottom,0px)) !important;"
+      + "box-shadow:-8px 0 24px rgba(0,0,0,.2) !important;overflow:auto !important;display:flex !important;flex-direction:column !important;gap:8px !important;"
+      + "box-sizing:border-box !important}"
+      + "#eng-tr-shell #eng-tr-menu h2{all:unset;display:block !important;margin:8px 0 12px !important;font:800 26px/1.3 " + FNT + " !important;color:#1d1a16 !important;text-align:right !important}"
+      + "#eng-tr-shell #eng-tr-menu button.eng-tr-item,#eng-tr-shell #eng-tr-menu a.eng-tr-item{"
+      + "all:unset;display:flex !important;align-items:center !important;justify-content:flex-start !important;gap:12px !important;"
+      + "min-height:56px !important;padding:12px 16px !important;margin:0 !important;border:0 !important;border-radius:14px !important;"
+      + "background:#fff !important;color:#1d1a16 !important;-webkit-text-fill-color:#1d1a16 !important;"
+      + "font:800 22px/1.35 " + FNT + " !important;text-decoration:none !important;cursor:pointer !important;text-align:right !important;"
+      + "width:100% !important;box-sizing:border-box !important;direction:rtl !important;"
+      + "box-shadow:inset 0 0 0 2px #e6d8be !important;-webkit-appearance:none !important;appearance:none !important}"
+      + "#eng-tr-shell #eng-tr-menu button.eng-tr-item:hover,#eng-tr-shell #eng-tr-menu a.eng-tr-item:hover{background:#fff3d6 !important}"
+      + "#eng-tr-shell #eng-tr-menu .eng-tr-item[hidden]{display:none !important}"
+      + "#eng-tr-shell #eng-tr-menu .eng-tr-item svg{width:26px !important;height:26px !important;flex:none !important;display:block !important;pointer-events:none !important}"
+      + "#eng-tr-shell #eng-tr-menu .eng-tr-item.eng-tr-logout{background:#8a1c12 !important;color:#fff !important;-webkit-text-fill-color:#fff !important;box-shadow:none !important}"
+      + "#eng-tr-shell #eng-tr-menu .eng-tr-item.eng-tr-logout:hover{background:#6e1510 !important}"
+      + "html.eng-tr-menu-ready .eng-menu,html.eng-tr-menu-ready #eng-br-btn,html.eng-tr-menu-ready #eng-br-root{display:none !important;visibility:hidden !important}"
+      + ".eng-box.eng-tr-profile-info .eng-row,[data-eng-profile-actions],"
+      + ".eng-box.eng-tr-profile-info [data-eng='lb'],"
+      + ".eng-box.eng-tr-profile-info [data-eng='name'],"
+      + ".eng-box.eng-tr-profile-info [data-eng='pass'],"
+      + ".eng-box.eng-tr-profile-info [data-eng='adm'],"
+      + ".eng-box.eng-tr-profile-info [data-eng='out'],"
+      + ".eng-box.eng-tr-profile-info [data-eng='admin'],"
+      + ".eng-box.eng-tr-profile-info #eng-tr-profile-join,"
+      + ".eng-box.eng-tr-profile-info .eng-tr-link,"
+      + ".eng-box.eng-tr-profile-info a.eng-tr-link,"
+      + ".eng-box.eng-tr-profile-info .eng-tr-request{display:none !important}"
+      + "#eng-tr-shell .eng-tr-modal{position:absolute !important;inset:0 !important;display:none !important;align-items:center !important;justify-content:center !important;"
+      + "padding:max(12px,env(safe-area-inset-top,0px)) 12px max(12px,env(safe-area-inset-bottom,0px)) !important;direction:rtl !important;z-index:2 !important}"
+      + "#eng-tr-shell .eng-tr-modal.open{display:flex !important}"
+      + "#eng-tr-shell .eng-tr-card{background:#fffaf0 !important;color:#1d1a16 !important;width:min(560px,100%) !important;max-height:100% !important;overflow:auto !important;"
+      + "border-radius:20px !important;padding:18px 16px 20px !important;box-shadow:0 12px 40px rgba(0,0,0,.25) !important;"
+      + "font:20px/1.45 " + FNT + " !important;box-sizing:border-box !important}"
+      + "#eng-tr-shell .eng-tr-card h2{display:block !important;margin:0 0 12px !important;font:800 26px/1.3 " + FNT + " !important;color:#1d1a16 !important}"
+      + "#eng-tr-shell .eng-tr-card p{display:block !important;margin:0 0 10px !important;font:500 18px/1.45 " + FNT + " !important;color:#5b5348 !important}"
+      + "#eng-tr-shell .eng-tr-card .eng-tr-close{all:unset;display:inline-flex !important;align-items:center !important;justify-content:center !important;min-height:48px !important;padding:10px 16px !important;border:0 !important;border-radius:14px !important;background:#1d1a16 !important;color:#fff !important;-webkit-text-fill-color:#fff !important;font:800 18px " + FNT + " !important;cursor:pointer !important}"
+      + "#eng-tr-shell .eng-tr-card input[type=text],#eng-tr-shell .eng-tr-card input[type=tel]{all:unset;display:block !important;width:100% !important;box-sizing:border-box !important;min-height:52px !important;padding:10px 14px !important;border:3px solid #d9c9a8 !important;border-radius:14px !important;font:800 22px " + FNT + " !important;text-align:center !important;letter-spacing:.12em !important;background:#fff !important;color:#1d1a16 !important}"
+      + "#eng-tr-shell .eng-tr-card .eng-tr-go{all:unset;display:block !important;min-height:52px !important;width:100% !important;margin:10px 0 !important;border:0 !important;border-radius:14px !important;background:#ef8f1e !important;color:#fff !important;-webkit-text-fill-color:#fff !important;font:800 22px " + FNT + " !important;cursor:pointer !important;text-align:center !important;box-shadow:0 3px 0 #a85d0b !important}"
+      + "#eng-tr-shell .eng-tr-card .eng-tr-go:disabled{opacity:.6 !important;cursor:not-allowed !important;box-shadow:none !important}"
+      + "#eng-tr-shell .eng-tr-nitem{border:2px solid #e6d8be !important;border-radius:16px !important;padding:12px 14px !important;margin:10px 0 !important;background:#fff !important}"
+      + "#eng-tr-shell .eng-tr-nitem .who{font:800 22px " + FNT + " !important;color:#1d1a16 !important}"
+      + "#eng-tr-shell .eng-tr-nitem .meta{color:#5b5348 !important;font:16px " + FNT + " !important;margin-top:4px !important}"
+      + "#eng-tr-shell .eng-tr-actions{display:flex !important;gap:8px !important;flex-wrap:wrap !important;margin-top:10px !important}"
+      + "#eng-tr-shell .eng-tr-actions button{all:unset;flex:1 !important;min-height:48px !important;border:0 !important;border-radius:14px !important;font:800 18px " + FNT + " !important;cursor:pointer !important;text-align:center !important;color:#fff !important;-webkit-text-fill-color:#fff !important}"
+      + "#eng-tr-shell .eng-tr-ok{background:#165d12 !important}"
+      + "#eng-tr-shell .eng-tr-no{background:#8a1c12 !important}"
+      + "#eng-tr-shell .eng-tr-set .row{display:flex !important;align-items:center !important;justify-content:space-between !important;gap:12px !important;margin:14px 0 !important;min-height:52px !important}"
+      + "#eng-tr-shell .eng-tr-set button.opt{all:unset;min-height:48px !important;padding:8px 14px !important;border:2px solid #d9c9a8 !important;border-radius:12px !important;background:#fff !important;color:#1d1a16 !important;font:800 18px " + FNT + " !important;cursor:pointer !important}"
+      + "#eng-tr-shell .eng-tr-set button.opt.on{background:#1d1a16 !important;color:#fff !important;-webkit-text-fill-color:#fff !important;border-color:#1d1a16 !important}"
       + ".topbar .bar-inner,body>header{padding-right:max(80px,env(safe-area-inset-right,0px))}"
       + "html.eng-text-large{font-size:120%}"
       + "html.eng-text-xl{font-size:140%}"
-      + ".eng-tr-err{color:#8a1c12;font-weight:700;margin:8px 0}"
-      + ".eng-tr-okmsg{color:#165d12;font-weight:700;margin:8px 0}"
-      + ".eng-tr-short{margin-top:6px;font-size:16px;color:#5b5348;line-height:1.4}"
-      + ".eng-tr-code{font:800 28px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.16em;background:#fff3d6;border-radius:12px;padding:8px 12px;display:inline-block}";
-    (document.head || document.documentElement).appendChild(s);
+      + "#eng-tr-shell .eng-tr-err{color:#8a1c12 !important;font-weight:700 !important;margin:8px 0 !important}"
+      + "#eng-tr-shell .eng-tr-okmsg{color:#165d12 !important;font-weight:700 !important;margin:8px 0 !important}";
   }
 
   function formatNotifBadge(n) {
@@ -1275,10 +1396,19 @@
 
   function isOwnerUser() {
     var A = authApi();
-    try { if (A && A.isOwner) return true; } catch (e) {}
-    try { if (A && typeof A.isAdmin === "boolean" && A.isAdmin) return true; } catch (e) {}
+    try { return !!(A && (typeof A.isOwner === "function" ? A.isOwner() : A.isOwner)); } catch (e) { return false; }
+  }
+  function canOpenAdmin() {
+    var A = authApi();
+    try { if (A && (typeof A.isOwner === "function" ? A.isOwner() : A.isOwner)) return true; } catch (e) {}
+    try { if (A && (typeof A.isAdmin === "function" ? A.isAdmin() : A.isAdmin)) return true; } catch (e) {}
+    try { if (A && typeof A.can === "function") {
+      var keys = ["view", "points", "names", "ranks", "rankdefs", "delete", "managers", "audit", "reports"];
+      for (var i = 0; i < keys.length; i++) if (A.can(keys[i])) return true;
+    } } catch (e2) {}
     return isStaff();
   }
+  function canSeeOwnerAlerts() { return isOwnerUser(); }
 
   function applySettings() {
     var size = "normal";
@@ -1311,6 +1441,27 @@
   function hamSvg() {
     return '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
   }
+  function menuIco(kind) {
+    var p = {
+      profile: '<path d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4z"/><path d="M4 20v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>',
+      bell: '<path d="M18 16v-5a6 6 0 1 0-12 0v5"/><path d="M5 16h14"/><path d="M9.5 16v.5a2.5 2.5 0 0 0 5 0V16"/>',
+      bug: '<path d="M12 7a5 5 0 0 1 5 5v6H7v-6a5 5 0 0 1 5-5z"/><path d="M12 7V4M5 10l3 1M19 10l-3 1M5 16l3-1M19 16l-3-1"/>',
+      users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+      join: '<path d="M15 8a5 5 0 1 0-6 0"/><path d="M4 20v-1a6 6 0 0 1 8-5.7"/><path d="M16 14v6M13 17h6"/>',
+      trophy: '<path d="M8 5h8v4a4 4 0 0 1-8 0V5z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v3M9 20h6"/>',
+      pencil: '<path d="M4 20l4.5-1L19 8.5 15.5 5 5 15.5 4 20z"/><path d="M13.5 7.5l3 3"/>',
+      lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+      gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.5 1.5M16.9 16.9l1.5 1.5M18.4 5.6l-1.5 1.5M7.1 16.9l-1.5 1.5"/>',
+      teacher: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+      admin: '<path d="M12 3l8 4v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V7l8-4z"/>',
+      out: '<path d="M10 7V5a2 2 0 0 1 2-2h7v18h-7a2 2 0 0 1-2-2v-2"/><path d="M4 12h11M12 9l3 3-3 3"/>',
+      ask: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3"/><path d="M19 8v6M16 11h6"/>'
+    };
+    return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (p[kind] || "") + "</svg>";
+  }
+  function menuBtn(act, ico, label, extra) {
+    return '<button type="button" class="eng-tr-item" data-act="' + act + '">' + menuIco(ico) + '<span class="eng-tr-item-badge-wrap">' + label + (extra || "") + "</span></button>";
+  }
 
   function teacherHref() {
     try { return teacherPageHref(); } catch (e) { return "/demo/teacher/"; }
@@ -1338,12 +1489,19 @@
         + '<div id="eng-tr-backdrop"></div>'
         + '<nav id="eng-tr-menu" aria-label="תפריט">'
         + "<h2>תפריט</h2>"
-        + '<button type="button" class="eng-tr-item" data-act="profile">הפרופיל שלי</button>'
-        + '<button type="button" class="eng-tr-item" data-act="notifs"><span class="eng-tr-item-badge-wrap">התראות<span id="eng-tr-notif-badge" class="eng-br-count-badge" hidden></span></span></button>'
-        + '<button type="button" class="eng-tr-item" data-act="join">הצטרפות לקבוצת לימוד</button>'
-        + '<button type="button" class="eng-tr-item" data-act="settings">הגדרות</button>'
-        + '<a class="eng-tr-item" data-act="teacher" data-teacher-host href="' + teacherHref() + '">דף המורה</a>'
-        + '<a class="eng-tr-item" data-act="admin" href="' + adminHref() + '">ניהול</a>'
+        + menuBtn("profile", "profile", "הפרופיל שלי")
+        + menuBtn("notifs", "bell", "התראות", '<span id="eng-tr-notif-badge" class="eng-br-count-badge" hidden></span>')
+        + menuBtn("bugs", "bug", "דיווח על תקלה", '<span id="eng-tr-bugs-badge" class="eng-br-count-badge" data-eng-br-badge hidden></span>')
+        + menuBtn("teachers", "ask", "בקשות מורים", '<span id="eng-tr-teachers-badge" class="eng-br-count-badge" data-eng-tr-req-badge hidden></span>')
+        + menuBtn("join", "join", "הצטרפות לקבוצת לימוד")
+        + menuBtn("leaderboard", "trophy", "טבלת דירוג")
+        + menuBtn("rename", "pencil", "שינוי שם")
+        + menuBtn("password", "lock", "שינוי סיסמה")
+        + menuBtn("request-teacher", "users", "בקש הרשאת מורה")
+        + menuBtn("settings", "gear", "הגדרות")
+        + '<a class="eng-tr-item" data-act="teacher" data-teacher-host href="' + teacherHref() + '">' + menuIco("teacher") + "<span>דף המורה</span></a>"
+        + '<a class="eng-tr-item" data-act="admin" href="' + adminHref() + '">' + menuIco("admin") + "<span>ניהול</span></a>"
+        + '<button type="button" class="eng-tr-item eng-tr-logout" data-act="logout">' + menuIco("out") + "<span>יציאה מהחשבון</span></button>"
         + "</nav>"
         + '<div class="eng-tr-modal" id="eng-tr-panel-notifs"><div class="eng-tr-card" id="eng-tr-notifs-card"></div></div>'
         + '<div class="eng-tr-modal" id="eng-tr-panel-join"><div class="eng-tr-card" id="eng-tr-join-card"></div></div>'
@@ -1364,10 +1522,37 @@
   }
 
   function refreshMenuItems() {
-    var teacher = document.querySelector("#eng-tr-menu [data-act=teacher]");
-    var admin = document.querySelector("#eng-tr-menu [data-act=admin]");
-    if (teacher) teacher.hidden = !canHost();
-    if (admin) admin.hidden = !isOwnerUser();
+    var signed = signedInUser();
+    var owner = isOwnerUser();
+    var map = {
+      teacher: canHost(),
+      admin: canOpenAdmin(),
+      teachers: owner,
+      rename: signed,
+      password: signed,
+      logout: signed,
+      "request-teacher": !!(signed && !canHost() && !state.staff && !state.approved),
+      leaderboard: true,
+      bugs: true,
+      join: true,
+      settings: true,
+      profile: true,
+      notifs: true
+    };
+    var items = document.querySelectorAll("#eng-tr-menu [data-act]");
+    for (var i = 0; i < items.length; i++) {
+      var act = items[i].getAttribute("data-act");
+      if (act in map) items[i].hidden = !map[act];
+    }
+    var bugsLab = document.querySelector("#eng-tr-menu [data-act=bugs] .eng-tr-item-badge-wrap");
+    if (bugsLab) {
+      var label = bugsLab.childNodes[0];
+      if (label && label.nodeType === 3) label.textContent = owner ? "דיווחי תקלות" : "דיווח על תקלה";
+    }
+    if (signed && !owner) {
+      var bb = document.getElementById("eng-tr-bugs-badge");
+      if (bb) { bb.hidden = true; bb.classList.remove("on"); bb.textContent = ""; }
+    }
   }
 
   function layerEl() { return document.getElementById("eng-tr-layer"); }
@@ -1386,6 +1571,7 @@
   }
 
   function openMenu() {
+    closeAuthModals();
     ensureShell();
     refreshMenuItems();
     var layer = layerEl();
@@ -1401,7 +1587,12 @@
     setUnreadBadges(notifState.unread);
   }
 
+  function closeAuthModals() {
+    var A = authApi();
+    try { if (A && typeof A.close === "function") A.close(); } catch (e) {}
+  }
   function openPanel(name) {
+    closeAuthModals();
     var layer = layerEl();
     if (!layer) return;
     layer.hidden = false;
@@ -1415,7 +1606,7 @@
   }
 
   function onShellClick(ev) {
-    var t = ev.target && ev.target.closest && ev.target.closest("[data-act], #eng-tr-ham, #eng-tr-backdrop, .eng-tr-close, [data-nact], [data-set], [data-join-go]");
+    var t = ev.target && ev.target.closest && ev.target.closest("[data-act], #eng-tr-ham, #eng-tr-backdrop, .eng-tr-close, [data-nact], [data-open-list], [data-set], [data-join-go]");
     if (!t) return;
     if (t.id === "eng-tr-ham") {
       ev.preventDefault();
@@ -1453,6 +1644,31 @@
       openSettings();
       return;
     }
+    if (act === "leaderboard") {
+      ev.preventDefault();
+      closeLayer();
+      clickProfileAction("lb") || openLeaderboardSafe();
+      return;
+    }
+    if (act === "rename") { ev.preventDefault(); clickProfileAction("name"); return; }
+    if (act === "password") { ev.preventDefault(); clickProfileAction("pass"); return; }
+    if (act === "logout") { ev.preventDefault(); doLogout(); return; }
+    if (act === "bugs") { ev.preventDefault(); openBugsTarget(); return; }
+    if (act === "teachers") { ev.preventDefault(); openTeacherRequestsList(); return; }
+    if (act === "request-teacher") {
+      ev.preventDefault();
+      closeLayer();
+      requestTeacherAccess().then(function () {
+        refreshMenuItems();
+        alert("הבקשה נשלחה. ממתינים לאישור.");
+      }).catch(function (err) {
+        alert((err && (err.heb || err.message)) || "השליחה נכשלה.");
+      });
+      return;
+    }
+    var openList = t.getAttribute("data-open-list");
+    if (openList === "teachers") { ev.preventDefault(); openTeacherRequestsList(); return; }
+    if (openList === "bugs") { ev.preventDefault(); openBugsTarget(); return; }
     var nact = t.getAttribute("data-nact");
     if (nact) {
       ev.preventDefault();
@@ -1563,6 +1779,8 @@
     if (typ === "join_declined") return "הבקשה נדחתה";
     if (typ === "invite_accepted") return "ההזמנה אושרה";
     if (typ === "invite_declined") return "ההזמנה נדחתה";
+    if (typ === "teacher_request") return "בקשת מורה חדשה";
+    if (typ === "bug_report") return "דיווח תקלה";
     return "התראה";
   }
 
@@ -1576,6 +1794,8 @@
     if (typ === "join_declined") return "הבקשה להצטרף לקבוצה «" + g + "» נדחתה.";
     if (typ === "invite_accepted") return name + " אישר/ה את ההזמנה לקבוצה «" + g + "».";
     if (typ === "invite_declined") return name + " דחה/דחתה את ההזמנה לקבוצה «" + g + "».";
+    if (typ === "teacher_request") return (it.studentName || name) + " מבקש/ת הרשאת מורה" + (it.studentUsername ? " (" + it.studentUsername + ")" : "") + ".";
+    if (typ === "bug_report") return it.body || it.groupName || "יש דיווח תקלה חדש.";
     return "";
   }
 
@@ -1607,6 +1827,10 @@
             + '<button type="button" class="eng-tr-ok" data-nact="ok" data-rid="' + escapeAttr(it.requestId || it.id) + '">אישור</button>'
             + '<button type="button" class="eng-tr-no" data-nact="no" data-rid="' + escapeAttr(it.requestId || it.id) + '">דחייה</button>'
             + "</div>";
+        } else if (it.type === "teacher_request") {
+          html += '<div class="eng-tr-actions"><button type="button" class="eng-tr-ok" data-open-list="teachers">פתיחת בקשות המורים</button></div>';
+        } else if (it.type === "bug_report") {
+          html += '<div class="eng-tr-actions"><button type="button" class="eng-tr-ok" data-open-list="bugs">פתיחת דיווחי התקלות</button></div>';
         }
         html += "</div>";
       }
@@ -2064,6 +2288,18 @@
     return notifState.items;
   }
 
+  function mergeDerived(items) {
+    return loadAdminDerivedItems().then(function (extra) {
+      var merged = (items || []).concat(extra || []);
+      merged.sort(function (a, b) {
+        var ta = a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : +a.createdAt || 0;
+        var tb = b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : +b.createdAt || 0;
+        return tb - ta;
+      });
+      applyNotifItems(merged);
+      return merged;
+    });
+  }
   function loadNotifications(force) {
     var m = mock();
     var uid = myUid();
@@ -2073,8 +2309,7 @@
     }
     if (m) {
       var list = (m.notifications && m.notifications[uid]) ? m.notifications[uid].slice() : [];
-      applyNotifItems(list);
-      return Promise.resolve(list);
+      return mergeDerived(list);
     }
     return fb().then(function (ctx) {
       var F = ctx.F;
@@ -2082,16 +2317,10 @@
       return F.getDocs(col).then(function (snap) {
         var items = [];
         snap.forEach(function (doc) { items.push(mapNotifDoc(doc.id, doc.data() || {})); });
-        items.sort(function (a, b) {
-          var ta = a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : +a.createdAt || 0;
-          var tb = b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : +b.createdAt || 0;
-          return tb - ta;
-        });
-        applyNotifItems(items);
-        return items;
+        return mergeDerived(items);
       });
     }).catch(function () {
-      return notifState.items || [];
+      return mergeDerived(notifState.items || []);
     });
   }
 
@@ -2114,26 +2343,21 @@
       notifState.unsub = F.onSnapshot(col, function (snap) {
         var items = [];
         snap.forEach(function (doc) { items.push(mapNotifDoc(doc.id, doc.data() || {})); });
-        items.sort(function (a, b) {
-          var ta = a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : +a.createdAt || 0;
-          var tb = b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : +b.createdAt || 0;
-          return tb - ta;
-        });
-        applyNotifItems(items);
+        mergeDerived(items);
       }, function () { loadNotifications(true); });
     }).catch(function () { return loadNotifications(true); });
   }
 
   function markNotificationsRead() {
     var items = notifState.items || [];
-    var unread = items.filter(function (it) { return it && it.unread; });
+    var unread = items.filter(function (it) { return it && it.unread && !it.derived; });
     if (!unread.length) {
-      setUnreadBadges(0);
+      setUnreadBadges(countUnread(items));
       return Promise.resolve();
     }
     var m = mock();
     if (m) {
-      for (var i = 0; i < items.length; i++) items[i].unread = false;
+      for (var i = 0; i < items.length; i++) if (!items[i].derived) items[i].unread = false;
       applyNotifItems(items);
       return Promise.resolve();
     }
@@ -2181,9 +2405,13 @@
   }
 
   function loadStudentReport(uid) {
-    return loadGroups().then(function (groups) {
-      if (!allowedStudent(uid, groups)) return Promise.reject({ heb: "אין הרשאה לצפות בדוח של תלמיד זה." });
-      return loadAnswersFor(uid);
+    var allowStaff = isStaff();
+    return (allowStaff ? listAllGroups() : loadGroups()).then(function (groups) {
+      if (allowStaff || allowedStudent(uid, groups)) return loadAnswersFor(uid);
+      return loadRoster().then(function (roster) {
+        if ((roster || []).indexOf(uid) >= 0) return loadAnswersFor(uid);
+        return Promise.reject({ heb: "אין הרשאה לצפות בדוח של תלמיד זה." });
+      });
     });
   }
 
@@ -2218,34 +2446,110 @@
     return { uid: uid, games: games || [], short: shortReportFromAnswers(games) };
   }
 
-  function reportHtmlFor(uid, games, name) {
+  function ensureAuthReportCss() {
+    if (document.getElementById("eng-css3") || document.getElementById("eng-tr-rep-css")) return;
+    var s = document.createElement("style");
+    s.id = "eng-tr-rep-css";
+    s.textContent = ""
+      + ".eng-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:8px 0}"
+      + ".eng-stat{background:#fff;border:2px solid #eadcbf;border-radius:16px;padding:10px;text-align:center}"
+      + ".eng-stat b{display:block;font-size:30px;color:#c56a00}.eng-stat span{font-size:17px;color:#5b5348}"
+      + ".eng-tbl{width:100%;border-collapse:collapse;font-size:18px}.eng-tbl th,.eng-tbl td{border-bottom:1px solid #eadcbf;padding:8px 6px;text-align:right;vertical-align:top}.eng-tbl th{background:#f3e8d2}"
+      + ".eng-rep h3{border-bottom:3px solid #eadcbf;padding-bottom:4px}.eng-rep h4{margin:14px 0 6px;font-size:20px}"
+      + ".eng-rep-sum{background:#fff3d6;border-right:6px solid #ef8f1e;border-radius:10px;padding:10px 14px;font-weight:700}"
+      + ".eng-bar{display:inline-block;width:90px;height:12px;border-radius:99px;background:#eee3cc;vertical-align:middle;overflow:hidden;margin-inline-end:6px}.eng-bar i{display:block;height:100%}"
+      + ".eng-bar.ok i{background:#2f9e44}.eng-bar.mid i{background:#f59f00}.eng-bar.bad i{background:#e03131}.eng-bar-n{font-size:16px}"
+      + ".eng-bad{color:#a51111}.eng-good{color:#14532d;font-weight:700}"
+      + "@media (max-width:560px){.eng-bar{width:50px}.eng-rep .eng-tbl{font-size:14px}}";
+    document.head.appendChild(s);
+  }
+  function toReportEntries(games) {
     var A = authApi();
+    var analyze = A && A.reports && A.reports.analyze;
+    var out = [];
+    (games || []).forEach(function (g) {
+      if (!g) return;
+      var already = !!(g.doc && (g.game || g.game === ""));
+      var doc = already ? g.doc : g;
+      var game = already ? (g.game || "") : (g.id || g.game || g.g || "");
+      var n = +doc.n || 0;
+      if (!n && analyze) {
+        try { n = +((analyze(doc) || {}).n || 0); } catch (e) {}
+      }
+      if (!n && doc.items) {
+        Object.keys(doc.items).forEach(function (k) { n += +((doc.items[k] || {}).n || 0); });
+      }
+      if (!n) return;
+      out.push({
+        game: game,
+        name: (already ? g.name : "") || doc.nm || g.nm || "",
+        doc: doc,
+        uid: g.uid || doc.uid || ""
+      });
+    });
+    return out;
+  }
+  function reportHtmlFor(uid, games, name) {
+    ensureAuthReportCss();
+    var A = authApi();
+    var entries = toReportEntries(games);
     var reports = A && A.reports;
     if (reports && typeof reports.html === "function") {
-      try { return reports.html(games, { name: name || uid }); } catch (e) {}
+      return reports.html(entries);
     }
-    if (A && A.admin && typeof A.admin.classHTML === "function") {
-      try { return A.admin.classHTML([{ uid: uid, name: name, games: games }]); } catch (e) {}
+    if (A && A.admin && typeof A.admin.reportHTML === "function") {
+      return A.admin.reportHTML(entries);
     }
-    var short = shortReportFromAnswers(games);
-    var html = '<section dir="rtl" lang="he" style="font-size:22px;line-height:1.5"><h2>' + escapeAttr(name || "תלמיד") + "</h2><p>" + escapeAttr(short) + "</p>";
-    (games || []).forEach(function (g) {
-      html += "<h3>" + escapeAttr(g.nm || g.g || g.id || "משחק") + "</h3>";
-      html += "<p>נקודות נכונות: " + (+g.c || 0) + " מתוך " + (+g.n || 0) + "</p>";
-    });
-    return html + "</section>";
+    return '<p class="eng-hint">עוד אין נתונים. הדוח מתמלא כשהתלמיד/ה משחק/ת כשהוא/היא מחובר/ת לחשבון.</p>';
   }
-
-  function classReportHtml(rows) {
-    var A = authApi();
-    if (A && A.admin && typeof A.admin.classHTML === "function") {
-      try { return A.admin.classHTML(rows); } catch (e) {}
-    }
-    var html = '<section dir="rtl" lang="he" style="font-size:22px;line-height:1.5"><h2>דוחות ביצועים</h2>';
+  function classEntriesFromRows(rows) {
+    var list = [];
     (rows || []).forEach(function (r) {
-      html += "<h3>" + escapeAttr(r.name || r.uid) + "</h3><p>" + escapeAttr(shortReportFromAnswers(r.games || r.agames)) + "</p>";
+      toReportEntries(r.games || r.agames || r.list || []).forEach(function (en) {
+        en.uid = r.uid || en.uid;
+        en.name = r.name || en.name;
+        list.push(en);
+      });
     });
-    return html + "</section>";
+    return list;
+  }
+  function classReportHtml(rows) {
+    ensureAuthReportCss();
+    var A = authApi();
+    var list = classEntriesFromRows(rows);
+    var names = {};
+    (rows || []).forEach(function (r) { if (r && r.uid) names[r.uid] = r.name || r.displayName || r.username || r.uid; });
+    if (A && A.admin && typeof A.admin.classHTML === "function") {
+      return A.admin.classHTML(list, names);
+    }
+    return reportHtmlFor("", list);
+  }
+  function bindReportActions(host, title, entries, name) {
+    ensureAuthReportCss();
+    var A = authApi();
+    var reports = A && A.reports;
+    if (!host || !reports) return;
+    var printBtn = host.querySelector("[data-r=print]");
+    var csvBtn = host.querySelector("[data-r=csv]");
+    if (printBtn) printBtn.onclick = function () {
+      if (reports.print && reports.html) reports.print(title, reports.html(entries, { maxItems: 40, maxRecent: 40 }));
+    };
+    if (csvBtn) csvBtn.onclick = function () {
+      if (reports.csvUser && reports.download) {
+        var file = "englishia-" + String(name || "report").replace(/[\\\\/:*?\"<>|\\s]+/g, "-").slice(0, 40) + "-all.csv";
+        reports.download(reports.csvUser(name, entries), file);
+      }
+    };
+  }
+  function reportToolbarAndBody(uid, games, name) {
+    ensureAuthReportCss();
+    var entries = toReportEntries(games);
+    var body = reportHtmlFor(uid, entries, name);
+    var html = '<div class="eng-rep-w" dir="rtl" lang="he"><div class="eng-row noprint report-actions">'
+      + '<button type="button" class="btn sec" data-r="print">הדפסה</button>'
+      + '<button type="button" class="btn sec" data-r="csv">קובץ CSV (אקסל)</button>'
+      + "</div>" + body + "</div>";
+    return { html: html, entries: entries };
   }
 
   function ensureGroupLinks(groups) {
@@ -2264,21 +2568,12 @@
 
 
   function injectProfileJoin() {
-    var box = document.querySelector(".eng-box");
-    if (!box) return;
-    if (box.querySelector("#eng-tr-profile-join")) return;
-    if (!(box.querySelector('[data-eng="name"]') && box.querySelector('[data-eng="out"]'))) return;
-    var slot = document.createElement("div");
-    slot.id = "eng-tr-profile-join";
-    var b = document.createElement("button");
-    b.type = "button";
-    b.className = "eng-btn";
-    b.textContent = "הצטרפות לקבוצת לימוד";
-    b.addEventListener("click", function () { openJoinFromProfile(); });
-    slot.appendChild(b);
-    var row = box.querySelector(".eng-row");
-    if (row && row.parentNode) row.parentNode.insertBefore(slot, row);
-    else box.appendChild(slot);
+    var boxes = document.querySelectorAll(".eng-box");
+    for (var i = 0; i < boxes.length; i++) {
+      var box = boxes[i];
+      if (!(box.querySelector('[data-eng="name"]') && box.querySelector('[data-eng="out"]'))) continue;
+      if (!box.classList.contains("eng-tr-profile-info")) box.classList.add("eng-tr-profile-info");
+    }
   }
 
   function hookProfileJoin() {
@@ -2297,8 +2592,106 @@
     injectProfileJoin();
   }
 
-  function openJoinFromProfile() { ensureShell(); openJoin(); }
-  function openNotifsFromProfile() { ensureShell(); openNotifications(); }
+
+  function adminBugsUrl(cat) {
+    var base = "/demo/admin/bugs.html";
+    try {
+      var p = location.pathname || "";
+      if (p.indexOf("/demo/") !== -1) base = p.slice(0, p.indexOf("/demo/") + 6) + "admin/bugs.html";
+    } catch (e) {}
+    return base + (cat ? ("?cat=" + encodeURIComponent(cat)) : "");
+  }
+  function openTeacherRequestsList() {
+    closeLayer();
+    location.href = adminBugsUrl("teachers");
+  }
+  function openBugsTarget() {
+    closeLayer();
+    if (isOwnerUser()) { location.href = adminBugsUrl("bugs"); return; }
+    var BR = global.EnglishiaBugReport;
+    if (BR && typeof BR.open === "function") BR.open();
+  }
+  function openLeaderboardSafe() {
+    var A = authApi();
+    if (A && typeof A.openLeaderboard === "function") A.openLeaderboard();
+  }
+  function clickProfileAction(eng) {
+    closeLayer();
+    function tryClick() {
+      var box = document.querySelector(".eng-box.eng-tr-profile-info") || document.querySelector(".eng-box");
+      var btn = box && box.querySelector('[data-eng="' + eng + '"]');
+      if (btn) { btn.click(); return true; }
+      return false;
+    }
+    if (tryClick()) return true;
+    var A = authApi();
+    if (A && typeof A.openProfile === "function") A.openProfile();
+    var n = 0, tmr = setInterval(function () {
+      injectProfileJoin();
+      if (tryClick() || ++n > 25) clearInterval(tmr);
+    }, 40);
+    return false;
+  }
+  function doLogout() {
+    closeLayer();
+    if (clickProfileAction("out")) return;
+    var A = authApi();
+    if (A && typeof A.logout === "function") {
+      Promise.resolve(A.logout()).then(function () { if (A.close) A.close(); }).catch(function () {});
+    }
+  }
+  function hookCountBridge() {
+    if (hookCountBridge._on) return;
+    hookCountBridge._on = true;
+    document.addEventListener("eng-br-counts", function () { loadNotifications(true); });
+    var BR = global.EnglishiaBugReport;
+    if (BR && typeof BR.onCounts === "function") {
+      BR.onCounts(function () { loadNotifications(true); });
+    }
+    if (BR && typeof BR.refreshCount === "function") {
+      try { BR.refreshCount(); } catch (e) {}
+    }
+  }
+  function derivedFromReports(list) {
+    list = list || [];
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i] || {};
+      var open = r.status ? r.status === "open" : r.handled !== true;
+      if (!open) continue;
+      var teacher = r.type === "teacherSignup" || r.gameId === "teacher-signup";
+      out.push({
+        id: (teacher ? "derived-teacher-" : "derived-bug-") + (r.id || i),
+        type: teacher ? "teacher_request" : "bug_report",
+        groupId: "",
+        groupName: teacher ? "" : String(r.description || r.gameId || "").slice(0, 80),
+        requestId: r.id || "",
+        fromUid: r.uid || "",
+        fromName: r.studentName || r.username || "",
+        studentUid: r.uid || "",
+        studentName: r.studentName || "",
+        studentUsername: r.username || "",
+        unread: true,
+        derived: true,
+        createdAt: r.createdAt || 0,
+        body: teacher ? "" : String(r.description || "").slice(0, 160)
+      });
+    }
+    return out;
+  }
+  function loadAdminDerivedItems() {
+    if (!canSeeOwnerAlerts()) return Promise.resolve([]);
+    var m = mock();
+    if (m && m.bugReports) return Promise.resolve(derivedFromReports(m.bugReports));
+    var BR = global.EnglishiaBugReport;
+    if (BR && typeof BR.listReports === "function") {
+      return BR.listReports().then(function (list) { return derivedFromReports(list || []); }).catch(function () { return []; });
+    }
+    return Promise.resolve([]);
+  }
+
+  function openJoinFromProfile() { closeAuthModals(); ensureShell(); openJoin(); }
+  function openNotifsFromProfile() { closeAuthModals(); ensureShell(); openNotifications(); }
 
 
     function isAuthRestoring() {
@@ -2311,6 +2704,8 @@
       ensureShell();
       refreshMenuItems();
       hookProfileJoin();
+      hookCountBridge();
+      try { document.documentElement.classList.add("eng-tr-menu-ready"); } catch (e) {}
     }
     function start() {
     injectCss();
@@ -2394,6 +2789,182 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 
+
+  function listAllGroups() {
+    var m = mock();
+    if (m && m.groups) return Promise.resolve((m.groups || []).slice());
+    return fb().then(function (ctx) {
+      if (!ctx) return [];
+      var F = ctx.F;
+      return F.getDocs(F.collection(ctx.db, "teacherGroups")).then(function (snap) {
+        var out = [];
+        snap.forEach(function (s) { var d = s.data() || {}; d.id = s.id; out.push(d); });
+        return out;
+      }).catch(function () { return loadGroups(); });
+    }).catch(function () { return loadGroups(); });
+  }
+
+  function fmtWhen(at) {
+    if (!at) return "";
+    var d = at.toDate ? at.toDate() : (typeof at === "number" || typeof at === "string" ? new Date(at) : at);
+    if (!d || isNaN(d.getTime())) return "";
+    try {
+      return new Intl.DateTimeFormat("he-IL", { timeZone: "Asia/Jerusalem", dateStyle: "short", timeStyle: "short" }).format(d);
+    } catch (e) { return d.toLocaleString("he-IL"); }
+  }
+  function fmtSeconds(sec) {
+    sec = Math.max(0, Math.floor(+sec || 0));
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+    if (h) return h + " שעות ו-" + m + " דקות";
+    if (m) return m + " דקות";
+    return sec ? sec + " שניות" : "אין זמן מחושב";
+  }
+  function gameTitleOf(g) {
+    if (!g) return "משחק";
+    return g.nm || g.g || g.id || "משחק";
+  }
+  function analyzeAnswers(games) {
+    var A = authApi();
+    var reports = A && A.reports;
+    return (games || []).map(function (g) {
+      var doc = g;
+      var a = null;
+      if (reports && typeof reports.analyze === "function") {
+        try { a = reports.analyze(doc); } catch (e) { a = null; }
+      }
+      if (!a) a = { n: +g.n || 0, c: +g.c || 0, w: Math.max(0, (+g.n || 0) - (+g.c || 0)), acc: 0, topics: [], missed: [], recent: g.recent || [], struggles: [] };
+      if (!a.acc && a.n) a.acc = Math.round((a.c / a.n) * 100);
+      return { game: g, analysis: a, title: gameTitleOf(g) };
+    });
+  }
+  function listStudentActivity(uid, groups, games) {
+    var m = mock();
+    var items = [];
+    if (m && m.activity && m.activity[uid]) {
+      (m.activity[uid] || []).forEach(function (it) { items.push(it); });
+    }
+    (games || []).forEach(function (g) {
+      (g.recent || []).forEach(function (ev) {
+        var when = ev.at || ev.t;
+        var score = ev.s != null ? ev.s : "";
+        var line = "שיחק/ה ב«" + gameTitleOf({ nm: ev.g || g.nm, g: ev.g || g.g, id: g.id }) + "»";
+        if (ev.q) line += " · " + ev.q;
+        if (ev.e != null && ev.e !== "") line += ev.e ? " (טעות)" : " (נכון)";
+        if (score !== "") line += " · ניקוד " + score;
+        items.push({ at: when, text: line, kind: "play" });
+      });
+      if (g.updatedAt && !(g.recent && g.recent.length)) {
+        items.push({ at: g.updatedAt, text: "שיחק/ה ב«" + gameTitleOf(g) + "» · " + (+g.c || 0) + " נכונות מתוך " + (+g.n || 0), kind: "play" });
+      }
+    });
+    function pushReq(req) {
+      if (!req || req.studentUid !== uid) return;
+      var gname = req.groupName || "קבוצה";
+      var when = req.decidedAt || req.createdAt;
+      if (req.status === "approved") {
+        items.push({ at: when, text: "הצטרף/ה לקבוצה «" + gname + "»", kind: "join" });
+      } else if (req.status === "declined") {
+        items.push({ at: when, text: "בקשת הצטרפות לקבוצה «" + gname + "» נדחתה", kind: "join" });
+      }
+    }
+    if (m && m.requests) {
+      Object.keys(m.requests).forEach(function (id) { var r = m.requests[id]; r.id = r.id || id; pushReq(r); });
+      items.sort(function (a, b) {
+        var ta = a.at && a.at.toMillis ? a.at.toMillis() : +new Date(a.at || 0);
+        var tb = b.at && b.at.toMillis ? b.at.toMillis() : +new Date(b.at || 0);
+        return tb - ta;
+      });
+      return Promise.resolve(items);
+    }
+    return fb().then(function (ctx) {
+      if (!ctx) return items;
+      var F = ctx.F;
+      var jobs = [];
+      if (F.where && myUid()) {
+        jobs.push(F.getDocs(F.query(F.collection(ctx.db, "groupJoinRequests"), F.where("teacherUids", "array-contains", myUid()))).catch(function () { return { forEach: function () {} }; }));
+      }
+      return Promise.all(jobs).then(function (rs) {
+        (rs || []).forEach(function (snap) { snap.forEach(function (s) { var d = s.data() || {}; d.id = s.id; pushReq(d); }); });
+        items.sort(function (a, b) {
+          var ta = a.at && a.at.toMillis ? a.at.toMillis() : +new Date(a.at || 0);
+          var tb = b.at && b.at.toMillis ? b.at.toMillis() : +new Date(b.at || 0);
+          return tb - ta;
+        });
+        return items;
+      });
+    }).catch(function () { return items; });
+  }
+  function studentDetailHTML(card, rows, activity) {
+    card = card || {};
+    rows = rows || [];
+    activity = activity || [];
+    var name = card.displayName || card.username || card.uid || "תלמיד/ה";
+    var html = '<div class="stu-detail" dir="rtl" lang="he">';
+    html += "<h2>" + escapeAttr(name) + "</h2>";
+    if (card.username) html += '<p class="hint">שם משתמש: ' + escapeAttr(card.username) + "</p>";
+    html += '<div class="stu-stats">';
+    html += '<div class="stat"><b>' + escapeAttr(String(card.total || 0)) + "</b><span>ניקוד כולל</span></div>";
+    html += '<div class="stat"><b>' + escapeAttr(fmtSeconds(card.seconds || 0)) + "</b><span>זמן משחק</span></div>";
+    html += '<div class="stat"><b>' + rows.length + "</b><span>משחקים</span></div>";
+    html += "</div>";
+    if (!rows.length) {
+      html += "<p>עוד אין נתוני משחק לדוח.</p>";
+    } else {
+      html += "<h3>משחקים</h3><table class='stu-table'><thead><tr><th>משחק</th><th>תשובות</th><th>נכונות</th><th>דיוק</th></tr></thead><tbody>";
+      rows.forEach(function (row) {
+        var a = row.analysis || {};
+        html += "<tr><td>" + escapeAttr(row.title) + "</td><td>" + (a.n || 0) + "</td><td>" + (a.c || 0) + "</td><td>" + (a.acc || 0) + "%</td></tr>";
+      });
+      html += "</tbody></table>";
+      rows.forEach(function (row) {
+        var a = row.analysis || {};
+        html += "<h3>" + escapeAttr(row.title) + "</h3>";
+        if (a.topics && a.topics.length) {
+          html += "<h4>דיוק לפי נושא</h4><table class='stu-table'><thead><tr><th>נושא</th><th>דיוק</th><th>תשובות</th></tr></thead><tbody>";
+          a.topics.forEach(function (tp) {
+            html += "<tr><td>" + escapeAttr(tp.t || "") + "</td><td>" + (tp.acc || 0) + "%</td><td>" + (tp.n || 0) + "</td></tr>";
+          });
+          html += "</tbody></table>";
+        }
+        if (a.missed && a.missed.length) {
+          html += "<h4>הפריטים שבהם הכי טעו</h4><ul class='missed'>";
+          a.missed.slice(0, 12).forEach(function (ms) {
+            var given = (ms.wrongs || []).map(function (w) { return w[0] + (w[1] > 1 ? " ×" + w[1] : ""); }).join(", ");
+            html += "<li><div><strong>" + escapeAttr(ms.q || ms.key || "") + "</strong></div>";
+            if (ms.e) html += "<div>התשובה הנכונה: <b>" + escapeAttr(ms.e) + "</b></div>";
+            if (given) html += "<div>מה שענה/תה: " + escapeAttr(given) + "</div>";
+            html += "<div class='hint'>" + (ms.w || 0) + " טעויות מתוך " + (ms.n || 0) + "</div></li>";
+          });
+          html += "</ul>";
+        }
+      });
+    }
+    html += "<h3>היסטוריית פעילות</h3>";
+    if (!activity.length) html += "<p>אין עדיין רשומות פעילות.</p>";
+    else {
+      html += "<ul class='activity'>";
+      activity.forEach(function (it) {
+        html += "<li><span class='when'>" + escapeAttr(fmtWhen(it.at)) + "</span> " + escapeAttr(it.text || "") + "</li>";
+      });
+      html += "</ul>";
+    }
+    html += "</div>";
+    return html;
+  }
+  function loadStudentDetail(uid) {
+    return loadStudentReport(uid).then(function (games) {
+      var rows = analyzeAnswers(games || []);
+      return Promise.all([
+        loadStudentCards([uid]),
+        listStudentActivity(uid, null, games || [])
+      ]).then(function (r) {
+        var card = (r[0] && r[0][0]) || { uid: uid };
+        var packed = reportToolbarAndBody(uid, games || [], (card.displayName || card.username || uid));
+        return { uid: uid, card: card, games: games || [], rows: rows, entries: packed.entries, reportHtml: packed.html, activity: r[1] || [], html: studentDetailHTML(card, rows, r[1] || []) };
+      });
+    });
+  }
+
   global.EnglishiaTeacher = {
     version: VERSION,
     TITLE: TITLE,
@@ -2421,6 +2992,9 @@
     listManagerUids: listManagerUids,
     loadTeachersOf: loadTeachersOf,
     listApprovedTeachers: listApprovedTeachers,
+    listAllApprovedTeachers: listAllApprovedTeachers,
+    displayTeacherName: displayTeacherName,
+    resolveTeacherNames: resolveTeacherNames,
     addCoTeacher: addCoTeacher,
     removeCoTeacher: removeCoTeacher,
     loadTeacherStatus: loadTeacherStatus,
@@ -2430,6 +3004,18 @@
     studentIdsInMyGroups: studentIdsInMyGroups,
     loadAnswersFor: loadAnswersFor,
     loadStudentReport: loadStudentReport,
+    loadStudentDetail: loadStudentDetail,
+    studentDetailHTML: studentDetailHTML,
+    listAllGroups: listAllGroups,
+    listStudentActivity: listStudentActivity,
+    canOpenAdmin: canOpenAdmin,
+    isOwnerUser: isOwnerUser,
+    fmtWhen: fmtWhen,
+    toReportEntries: toReportEntries,
+    reportToolbarAndBody: reportToolbarAndBody,
+    bindReportActions: bindReportActions,
+    classEntriesFromRows: classEntriesFromRows,
+    ensureAuthReportCss: ensureAuthReportCss,
     shortReportFromAnswers: shortReportFromAnswers,
     reportHtmlFor: reportHtmlFor,
     classReportHtml: classReportHtml,

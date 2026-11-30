@@ -24,15 +24,63 @@
   }
   function iOwn(g) { return !!(T && T.isGroupOwner && T.isGroupOwner(g)); }
   function iCanManage(g) { return !!(T && T.canManageGroup && T.canManageGroup(g)); }
+  var detailBack = "students";
+  var allGroups = [];
+  var allgFilter = { q: "", teacher: "", sort: "date-desc" };
+  var PERMS = ["view", "points", "names", "ranks", "rankdefs", "delete", "managers", "audit", "reports"];
+  var PERM_HE = {
+    view: "צפייה בתלמידים, בהתקדמות ובפעילות",
+    points: "עריכת נקודות והתקדמות (הוספה, שינוי, מחיקה)",
+    names: "שינוי שם תצוגה של תלמידים",
+    ranks: "קביעת דרגה ידנית לתלמיד",
+    rankdefs: "עריכת הדרגות (שמות וניקוד נדרש)",
+    "delete": "מחיקת תלמידים ושחזור",
+    managers: "מינוי מנהלים (רק בהרשאות שיש לו)",
+    audit: "צפייה ביומן הביקורת של כל המנהלים",
+    reports: "צפייה בדוחות ביצועים (טעויות וקשיים של תלמידים)"
+  };
   function showTab(name) {
-    $("tab-students").classList.toggle("hidden", name !== "students");
-    $("tab-groups").classList.toggle("hidden", name !== "groups");
-    $("tab-group").classList.toggle("hidden", name !== "group");
-    if ($("tab-reports")) $("tab-reports").classList.toggle("hidden", name !== "reports" && name !== "report");
-    $("tab-students-btn").setAttribute("aria-selected", name === "students" ? "true" : "false");
-    $("tab-groups-btn").setAttribute("aria-selected", (name === "groups" || name === "group") ? "true" : "false");
-    if ($("tab-reports-btn")) $("tab-reports-btn").setAttribute("aria-selected", (name === "reports" || name === "report") ? "true" : "false");
+    var map = {
+      students: "tab-students",
+      groups: "tab-groups",
+      group: "tab-group",
+      reports: "tab-reports",
+      report: "tab-reports",
+      student: "tab-student",
+      allgroups: "tab-allgroups",
+      managers: "tab-managers"
+    };
+    Object.keys(map).forEach(function (k) {
+      var el = $(map[k]);
+      if (!el) return;
+      var on = (k === name) || (name === "report" && k === "reports") || (name === "reports" && k === "report" && false);
+      if (map[k] === "tab-reports") on = (name === "reports" || name === "report");
+      if (map[k] === "tab-student") on = name === "student";
+      el.classList.toggle("hidden", !on);
+    });
+    function sel(id, on) { var b = $(id); if (b) b.setAttribute("aria-selected", on ? "true" : "false"); }
+    sel("tab-students-btn", name === "students");
+    sel("tab-groups-btn", name === "groups" || name === "group");
+    sel("tab-reports-btn", name === "reports" || name === "report");
+    sel("tab-allgroups-btn", name === "allgroups");
+    sel("tab-managers-btn", name === "managers");
     if (name === "reports") renderReports();
+    if (name === "allgroups") renderAllGroups();
+    if (name === "managers") renderManagers();
+  }
+  function paintStaffTabs() {
+    var staff = !!(T && ((T.canOpenAdmin && T.canOpenAdmin()) || (T.isOwnerUser && T.isOwnerUser()) || (A && A.isAdmin)));
+    var owner = !!(T && T.isOwnerUser && T.isOwnerUser());
+    if ($("tab-allgroups-btn")) $("tab-allgroups-btn").classList.toggle("hidden", !staff);
+    if ($("tab-managers-btn")) $("tab-managers-btn").classList.toggle("hidden", !owner);
+  }
+  function fmtSec(sec) {
+    if (T && T.fmtWhen && false) {}
+    sec = Math.max(0, Math.floor(+sec || 0));
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+    if (h) return h + " שעות ו-" + m + " דקות";
+    if (m) return m + " דקות";
+    return sec ? sec + " שניות" : "אין זמן מחושב";
   }
   function groupsOf(uid) {
     return groups.filter(function (g) {
@@ -104,6 +152,7 @@
     var el = document.createElement("tr");
     var role = roleOf(s.uid);
     var gnames = groupsOf(s.uid).map(function (g) { return g.name; }).join(", ") || "אין קבוצה";
+    el.setAttribute("data-stu", s.uid);
     el.innerHTML = "<td><b></b></td><td class='muted'></td><td></td><td></td><td></td><td></td>";
     el.querySelector("b").textContent = s.displayName || s.username || s.uid;
     el.querySelector(".muted").textContent = s.username || "";
@@ -121,6 +170,7 @@
     var gs = groupsOf(s.uid);
     var card = document.createElement("div");
     card.className = "stu-card";
+    card.setAttribute("data-stu", s.uid);
     var top = document.createElement("div");
     top.className = "stu-top";
     var who = document.createElement("div");
@@ -182,6 +232,7 @@
       else {
         var el = document.createElement("tr");
         var role = roleOf(s.uid);
+        el.setAttribute("data-stu", s.uid);
         el.innerHTML = "<td><b></b></td><td class='muted'></td><td></td><td></td><td></td>";
         el.querySelector("b").textContent = s.displayName || s.username || s.uid;
         el.querySelector(".muted").textContent = s.username || "";
@@ -200,6 +251,7 @@
     box.appendChild(tableWrap);
     box.appendChild(cards);
     bindRemove(box);
+    bindStudentOpen(box, "students");
   }
   function groupSub(g) {
     var n = (g.memberUids || []).length;
@@ -397,11 +449,14 @@
       };
     });
     fillShortReports(ids);
+    bindStudentOpen(box, "group");
   }
   function refresh() {
-    return Promise.all([T.loadRoster(), T.loadGroups()]).then(function (r) {
+    var groupLoad = (T.canOpenAdmin && T.canOpenAdmin() && T.listAllGroups) ? T.listAllGroups() : T.loadGroups();
+    return Promise.all([T.loadRoster(), T.loadGroups(), groupLoad]).then(function (r) {
       var uids = r[0] || [];
       groups = r[1] || [];
+      allGroups = r[2] || groups;
       groups.forEach(function (g) {
         (g.memberUids || []).forEach(function (id) { if (uids.indexOf(id) === -1) uids.push(id); });
         (g.coTeacherUids || []).forEach(function (id) { if (uids.indexOf(id) === -1) uids.push(id); });
@@ -424,9 +479,12 @@
           }).catch(function () {}));
         }
         return Promise.all(roleJobs).then(function () {
+        paintStaffTabs();
         renderGroupFilter();
         renderStudents();
         renderGroups();
+        if ($("tab-allgroups") && !$("tab-allgroups").classList.contains("hidden")) renderAllGroups();
+        if ($("tab-managers") && !$("tab-managers").classList.contains("hidden")) renderManagers();
         if (currentGroup) {
           var fresh = groups.filter(function (g) { return g.id === currentGroup.id; })[0];
           if (fresh) { currentGroup = fresh; renderMembers(); renderStudentPicker(); renderCoTeachers(); }
@@ -467,11 +525,28 @@
     var ids = (T && T.studentIdsInMyGroups) ? T.studentIdsInMyGroups(groups) : [];
     return ids.map(function (uid) { return cardsByUid[uid] || { uid: uid }; });
   }
+  function bindStudentOpen(root, back) {
+    if (!root) return;
+    root.querySelectorAll("[data-stu]").forEach(function (el) {
+      el.setAttribute("role", "button");
+      el.tabIndex = 0;
+      var go = function (ev) {
+        if (ev.target && ev.target.closest && ev.target.closest("button, a, input, label")) return;
+        ev.preventDefault();
+        openStudentDetail(el.getAttribute("data-stu"), back);
+      };
+      el.addEventListener("click", go);
+      el.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(ev); }
+      });
+    });
+  }
   function renderReports() {
     var box = $("report-list");
     var view = $("report-view");
-    if (view) view.innerHTML = "";
+    if (view) { view.innerHTML = ""; view.classList.add("hidden"); }
     if ($("report-back")) $("report-back").classList.add("hidden");
+    if (box) box.classList.remove("hidden");
     if (!box) return;
     if (T && T.ensureGroupLinks) T.ensureGroupLinks(groups).catch(function () {});
     var rows = reportRows();
@@ -483,6 +558,7 @@
     rows.forEach(function (s) {
       var card = document.createElement("div");
       card.className = "rep-card";
+      card.setAttribute("data-stu", s.uid);
       card.innerHTML = "<div><b></b><div class='muted'></div><div class='eng-tr-short' data-rshort></div></div>";
       card.querySelector("b").textContent = s.displayName || s.username || s.uid;
       card.querySelector(".muted").textContent = s.username || "";
@@ -490,7 +566,7 @@
       btn.type = "button";
       btn.className = "btn";
       btn.textContent = "צפייה בדוח";
-      btn.onclick = function () { openStudentReport(s.uid); };
+      btn.onclick = function (ev) { ev.stopPropagation(); openStudentDetail(s.uid, "reports"); };
       card.appendChild(btn);
       box.appendChild(card);
       if (T && T.loadAnswersFor) {
@@ -500,27 +576,283 @@
         }).catch(function () {});
       }
     });
+    bindStudentOpen(box, "reports");
   }
-  function openStudentReport(uid) {
+  function openStudentReport(uid) { openStudentDetail(uid, "reports"); }
+  function openStudentDetail(uid, back) {
+    detailBack = back || "students";
     var s = cardsByUid[uid] || { uid: uid };
-    var view = $("report-view");
-    var list = $("report-list");
-    if (!view) return;
-    view.innerHTML = "טוען…";
-    if (list) list.classList.add("hidden");
-    if ($("report-back")) $("report-back").classList.remove("hidden");
-    var load = T.loadStudentReport ? T.loadStudentReport(uid) : T.loadAnswersFor(uid);
-    load.then(function (games) {
-      view.innerHTML = T.reportHtmlFor(uid, games, s.displayName || s.username || uid);
-    }).catch(function (e) {
-      view.textContent = (e && (e.heb || e.message)) || "טעינת הדוח נכשלה.";
+    var name = s.displayName || s.username || uid;
+    showTab("student");
+    if ($("stu-title")) $("stu-title").textContent = name;
+    if ($("stu-sub")) $("stu-sub").textContent = s.username ? ("שם משתמש: " + s.username) : "";
+    var stats = $("stu-stats");
+    if (stats) stats.innerHTML = "<div class='stat'><b>" + esc(String(s.total || 0)) + "</b><span>ניקוד כולל</span></div>"
+      + "<div class='stat'><b>" + esc(fmtSec(s.seconds || 0)) + "</b><span>זמן משחק</span></div>";
+    var report = $("stu-report");
+    var act = $("stu-activity");
+    if (report) report.textContent = "טוען…";
+    if (act) act.textContent = "טוען…";
+    var load = (T.loadStudentDetail ? T.loadStudentDetail(uid) : null);
+    var go = function (detail) {
+      var card = (detail && detail.card) || s;
+      name = card.displayName || card.username || name;
+      if ($("stu-title")) $("stu-title").textContent = name;
+      if ($("stu-sub") && card.username) $("stu-sub").textContent = "שם משתמש: " + card.username;
+      if (stats) stats.innerHTML = "<div class='stat'><b>" + esc(String(card.total || 0)) + "</b><span>ניקוד כולל</span></div>"
+        + "<div class='stat'><b>" + esc(fmtSec(card.seconds || 0)) + "</b><span>זמן משחק</span></div>"
+        + "<div class='stat'><b>" + esc(String((detail.entries || T.toReportEntries && T.toReportEntries(detail.games) || []).length)) + "</b><span>משחקים</span></div>";
+      var packed = detail.reportHtml ? { html: detail.reportHtml, entries: detail.entries || [] }
+        : (T.reportToolbarAndBody ? T.reportToolbarAndBody(uid, detail.games || [], name) : { html: T.reportHtmlFor(uid, detail.games || [], name), entries: [] });
+      if (report) {
+        report.innerHTML = packed.html;
+        if (T.bindReportActions) T.bindReportActions(report, "דוח ביצועים · " + name, packed.entries, name);
+      }
+      if (act) {
+        var items = detail.activity || [];
+        if (!items.length) act.innerHTML = "<p class='hint'>אין עדיין רשומות פעילות. עזיבת קבוצה בעבר לא תמיד נשמרה.</p>";
+        else {
+          act.innerHTML = "<ul class='activity'></ul>";
+          var ul = act.querySelector("ul");
+          items.forEach(function (it) {
+            var li = document.createElement("li");
+            var when = document.createElement("span");
+            when.className = "when";
+            when.textContent = (T.fmtWhen && it.at) ? T.fmtWhen(it.at) : "";
+            li.appendChild(when);
+            li.appendChild(document.createTextNode(" " + (it.text || "")));
+            ul.appendChild(li);
+          });
+        }
+      }
+    };
+    if (load) load.then(go).catch(function (e) {
+      if (report) report.textContent = (e && (e.heb || e.message)) || "טעינת הדוח נכשלה.";
+      if (act) act.textContent = "";
+    });
+    else if (T.loadStudentReport) {
+      T.loadStudentReport(uid).then(function (games) { go({ games: games, card: s, activity: [] }); })
+        .catch(function (e) { if (report) report.textContent = (e && (e.heb || e.message)) || "טעינת הדוח נכשלה."; });
+    }
+  }
+
+  function looksLikeUid(s) {
+    s = String(s || "").trim();
+    return !s || (s.length >= 20 && /^[A-Za-z0-9]+$/.test(s));
+  }
+  function teacherName(uid) {
+    function pick(o) {
+      if (!o) return "";
+      var n = String(o.displayName || o.teacherName || o.name || o.username || "").trim();
+      if (!n || n === uid || looksLikeUid(n)) return "";
+      return n;
+    }
+    var n = pick(teacherLabel(uid)) || pick(cardsByUid[uid]);
+    if (n) return n;
+    var d = (directory || []).filter(function (x) { return x.uid === uid; })[0];
+    n = pick(d);
+    if (n) return n;
+    var A = window.EnglishiaAuth;
+    if (A && A.user && A.user.uid === uid) {
+      n = pick({ displayName: A.user.displayName, name: A.user.displayName, username: A.user.username });
+      if (n) return n;
+    }
+    return "מורה";
+  }
+  function ensureTeacherNames() {
+    if (!(T && T.listApprovedTeachers)) return Promise.resolve();
+    return T.listApprovedTeachers().then(function (list) {
+      approvedTeachers = list || approvedTeachers;
+    }).catch(function () {});
+  }
+  function groupWhen(g) {
+    var at = g && (g.createdAt || g.created || g.updatedAt);
+    if (T && T.fmtWhen) return T.fmtWhen(at) || "—";
+    return at ? String(at) : "—";
+  }
+  function fillAllGroupTeachers() {
+    var sel = $("allg-teacher");
+    if (!sel) return;
+    var keep = allgFilter.teacher;
+    var seen = {};
+    var opts = [["", "כל המורים"]];
+    (allGroups || []).forEach(function (g) {
+      var ids = [g.ownerUid].concat(g.coTeacherUids || []);
+      ids.forEach(function (uid) {
+        if (!uid || seen[uid]) return;
+        seen[uid] = true;
+        opts.push([uid, teacherName(uid)]);
+      });
+    });
+    sel.innerHTML = "";
+    opts.forEach(function (o) {
+      var op = document.createElement("option");
+      op.value = o[0]; op.textContent = o[1];
+      sel.appendChild(op);
+    });
+    sel.value = keep || "";
+  }
+  function renderAllGroups() {
+    var box = $("allg-list");
+    if (!box) return;
+    if (!(approvedTeachers && approvedTeachers.length) && T && T.listApprovedTeachers) {
+      ensureTeacherNames().then(function () { paintAllGroups(); });
+    }
+    paintAllGroups();
+  }
+  function paintAllGroups() {
+    var box = $("allg-list");
+    if (!box) return;
+    fillAllGroupTeachers();
+    var q = (allgFilter.q || "").trim().toLowerCase();
+    var tid = allgFilter.teacher;
+    var list = (allGroups || []).filter(function (g) {
+      if (q && String(g.name || "").toLowerCase().indexOf(q) === -1) return false;
+      if (tid && g.ownerUid !== tid && (g.coTeacherUids || []).indexOf(tid) === -1) return false;
+      return true;
+    });
+    var sort = allgFilter.sort || "date-desc";
+    function whenMs(g) {
+      var at = g.createdAt || g.created || g.updatedAt || 0;
+      if (at && at.toMillis) return at.toMillis();
+      return +new Date(at || 0) || 0;
+    }
+    list.sort(function (a, b) {
+      if (sort === "name") return String(a.name || "").localeCompare(String(b.name || ""), "he");
+      if (sort === "students") return (b.memberUids || []).length - (a.memberUids || []).length;
+      if (sort === "teacher") return teacherName(a.ownerUid).localeCompare(teacherName(b.ownerUid), "he");
+      if (sort === "date-asc") return whenMs(a) - whenMs(b);
+      return whenMs(b) - whenMs(a);
+    });
+    if (!list.length) {
+      box.innerHTML = "<p class='hint'>אין קבוצות להצגה בסינון הזה.</p>";
+      return;
+    }
+    box.innerHTML = "";
+    list.forEach(function (g) {
+      var card = document.createElement("div");
+      card.className = "allg-card";
+      card.setAttribute("data-open-all", g.id);
+      var cos = (g.coTeacherUids || []).map(teacherName).join(", ") || "אין";
+      card.innerHTML = "<h3></h3><dl>"
+        + "<dt>פתח/ה את הקבוצה</dt><dd data-own></dd>"
+        + "<dt>מורים שותפים</dt><dd data-co></dd>"
+        + "<dt>תלמידים</dt><dd></dd>"
+        + "<dt>קוד הצטרפות</dt><dd><span class='code'></span></dd>"
+        + "<dt>תאריך יצירה</dt><dd data-when></dd>"
+        + "</dl>";
+      card.querySelector("h3").textContent = g.name || "קבוצה";
+      card.querySelector("[data-own]").textContent = teacherName(g.ownerUid);
+      card.querySelector("[data-co]").textContent = cos;
+      card.querySelectorAll("dd")[2].textContent = String((g.memberUids || []).length);
+      card.querySelector(".code").textContent = g.joinCode || "—";
+      card.querySelector("[data-when]").textContent = groupWhen(g);
+      box.appendChild(card);
+    });
+    box.querySelectorAll("[data-open-all]").forEach(function (el) {
+      el.onclick = function () {
+        var id = el.getAttribute("data-open-all");
+        var found = groups.filter(function (x) { return x.id === id; })[0] || (allGroups || []).filter(function (x) { return x.id === id; })[0];
+        if (found && groups.indexOf(found) === -1 && !groups.filter(function (x) { return x.id === id; }).length) groups = groups.concat([found]);
+        openGroup(id);
+      };
     });
   }
+  function currentPermChecks() {
+    var out = {};
+    PERMS.forEach(function (k) {
+      var el = document.querySelector('#mgr-perms [data-perm="' + k + '"]');
+      out[k] = !!(el && el.checked);
+    });
+    return out;
+  }
+  function paintPermChecks(perms) {
+    var box = $("mgr-perms");
+    if (!box) return;
+    box.innerHTML = "";
+    PERMS.forEach(function (k) {
+      var lab = document.createElement("label");
+      var inp = document.createElement("input");
+      inp.type = "checkbox";
+      inp.setAttribute("data-perm", k);
+      inp.checked = !!(perms && perms[k]);
+      lab.appendChild(inp);
+      lab.appendChild(document.createTextNode(PERM_HE[k] || k));
+      box.appendChild(lab);
+    });
+  }
+  function fillManagerForm(m) {
+    $("mgr-form-title").textContent = m && m.uid ? ("עריכת הרשאות · " + (m.name || m.uid)) : "מינוי מנהל/ת";
+    $("mgr-uid").value = (m && m.uid) || "";
+    $("mgr-who").value = (m && (m.name || m.uid)) || "";
+    $("mgr-who").disabled = !!(m && m.uid);
+    paintPermChecks((m && m.perms) || { view: true });
+  }
+  function resolveManagerUid(text) {
+    text = String(text || "").trim();
+    if (!text) return Promise.resolve("");
+    if ($("mgr-uid").value) return Promise.resolve($("mgr-uid").value);
+    var list = directory || [];
+    var hit = list.filter(function (s) {
+      return s.uid === text || s.username === text || s.displayName === text;
+    })[0];
+    if (hit) return Promise.resolve(hit.uid);
+    return Promise.resolve(text);
+  }
+  function renderManagers() {
+    var box = $("mgr-list");
+    if (!box) return;
+    if (!(T && T.isOwnerUser && T.isOwnerUser())) {
+      box.innerHTML = "<p class='hint'>מינוי מנהלים פתוח רק לבעל האתר.</p>";
+      return;
+    }
+    paintPermChecks({ view: true });
+    var A = window.EnglishiaAuth;
+    if (!(A && A.admin && A.admin.listManagers)) {
+      box.innerHTML = "<p class='hint'>אין גישה לרשימת המנהלים.</p>";
+      return;
+    }
+    box.textContent = "טוען…";
+    A.admin.listManagers().then(function (list) {
+      if (!list || !list.length) {
+        box.innerHTML = "<p class='hint'>עדיין לא מונו מנהלים.</p>";
+        return;
+      }
+      box.innerHTML = "";
+      list.forEach(function (m) {
+        var card = document.createElement("div");
+        card.className = "mgr-card";
+        var perms = PERMS.filter(function (k) { return m.perms && m.perms[k]; }).map(function (k) { return PERM_HE[k] || k; });
+        card.innerHTML = "<h3></h3><p class='hint'></p><div class='row'></div>";
+        card.querySelector("h3").textContent = m.name || m.uid;
+        card.querySelector(".hint").textContent = perms.length ? perms.join(" · ") : "בלי הרשאות";
+        var edit = document.createElement("button");
+        edit.type = "button"; edit.className = "btn sec"; edit.textContent = "עריכת הרשאות";
+        edit.onclick = function () { fillManagerForm(m); };
+        var del = document.createElement("button");
+        del.type = "button"; del.className = "btn bad"; del.textContent = "הסרה";
+        del.onclick = function () {
+          if (!confirm("להסיר את " + (m.name || m.uid) + " מניהול?")) return;
+          A.admin.removeManager(m.uid).then(function () { say("המנהל הוסר.", true); renderManagers(); }).catch(function (e) { fail(e, "ההסרה נכשלה."); });
+        };
+        card.querySelector(".row").appendChild(edit);
+        card.querySelector(".row").appendChild(del);
+        box.appendChild(card);
+      });
+    }).catch(function (e) { fail(e, "טעינת המנהלים נכשלה."); box.textContent = "טעינת המנהלים נכשלה."; });
+  }
+
   $("tab-students-btn").onclick = function () { showTab("students"); };
   $("tab-groups-btn").onclick = function () { showTab("groups"); };
   if ($("tab-reports-btn")) $("tab-reports-btn").onclick = function () { showTab("reports"); };
+  if ($("tab-allgroups-btn")) $("tab-allgroups-btn").onclick = function () { showTab("allgroups"); };
+  if ($("tab-managers-btn")) $("tab-managers-btn").onclick = function () { showTab("managers"); };
+  if ($("stu-back")) $("stu-back").onclick = function () {
+    if (detailBack === "group" && currentGroup) openGroup(currentGroup.id);
+    else showTab(detailBack || "students");
+  };
   if ($("report-back")) $("report-back").onclick = function () {
-    if ($("report-view")) $("report-view").innerHTML = "";
+    if ($("report-view")) { $("report-view").innerHTML = ""; $("report-view").classList.add("hidden"); }
     if ($("report-list")) $("report-list").classList.remove("hidden");
     $("report-back").classList.add("hidden");
   };
@@ -532,7 +864,7 @@
         return T.loadAnswersFor(s.uid).then(function (games) { return { uid: s.uid, name: s.displayName || s.username || s.uid, games: games }; });
       })).then(function (data) {
         var html = T.classReportHtml(data);
-        A.reports.print(html);
+        A.reports.print("דוח כיתתי", html);
       }).catch(function (e) { fail(e, "ההדפסה נכשלה."); });
       return;
     }
@@ -655,7 +987,17 @@
     Promise.all([refresh(), loadDirectory()]).then(function () {
       var q = "";
       try { q = (location.search.match(/[?&]tab=([^&]+)/) || [])[1] || ""; } catch (e) {}
+      paintStaffTabs();
+      var teacherQ = "";
+      try { teacherQ = decodeURIComponent((location.search.match(/[?&]teacher=([^&]+)/) || [])[1] || ""); } catch (e2) {}
+      if (teacherQ) {
+        allgFilter.teacher = teacherQ;
+        if ($("allg-teacher")) $("allg-teacher").value = teacherQ;
+        q = q || "allgroups";
+      }
       if (q === "reports" || q === "report") showTab("reports");
+      if (q === "allgroups") showTab("allgroups");
+      if (q === "managers") showTab("managers");
     }).catch(function (e) { fail(e, "טעינת הרשימה נכשלה."); });
   }
   function showGate(msg, login) {
@@ -681,6 +1023,26 @@
     else go();
   }
   $("gate-login").onclick = function () { if (A && A.openLogin) A.openLogin(); };
+
+  if ($("allg-search")) $("allg-search").addEventListener("input", function () { allgFilter.q = $("allg-search").value; renderAllGroups(); });
+  if ($("allg-teacher")) $("allg-teacher").addEventListener("change", function () { allgFilter.teacher = $("allg-teacher").value; renderAllGroups(); });
+  if ($("allg-sort")) $("allg-sort").addEventListener("change", function () { allgFilter.sort = $("allg-sort").value; renderAllGroups(); });
+  if ($("mgr-cancel")) $("mgr-cancel").onclick = function () { fillManagerForm(null); };
+  if ($("mgr-form")) $("mgr-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var A = window.EnglishiaAuth;
+    if (!(A && A.admin && A.admin.setManager)) return;
+    resolveManagerUid($("mgr-who").value).then(function (uid) {
+      if (!uid) { say("כתבו שם משתמש למינוי."); return; }
+      return A.admin.setManager(uid, currentPermChecks(), $("mgr-who").value).then(function () {
+        say("ההרשאות נשמרו.", true);
+        fillManagerForm(null);
+        renderManagers();
+      });
+    }).catch(function (e) { fail(e, "שמירת המנהל נכשלה."); });
+  });
+  if ($("mgr-perms") && !$("mgr-perms").children.length) paintPermChecks({ view: true });
+
   function bootPage() {
     A = window.EnglishiaAuth;
     T = window.EnglishiaTeacher;
