@@ -3450,3 +3450,16 @@
     }
   };
 })(window);
+
+/* v1.4.7 (demo): load the shared dark-navy theme for the menus and dialogs (CSS only, no logic change). */
+(function () {
+  try {
+    if (document.getElementById("eng-theme-css")) return;
+    var s = document.querySelector("script[src*='teacher-role.js']");
+    var base = s && s.src ? s.src.replace(/[^\/]*(\?.*)?$/, "") : "";
+    if (!base) return;
+    var l = document.createElement("link");
+    l.id = "eng-theme-css"; l.rel = "stylesheet"; l.href = base + "englishia-theme.css?v=1.4.7";
+    (document.head || document.documentElement).appendChild(l);
+  } catch (e) {}
+})();
