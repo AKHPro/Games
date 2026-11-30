@@ -1,4 +1,4 @@
-/* Englishia teacher-role 1.4.1
+/* Englishia teacher-role 1.4.2
    Approved-teacher permissions (class/host mode, teacher page, אשר grants the role).
    Does not modify englishia-auth.js. Owner/managers always can host.
    Until Amir approves, a teacher registrant has regular player permissions only.
@@ -6,7 +6,7 @@
 */
 (function (global) {
   "use strict";
-  var VERSION = "1.4.1";
+  var VERSION = "1.4.2";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var TITLE = "מורה";
   var PROTECTED_RANK_UIDS = {
@@ -752,8 +752,17 @@
     q = String(q || "").replace(/\s+/g, " ").trim();
     var m = mock();
     if (m && m.search) return Promise.resolve(m.search(q));
-    if (q.length < 2) return Promise.resolve([]);
     var low = q.toLowerCase();
+    if (isStaff()) {
+      return listDirectory().then(function (list) {
+        if (!q) return list;
+        return list.filter(function (s) {
+          return String(s.displayName || "").toLowerCase().indexOf(low) !== -1
+            || String(s.username || "").toLowerCase().indexOf(low) !== -1;
+        });
+      });
+    }
+    if (q.length < 2) return Promise.resolve([]);
     var end = low + "\uf8ff";
     return fb().then(function (ctx) {
       if (!ctx) return [];
@@ -765,8 +774,7 @@
         var map = {};
         rs.forEach(function (snap) {
           snap.forEach(function (s) {
-            var d = s.data() || {};
-            map[s.id] = { uid: s.id, displayName: d.displayName || "", username: d.username || "" };
+            map[s.id] = dirEntry(s.id, s.data());
           });
         });
         var out = Object.keys(map).map(function (k) { return map[k]; });
@@ -776,26 +784,49 @@
     });
   }
 
+  function dirEntry(uid, d) {
+    d = d || {};
+    return {
+      uid: uid,
+      displayName: String(d.displayName || d.name || "").slice(0, 20),
+      username: String(d.username || "").slice(0, 15)
+    };
+  }
+  function sortDir(out) {
+    out.sort(function (a, b) {
+      return String(a.displayName || a.username || "").localeCompare(String(b.displayName || b.username || ""), "he");
+    });
+    return out;
+  }
   function listDirectory() {
     var m = mock();
-    function strip(s) {
-      return { uid: s.uid, displayName: s.displayName || s.name || "", username: s.username || "" };
+    if (m && m.users && isStaff()) {
+      return Promise.resolve(sortDir((m.users || []).map(function (s) { return dirEntry(s.uid, s); })));
     }
-    if (m && m.directory) return Promise.resolve(m.directory.map(strip));
-    if (m && m.search) return Promise.resolve((m.search("") || []).map(strip));
+    if (m && m.directory) {
+      return Promise.resolve(sortDir((m.directory || []).map(function (s) { return dirEntry(s.uid, s); })));
+    }
+    if (m && m.search) return Promise.resolve(sortDir((m.search("") || []).map(function (s) { return dirEntry(s.uid, s); })));
     return fb().then(function (ctx) {
       if (!ctx) return [];
-      return ctx.F.getDocs(ctx.F.collection(ctx.db, "userDirectory")).then(function (snap) {
-        var out = [];
-        snap.forEach(function (s) {
-          var d = s.data() || {};
-          out.push({ uid: s.id, displayName: d.displayName || "", username: d.username || "" });
+      var F = ctx.F;
+      function fromDirectory() {
+        return F.getDocs(F.collection(ctx.db, "userDirectory")).then(function (snap) {
+          var out = [];
+          snap.forEach(function (s) { out.push(dirEntry(s.id, s.data())); });
+          return sortDir(out);
         });
-        out.sort(function (a, b) {
-          return String(a.displayName || a.username || "").localeCompare(String(b.displayName || b.username || ""), "he");
-        });
-        return out;
-      });
+      }
+      /* Owner/admin can list users (displayName + username only). userDirectory is
+         sparse because it is only written when that user opens a demo page. */
+      if (isStaff()) {
+        return F.getDocs(F.collection(ctx.db, "users")).then(function (snap) {
+          var out = [];
+          snap.forEach(function (s) { out.push(dirEntry(s.id, s.data())); });
+          return sortDir(out);
+        }).catch(function () { return fromDirectory(); });
+      }
+      return fromDirectory();
     }).catch(function (e) { return Promise.reject(tagErr(e)); });
   }
 
