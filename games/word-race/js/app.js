@@ -4,7 +4,7 @@
    © 2026 Amir · Englishia · All rights reserved */
 import { LEVELS, levelOf, AGES, QTYPES, buildRace, publicQ, localize } from "./questions.js";
 
-const VERSION = "1.0.7", GAME_ID = "word-race", MAX_PLAYERS = 30;
+const VERSION = "1.0.10", GAME_ID = "word-race", MAX_PLAYERS = 30;
 const DEMO = /\/demo\//.test(location.pathname);
 /* absolute (from this script's own URL) so the address bar can show /word-race/ without moving the Englishia link */
 const HUB = new URL(DEMO ? "../../" : "../../../", import.meta.url).href;
@@ -293,7 +293,7 @@ function homeScreen() {
     const btns = [["online", "globe", "#2f7bff", "פתח חדר אונליין", "כל תלמיד משחק מהמכשיר שלו, מכל מקום"],
       ["present", "projector", "#ff4f8b", "פתח חדר במצב הצגה", "המירוץ על המקרן, התלמידים עונים בטלפון"],
       ["join", "hash", "#22b573", "הצטרף עם קוד", "קיבלתם קוד מהמורה? הכניסו אותו כאן"]];
-    const cards = btns.map(([k, i, c, t, s]) => `<button class="card homebtn" data-go="${k}" id="go-${k}"><div class="hb-ic" style="background:${c}">${ico(i, MOBILE ? 32 : 46, 2.6, "#fff")}</div>
+    const cards = btns.map(([k, i, c, t, s]) => `<button class="card homebtn" data-go="${k}" id="go-${k}"${k!=="join"?" data-teacher-host=\"1\"":""}><div class="hb-ic" style="background:${c}">${ico(i, MOBILE ? 32 : 46, 2.6, "#fff")}</div>
       <div class="hb-t">${t}</div><div class="hb-s">${s}</div><div class="hb-go" style="background:${c}">${ico(FWD, MOBILE ? 26 : 30, 3, MOBILE ? c : "#fff")}</div></button>`).join("");
     let runners, ground;
     if (MOBILE) {
@@ -367,6 +367,7 @@ function settingsScreen(mode, edit) {
 let H = null;
 const newCode = () => String(100000 + Math.floor(Math.random() * 900000));
 function createRoom(mode, set) {
+  if (window.EnglishiaTeacher && !EnglishiaTeacher.canHost()) return;
   leaveAll();
   H = { code: newCode(), mode, set, ph: "lobby", qs: [], qi: -1, t0: 0, dur: 0, phEnd: 0, players: new Map(), banned: new Set(), net: null, status: "", race: 0, lastN: 0 };
   hostConnect();

@@ -53,9 +53,22 @@
 .pe-host{font-size:18px}
   .ti{width:1.1em;height:1.1em;vertical-align:-.15em}
   .ico-tab{display:inline-flex;align-items:center;gap:6px}
+  .tabs a.bugs-tab{font-weight:700;font-size:20px;line-height:1.2;font-family:inherit;min-height:50px;padding:10px 18px;border:0;border-radius:14px;background:#e8dcc4;color:#2b2418;cursor:pointer;box-shadow:0 3px 0 #b9a782;display:none;align-items:center;gap:8px;text-decoration:none;position:relative}
+  .tabs a.bugs-tab.show{display:inline-flex}
+  .tabs a.bugs-tab .eng-br-count-badge,#bugs-tab-badge,#teachers-tab-badge{position:relative;top:auto;right:auto;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#ff3b30;color:#fff;-webkit-text-fill-color:#fff;font:700 12px/18px -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;text-align:center;border:2px solid #fff;display:none;margin-inline-start:4px}
+  .tabs a.bugs-tab .eng-br-count-badge.on,#bugs-tab-badge.on,#teachers-tab-badge.on{display:inline-block}
   section.card{overflow-x:auto;max-width:100%}
   .rkico-btn{display:inline-flex;align-items:center;gap:6px;min-width:64px;justify-content:center}
   #stale{background:#ffe1dc;color:#8a1c12;font-weight:700}
+
+  .board-chips,.teacher-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+  .board-chips button,.teacher-chips button{font:inherit;font-weight:800;font-size:17px;border:3px solid #d9c9a8;background:#fff;color:#2b2418;border-radius:999px;padding:8px 14px;cursor:pointer;line-height:1.2;box-shadow:none;min-height:44px}
+  .board-chips button[aria-pressed="true"],.teacher-chips button[aria-pressed="true"]{background:#1d1a16;color:#fffaf0;border-color:#1d1a16}
+  .admin-teacher-card{border:2px solid #eadcbf;border-radius:16px;padding:14px 16px;margin:10px 0;background:#fff;cursor:pointer}
+  .admin-teacher-card:hover{background:#fff1d6}
+  .admin-teacher-card h3{margin:0 0 6px;font-size:22px}
+  .admin-teacher-card .meta{color:#5b5348;font-size:17px;line-height:1.45}
+  #tab-teachers-list .row{gap:8px;margin-top:10px}
 </style>
 </head>
 <body>
@@ -73,6 +86,9 @@
 
   <div id="app" class="hidden">
     <div class="tabs">
+      <a href="bugs.html?cat=bugs" id="bugs-tab" class="bugs-tab ico-tab hidden" hidden><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3.6h14A3.4 3.4 0 0 1 22.4 7v7.8A3.4 3.4 0 0 1 19 18.2h-5.05l-5.85 3.7c-.72.46-1.65-.2-1.58-1.05l.18-2.65H5A3.4 3.4 0 0 1 1.6 14.8V7A3.4 3.4 0 0 1 5 3.6z"/></svg> דיווחי תקלות<span id="bugs-tab-badge" class="eng-br-count-badge" hidden></span></a>
+      <a href="bugs.html?cat=teachers" id="teachers-tab" class="bugs-tab ico-tab hidden" hidden><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" fill="none" stroke="currentColor" stroke-width="1.8"/></svg> בקשות מורים<span id="teachers-tab-badge" class="eng-br-count-badge" hidden></span></a>
+      <button type="button" data-tab="teachers-list" id="teachers-list-tab" class="hidden">מורים</button>
       <button data-tab="users" class="on" data-need="view">👥 תלמידים</button>
       <button data-tab="activity" data-need="view">🕒 פעילות (7 ימים)</button>
       <button data-tab="boards">🏆 טבלאות שיאים</button>
@@ -82,6 +98,13 @@
       <button data-tab="reports" data-need="reports" class="ico-tab"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="6" y="11" width="3" height="7" fill="currentColor"/><rect x="10.5" y="6" width="3" height="12" fill="currentColor"/><rect x="15" y="13" width="3" height="5" fill="currentColor"/></svg> דוחות ביצועים</button>
     </div>
     <div id="stale" class="card hidden"></div>
+
+    <section class="card hidden" id="tab-teachers-list">
+      <h2>מורים</h2>
+      <p class="hint">כל המורות והמורים שאושרו. לחיצה פותחת את הקבוצות בדף «כל הקבוצות». בקשות ממתינות נשארות בלשונית «בקשות מורים».</p>
+      <input type="search" id="teacher-q" placeholder="חיפוש לפי שם או שם משתמש">
+      <div id="teachers-list">טוען…</div>
+    </section>
 
     <section class="card" id="tab-users">
       <h2>👥 כל התלמידים</h2>
@@ -131,7 +154,9 @@
     </section>
   </div>
 </main>
-<script src="../js/englishia-auth.js?v=12.9"></script>
+<script src="../js/englishia-auth.js?v=12.10"></script>
+<script src="../js/bug-report.js?v=1.5"></script>
+<script src="../js/teacher-role.js?v=1.4.5.4"></script>
 <script>
 (function () {
   "use strict";
@@ -166,7 +191,8 @@
   function chip(r, size) {
     if (!r || !r.tier) return "";
     var extra = r.customName ? " <small>(מותאם)</small>" : (r.manual ? " <small>(ידני)</small>" : "");
-    return '<span class="rk">' + (R.symbol ? R.symbol(r.tier, r.level, size || 24, r.icon) : R.badge(r.tier, r.level, size || 24)) + esc(rankText(r)) + extra + "</span>";
+    var icon = ((r.customName || "").trim() === "מורה") ? "svg:book" : r.icon;
+    return '<span class="rk">' + (R.symbol ? R.symbol(r.tier, r.level, size || 24, icon) : R.badge(r.tier, r.level, size || 24)) + esc(rankText(r)) + extra + "</span>";
   }
   function permsLabel(p) { var l = A.PERMS.filter(function (k) { return p && p[k]; }); return l.length ? l.map(function (k) { return esc(A.PERM_HE[k]); }).join("<br>") : "—"; }
 
@@ -174,32 +200,61 @@
   function gate() {
     var u = E.user;
     var rs = E.roleState || "ok";
-    var key = u ? u.uid + "|" + u.username + "|" + u.displayName + "|" + E.isAdmin + "|" + rs + "|" + JSON.stringify(E.perms) : "-" + (E.restoring ? "r" : "");
+    var waitMs = 4000;
+    var started = gate.restoreStartedAt || (gate.restoreStartedAt = Date.now());
+    var waited = Date.now() - started;
+    var restoring = !!(E.restoring) && !u && waited < waitMs;
+    var staffKnown = !!(E.isOwner || E.isAdmin);
+    var rolePending = (rs === "loading") && !staffKnown && waited < waitMs;
+    var key = u ? u.uid + "|" + u.username + "|" + u.displayName + "|" + E.isAdmin + "|" + E.isOwner + "|" + rs + "|" + rolePending + "|" + JSON.stringify(E.perms) : "-" + (restoring ? "r" : "out");
     if (key === gateKey) return;
     gateKey = key;
     $("gate-retry").classList.add("hidden");
-    if (!u && E.restoring) { $("gate-msg").textContent = "מתחבר…"; $("gate-login").classList.add("hidden"); $("app").classList.add("hidden"); $("gate").classList.remove("hidden"); return; }
-    if (u && rs === "loading" && !(E.isAdmin && E.can("view"))) { $("gate-msg").textContent = "בודק הרשאות ניהול…"; $("gate-login").classList.add("hidden"); $("app").classList.add("hidden"); $("gate").classList.remove("hidden"); return; }
-    if (u && rs === "error" && !E.isAdmin) { $("gate-msg").textContent = "לא הצלחתי לבדוק את הרשאות הניהול, כי אין כרגע חיבור לשרת. בדקו את האינטרנט ולחצו \"לנסות שוב\"."; $("gate-login").classList.add("hidden"); $("gate-retry").classList.remove("hidden"); $("app").classList.add("hidden"); $("gate").classList.remove("hidden"); return; }
+    if (!u && restoring) { $("gate-msg").textContent = "מתחבר…"; $("gate-login").classList.add("hidden"); $("app").classList.add("hidden"); $("gate").classList.remove("hidden"); return; }
+    if (u && rolePending) { $("gate-msg").textContent = "בודק הרשאות ניהול…"; $("gate-login").classList.add("hidden"); $("app").classList.add("hidden"); $("gate").classList.remove("hidden"); return; }
+    if (u && (rs === "loading" || rs === "error") && !staffKnown) { $("gate-msg").textContent = "לא הצלחתי לבדוק את הרשאות הניהול, כי אין כרגע חיבור לשרת. בדקו את האינטרנט ולחצו \"לנסות שוב\"."; $("gate-login").classList.add("hidden"); $("gate-retry").classList.remove("hidden"); $("app").classList.add("hidden"); $("gate").classList.remove("hidden"); return; }
     if (!u) { $("gate-msg").textContent = "צריך להתחבר עם חשבון מנהל."; $("gate-login").classList.remove("hidden"); $("app").classList.add("hidden"); $("gate").classList.remove("hidden"); return; }
-    if (!E.isAdmin) { $("gate-msg").textContent = "לחשבון " + (u.username || "הזה") + " אין הרשאות ניהול (החשבון אינו חשבון מנהל)."; $("gate-login").classList.add("hidden"); $("app").classList.add("hidden"); $("gate").classList.remove("hidden"); return; }
+    if (!staffKnown) { $("gate-msg").textContent = "לחשבון " + (u.username || "הזה") + " אין הרשאות ניהול (החשבון אינו חשבון מנהל)."; $("gate-login").classList.add("hidden"); $("app").classList.add("hidden"); $("gate").classList.remove("hidden"); return; }
     $("gate").classList.add("hidden"); $("app").classList.remove("hidden");
     $("who").innerHTML = "מחובר/ת: " + esc(u.displayName) + " " + (E.isOwner ? '<span class="tag">בעל האתר</span>' : '<span class="tag mgr">מנהל</span>');
+    var owner = !!E.isOwner, admin = !!(E.isOwner || E.isAdmin);
+    var tabOn = { "bugs-tab": admin, "teachers-tab": owner };
+    ["bugs-tab", "teachers-tab"].forEach(function (id) {
+      var bt = $(id); if (!bt) return;
+      var on = !!tabOn[id];
+      bt.hidden = !on; bt.classList.toggle("hidden", !on); bt.classList.toggle("show", on);
+    });
     Array.prototype.forEach.call(document.querySelectorAll("[data-need]"), function (b) { b.classList.toggle("hidden", !E.can(b.getAttribute("data-need"))); });
+    (function () {
+      var T = window.EnglishiaTeacher;
+      var ok = !!(E.isOwner || (T && T.canOpenAdmin && T.canOpenAdmin()) || E.isAdmin);
+      var tabBtn = $("teachers-list-tab");
+      if (tabBtn) tabBtn.classList.toggle("hidden", !ok);
+    })();
     A.cleanupActivity().catch(function () {});
     R.tiers().then(function (t) { tiers = t; });
     if (E.can("view")) { tab("users"); if (usersState !== "loading") loadUsers(); } else if (E.can("reports")) tab("reports"); else tab("audit");
   }
   $("gate-login").onclick = function () { E.openLogin(); };
-  $("gate-retry").onclick = function () { $("gate-msg").textContent = "בודק הרשאות ניהול…"; $("gate-retry").classList.add("hidden"); E.retryRole(); };
-  // safety net: never leave "טוען…" / "בודק…" on screen forever
-  setTimeout(function () { if (!E.user && !$("gate").classList.contains("hidden") && /טוען|מתחבר/.test($("gate-msg").textContent)) { gateKey = null; gate(); } }, 15000);
+  $("gate-retry").onclick = function () { gate.restoreStartedAt = Date.now(); gateKey = null; $("gate-msg").textContent = "בודק הרשאות ניהול…"; $("gate-retry").classList.add("hidden"); if (E.retryRole) E.retryRole(); else gate(); };
+  // safety net: Auth.restoring can stay true if onAuthStateChanged never fires
+  // (englishia-auth.js 20s timeout keeps restoring=true when a session hint exists).
+  // roleState also stays "loading" while restoring is true, or while loadStaff()
+  // (admins/managers docs) never settles. Keep polling while the gate is visible;
+  // do not stop just because a user object exists.
+  var gatePoll = setInterval(function () {
+    if (!$("gate") || $("gate").classList.contains("hidden")) { clearInterval(gatePoll); return; }
+    gateKey = null;
+    gate();
+  }, 1000);
+  setTimeout(function () { gateKey = null; gate(); }, 4000);
+  setTimeout(function () { clearInterval(gatePoll); gateKey = null; gate(); }, 20000);
 
   Array.prototype.forEach.call(document.querySelectorAll("[data-tab]"), function (b) {
     b.onclick = function () { tab(b.getAttribute("data-tab")); };
   });
   function tab(name) {
-    ["users", "user", "activity", "boards", "ranks", "managers", "audit", "reports"].forEach(function (t) { $("tab-" + t).classList.toggle("hidden", t !== name); });
+    ["users", "user", "activity", "boards", "ranks", "managers", "audit", "reports", "teachers-list"].forEach(function (t) { var el = $("tab-" + t); if (el) el.classList.toggle("hidden", t !== name); });
     Array.prototype.forEach.call(document.querySelectorAll("[data-tab]"), function (b) { b.classList.toggle("on", b.getAttribute("data-tab") === name || (name === "user" && b.getAttribute("data-tab") === "users")); });
     if (name === "users" && E.can("view") && !usersState) loadUsers();
     if (name === "activity") loadActivity();
@@ -208,6 +263,7 @@
     if (name === "managers") loadManagers();
     if (name === "audit") loadAudit();
     if (name === "reports") loadReports();
+    if (name === "teachers-list") loadApprovedTeachersTab();
   }
 
   var usersState = null; // null | "loading" | "ok" | "error"
@@ -348,6 +404,8 @@
       html += "<h3>📝 היסטוריית שינויים (שם, סיסמה, עריכות מנהל)</h3>" + actRows(changes, false) +
         "<h3>🕒 פעילות ב-7 הימים האחרונים</h3>" + actRows(acts, false);
       box.innerHTML = html;
+      box.setAttribute("data-uid", uid);
+      if (window.EnglishiaTeacher && EnglishiaTeacher.paintAdminUser) EnglishiaTeacher.paintAdminUser(box, uid);
       $("u-back").onclick = function () { tab("users"); };
       Array.prototype.forEach.call(box.querySelectorAll("[data-pe-game]"), function (d) {
         d.addEventListener("toggle", function () {
@@ -568,18 +626,117 @@
     A.listActivity({ days: 7 }).then(function (list) { $("activity").innerHTML = actRows(list, true); })
       .catch(function (e) { $("activity").textContent = errText(e); });
   }
+  var BOARD_FILTER_KEY = "englishia-admin-board-game";
   function loadBoards() {
-    var ids = Object.keys(E.gameTitles);
-    $("boards").innerHTML = ids.map(function (g) { return "<h3>" + esc(gname(g)) + '</h3><div id="lb-' + esc(g) + '">טוען…</div>'; }).join("");
-    R.tiers().then(function (t) {
-      ids.forEach(function (g) {
-        E.getLeaderboard(g, 10).then(function (l) {
-          $("lb-" + g).innerHTML = l.length ? "<table><tr><th>#</th><th>שם</th><th>שיא</th></tr>" + l.map(function (e) {
-            return "<tr" + (e.rank === 1 ? ' style="background:#ffe066;font-weight:800"' : "") + "><td>" + e.rank + "</td><td>" + esc(e.name) + "</td><td>" + e.score + "</td></tr>";
-          }).join("") + "</table>" : "<p>עוד אין שיאים.</p>";
-        }).catch(function (e) { $("lb-" + g).textContent = errText(e); });
+    var ids = Object.keys(E.gameTitles || {});
+    var box = $("boards");
+    if (!box) return;
+    var last = "";
+    try { last = localStorage.getItem(BOARD_FILTER_KEY) || ""; } catch (e) {}
+    var current = last === "__all__" ? "__all__" : (ids.indexOf(last) >= 0 ? last : (ids[0] || "__all__"));
+    function paintTables(sel) {
+      try { localStorage.setItem(BOARD_FILTER_KEY, sel); } catch (e) {}
+      var show = sel === "__all__" ? ids : ids.filter(function (g) { return g === sel; });
+      box.querySelectorAll("div[data-board]").forEach(function (el) {
+        el.hidden = show.indexOf(el.getAttribute("data-board")) === -1;
       });
+      box.querySelectorAll(".board-chips button").forEach(function (b) {
+        b.setAttribute("aria-pressed", b.getAttribute("data-board") === sel ? "true" : "false");
+      });
+    }
+    function tableHtml(g) {
+      return "<div data-board='" + esc(g) + "'><h3>" + esc(gname(g)) + '</h3><div id="lb-' + esc(g) + '">טוען…</div></div>';
+    }
+    var chips = '<div class="board-chips" role="group" aria-label="סינון לפי משחק">';
+    chips += '<button type="button" data-board="__all__">הכל</button>';
+    ids.forEach(function (g) { chips += '<button type="button" data-board="' + esc(g) + '">' + esc(gname(g)) + "</button>"; });
+    chips += "</div>";
+    box.innerHTML = chips + ids.map(tableHtml).join("");
+    box.querySelectorAll(".board-chips button").forEach(function (b) {
+      b.onclick = function () { paintTables(b.getAttribute("data-board")); };
     });
+    paintTables(current);
+    ids.forEach(function (g) {
+      E.getLeaderboard(g, 10).then(function (l) {
+        var el = $("lb-" + g);
+        if (!el) return;
+        el.innerHTML = l.length ? "<table><tr><th>#</th><th>שם</th><th>שיא</th></tr>" + l.map(function (e) {
+          return "<tr" + (e.rank === 1 ? ' style="background:#ffe066;font-weight:800"' : "") + "><td>" + e.rank + "</td><td>" + esc(e.name) + "</td><td>" + e.score + "</td></tr>";
+        }).join("") + "</table>" : "<p>עוד אין שיאים.</p>";
+      }).catch(function (e) { var el = $("lb-" + g); if (el) el.textContent = errText(e); });
+    });
+  }
+
+  function teacherHrefFor(uid) {
+    return "../teacher/?tab=allgroups&teacher=" + encodeURIComponent(uid);
+  }
+  function loadApprovedTeachersTab() {
+    var box = $("teachers-list");
+    if (!box) return;
+    var T = window.EnglishiaTeacher;
+    if (!(T && T.listAllApprovedTeachers)) { box.textContent = "אין גישה לרשימת המורים."; return; }
+    box.textContent = "טוען…";
+    Promise.all([
+      T.listAllApprovedTeachers(),
+      T.listAllGroups ? T.listAllGroups() : Promise.resolve([])
+    ]).then(function (r) {
+      var teachers = r[0] || [];
+      var groups = r[1] || [];
+      function paint() {
+        var qv = (($("teacher-q") && $("teacher-q").value) || "").trim().toLowerCase();
+        var list = teachers.filter(function (t) {
+          if (!qv) return true;
+          return String(t.displayName || t.name || "").toLowerCase().indexOf(qv) >= 0 || String(t.username || "").toLowerCase().indexOf(qv) >= 0;
+        });
+        if (!list.length) { box.innerHTML = "<p class='hint'>אין מורים להצגה.</p>"; return; }
+        box.innerHTML = "";
+        list.forEach(function (t) {
+          var owned = groups.filter(function (g) { return g.ownerUid === t.uid; });
+          var co = groups.filter(function (g) { return (g.coTeacherUids || []).indexOf(t.uid) !== -1; });
+          var allg = owned.concat(co.filter(function (g) { return owned.indexOf(g) === -1; }));
+          var students = {};
+          allg.forEach(function (g) { (g.memberUids || []).forEach(function (id) { if (id) students[id] = true; }); });
+          var gnames = allg.map(function (g) { return g.name; }).join(", ") || "אין קבוצות";
+          var when = (T.fmtWhen && t.grantedAt) ? T.fmtWhen(t.grantedAt) : "";
+          var card = document.createElement("div");
+          card.className = "admin-teacher-card";
+          card.innerHTML = "<h3></h3><div class='meta'></div><div class='row'></div>";
+          card.querySelector("h3").textContent = (T.displayTeacherName ? T.displayTeacherName(t) : (t.displayName || t.name || "מורה"));
+          var meta = "שם משתמש: " + (t.username || "—");
+          if (when) meta += " · אושר ב-" + when;
+          meta += " · קבוצות: " + gnames;
+          meta += " · " + Object.keys(students).length + " תלמידים";
+          card.querySelector(".meta").textContent = meta;
+          var open = document.createElement("a");
+          open.className = "btn";
+          open.href = teacherHrefFor(t.uid);
+          open.textContent = "הקבוצות והתלמידים";
+          open.onclick = function (ev) { ev.stopPropagation(); };
+          card.querySelector(".row").appendChild(open);
+          if (E.isOwner && T.revokeTeacher) {
+            var rev = document.createElement("button");
+            rev.type = "button";
+            rev.className = "btn red";
+            rev.textContent = "בטל מורה";
+            rev.onclick = function (ev) {
+              ev.preventDefault(); ev.stopPropagation();
+              var nm = T.displayTeacherName ? T.displayTeacherName(t) : (t.displayName || "מורה");
+              if (!confirm("לבטל את אישור המורה «" + nm + "»? ההרשאה כמורה תוסר.")) return;
+              rev.disabled = true;
+              T.revokeTeacher(t.uid, nm).then(function () { loadApprovedTeachersTab(); }).catch(function (e) { rev.disabled = false; alert((e && (e.heb || e.message)) || "הביטול נכשל."); });
+            };
+            card.querySelector(".row").appendChild(rev);
+          }
+          card.onclick = function () { location.href = teacherHrefFor(t.uid); };
+          box.appendChild(card);
+        });
+      }
+      if ($("teacher-q") && !$("teacher-q")._bound) {
+        $("teacher-q")._bound = true;
+        $("teacher-q").addEventListener("input", paint);
+      }
+      paint();
+    }).catch(function (e) { box.textContent = errText(e); });
   }
 
   E.init({ mount: "header .row" }).then(gate);

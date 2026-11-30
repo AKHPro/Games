@@ -34,7 +34,7 @@
     messagingSenderId: "62739653603",
     appId: "1:62739653603:web:bb5d73d2a343357aa536d6"
   };
-  var VERSION = "12.9";
+  var VERSION = "12.10";
   var SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var EMAIL_DOMAIN = "englishia.app";
   var ACTIVITY_DAYS = 7;
@@ -101,6 +101,14 @@
      ("טוען…") and a dropped one made the admin check fail silently. On a stall we
      also restart the Firestore connection (disable + enable network). */
   var READ_MS = 9000, READ_TRIES = 3;
+  var AUTH_WAIT_MS = 4000, WRITE_MS = 4000, PERSIST_MS = 2500;
+  function withTimeout(p, ms) {
+    var timer;
+    var to = new Promise(function (_, rej) {
+      timer = setTimeout(function () { rej({ code: "timeout", message: "timeout" }); }, ms);
+    });
+    return Promise.race([Promise.resolve(p), to]).then(function (r) { clearTimeout(timer); return r; }, function (e) { clearTimeout(timer); throw e; });
+  }
   function netErr(e) {
     var c = e && e.code;
     return c === "unavailable" || c === "deadline-exceeded" || c === "timeout" || c === "aborted" ||
@@ -335,21 +343,21 @@
 
   function start() {
     // Until Auth reports the persisted user, show "מתחבר..." instead of a fake logout.
+    // Never keep that label after AUTH_WAIT_MS — a stalled SDK/Auth restore used to
+    // leave restoring=true forever when a session hint was present (iPhone / WKWebView).
     state.restoring = true;
     renderMenus();
-    var timer = setTimeout(function () { finishReady(true); }, 20000);
+    var timer = setTimeout(function () { finishReady(true); }, AUTH_WAIT_MS);
     function finishReady(fromTimeout) {
       clearTimeout(timer);
-      if (state.resolved) return;
-      state.resolved = true;
-      if (fromTimeout && !state.user && (state.restoring || readHint())) {
-        state.restoring = true;
-        readyResolve(publicUser());
-        renderMenus();
+      state.restoring = false;
+      if (state.resolved) {
+        if (fromTimeout) renderMenus();
         return;
       }
-      if (!fromTimeout) state.restoring = false;
+      state.resolved = true;
       readyResolve(publicUser());
+      if (fromTimeout) emit();
     }
     loadFirebase().then(function () {
       var first = true;
@@ -397,9 +405,10 @@
     var A = fb.A;
     var p = remember ? (webkitAuth() ? A.browserLocalPersistence : A.indexedDBLocalPersistence) : A.browserSessionPersistence;
     if (!p || typeof A.setPersistence !== "function") return Promise.resolve();
-    return A.setPersistence(fb.auth, p).catch(function (e) {
+    function setP(kind) { return withTimeout(A.setPersistence(fb.auth, kind), PERSIST_MS); }
+    return setP(p).catch(function (e) {
       console.warn("englishia persistence", e);
-      if (remember && A.browserLocalPersistence) return A.setPersistence(fb.auth, A.browserLocalPersistence).catch(function () {});
+      if (remember && A.browserLocalPersistence && p !== A.browserLocalPersistence) return setP(A.browserLocalPersistence).catch(function () {});
     });
   }
   function register(username, password, displayName, remember) {
@@ -408,30 +417,43 @@
     var bad = checkUsername(username);
     if (bad) return Promise.reject({ heb: bad });
     if (String(password || "").length < 6) return Promise.reject({ heb: "הסיסמה קצרה מדי. צריך לפחות 6 תווים." });
-    return loadFirebase().then(function () { return applyPersistence(remember); }).then(function () {
+    return loadFirebase().then(function () { return applyPersistence(remember).catch(function () {}); }).then(function () {
       return fb.A.createUserWithEmailAndPassword(fb.auth, usernameToEmail(username), password);
     }).then(function (cred) {
-      return ensureUserDoc(cred.user, username, displayName).then(function () {
-        state.user = cred.user; state.admin = false;
-        return logEvent("register", opts.gameId || "", "נרשם/ה");
+      state.user = cred.user; state.admin = false; state.restoring = false;
+      emit();
+      var profile = withTimeout(ensureUserDoc(cred.user, username, displayName), WRITE_MS).catch(function (e) {
+        console.warn("englishia user", e);
+        if (!state.doc) state.doc = { username: username, displayName: cleanName(displayName || username) || username, email: cred.user.email };
       }).then(function () {
-        // keep what a guest already did on this device
-        if (hooks.register) return Promise.resolve().then(hooks.register).catch(function () {});
+        logEvent("register", opts.gameId || "", "נרשם/ה"); // fire-and-forget (logEvent already swallows errors)
+        if (hooks.register) Promise.resolve().then(hooks.register).catch(function () {});
+        emit();
       });
-    }).then(function () { emit(); return publicUser(); });
+      return publicUser();
+    });
   }
   function login(username, password, remember) {
     username = normUsername(username);
     if (!username || !password) return Promise.reject({ heb: "צריך לכתוב שם משתמש וסיסמה." });
-    return loadFirebase().then(function () { return applyPersistence(remember); }).then(function () {
+    return loadFirebase().then(function () { return applyPersistence(remember).catch(function () {}); }).then(function () {
       return fb.A.signInWithEmailAndPassword(fb.auth, usernameToEmail(username), password);
     }).then(function (cred) {
-      // a slow/blocked network must not block a correct login; profile data loads again on the next auth event
-      return loadUserState(cred.user).catch(function (e) { console.warn("englishia user", e); state.user = cred.user; });
-    }).then(function () {
-      touch();
-      return logEvent("login", opts.gameId || "", "");
-    }).then(function () { emit(); return publicUser(); });
+      // Auth succeeded: show the user immediately. Do not await Firestore (profile or activity log).
+      state.user = cred.user;
+      state.restoring = false;
+      if (!state.doc) state.doc = { username: username, displayName: username, email: cred.user && cred.user.email };
+      emit();
+      withTimeout(loadUserState(cred.user), AUTH_WAIT_MS).catch(function (e) {
+        console.warn("englishia user", e);
+        state.user = cred.user;
+      }).then(function () {
+        touch();
+        logEvent("login", opts.gameId || "", ""); // fire-and-forget
+        emit();
+      });
+      return publicUser();
+    });
   }
   function logout() {
     if (!fb || !state.user) return Promise.resolve();
@@ -444,11 +466,11 @@
   function logEvent(type, gameId, detail, target) {
     if (!fb || !state.user) return Promise.resolve(false);
     var t = target || { uid: state.user.uid, name: (state.doc && state.doc.displayName) || "?" };
-    return fb.F.addDoc(fb.F.collection(fb.db, "activity"), {
+    return withTimeout(fb.F.addDoc(fb.F.collection(fb.db, "activity"), {
       uid: t.uid, name: cleanName(t.name) || "?", type: type, gameId: gameId || "",
       detail: String(detail == null ? "" : detail).slice(0, 200),
       at: fb.F.serverTimestamp(), expireAt: expireFor(type), by: state.user.uid
-    }).then(function () { return true; }).catch(function (e) { console.warn("englishia log", e); return false; });
+    }), WRITE_MS).then(function () { return true; }).catch(function (e) { console.warn("englishia log", e); return false; });
   }
 
   function recordSession(gameId, score, seconds, progress) {
@@ -1382,7 +1404,7 @@
       busy(go, true);
       var keep = q(box, "#eng-remember") ? q(box, "#eng-remember").checked : true;
       (reg ? register(u, p, q(box, "#eng-name").value, keep) : login(u, p, keep)).then(function (user) {
-        showMsg(box, (reg ? "נרשמתם! " : "") + "שלום, " + user.displayName + "!", true);
+        showMsg(box, (reg ? "נרשמתם! " : "") + "שלום, " + ((user && (user.displayName || user.username)) || "") + "!", true);
         setTimeout(function () { closeBox(); afterChange(); }, 700);
       }).catch(function (e) { busy(go, false); showMsg(box, errText(e)); });
     }

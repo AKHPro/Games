@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>דף המורה · אינגלישיה</title>
+<style>
+  :root{--bg:#f4efe4;--card:#fffaf0;--ink:#1d1a16;--muted:#5b5348;--line:#d9c9a8;--orange:#ef8f1e;--ok:#1f8a3b;--bad:#b3261e;--blue:#1f6feb}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,Arial,sans-serif;font-size:22px;line-height:1.45}
+  header{background:#1d1a16;color:#fffaf0;padding:16px 22px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  header h1{margin:0;font-size:28px;display:flex;align-items:center;gap:10px}
+  header h1 svg{width:32px;height:32px}
+  header a{color:#ffe0a8;font-weight:800;text-decoration:none;font-size:18px}
+  header a:hover{text-decoration:underline}
+  main{max-width:980px;margin:0 auto;padding:18px 16px 64px}
+  .card{background:var(--card);border:3px solid var(--line);border-radius:22px;padding:18px 18px 22px;margin:14px 0}
+  h2{margin:0 0 8px;font-size:26px;display:flex;align-items:center;gap:8px}
+  h2 svg{width:26px;height:26px}
+  h3{margin:16px 0 8px;font-size:22px}
+  .hint{color:var(--muted);font-size:18px;margin:0 0 12px}
+  .tabs{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+  .tabs button{font:inherit;font-weight:800;font-size:18px;border:3px solid var(--line);background:#fff;border-radius:999px;padding:8px 16px;cursor:pointer}
+  .tabs button[aria-selected="true"]{background:#1d1a16;color:#fffaf0;border-color:#1d1a16}
+  .tabs .n{display:inline-flex;min-width:1.6em;justify-content:center;background:#ef8f1e;color:#1d1a16;border-radius:999px;padding:0 7px;margin-inline-start:6px;font-size:16px}
+  .tabs button[aria-selected="true"] .n{background:#ffe0a8}
+  button.btn,a.btn{display:inline-flex;align-items:center;gap:8px;font:inherit;font-weight:800;font-size:18px;border:0;border-radius:14px;padding:10px 16px;cursor:pointer;text-decoration:none;color:#fff;background:var(--blue)}
+  button.btn.ok{background:var(--ok)} button.btn.bad{background:var(--bad)} button.btn.sec{background:#fff;color:var(--ink);border:3px solid var(--line)}
+  button.btn:disabled{opacity:.55;cursor:default}
+  input[type=text],input[type=search]{width:100%;font:inherit;font-size:22px;padding:12px 14px;border:3px solid var(--line);border-radius:14px;background:#fff}
+  input[type=text]:focus,input[type=search]:focus{outline:none;border-color:var(--orange)}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .search-wrap{position:relative;margin:10px 0}
+  #g-student-list{max-height:360px;overflow:auto;border:3px solid var(--line);border-radius:14px;background:#fff;margin-top:8px}
+  #g-student-list .list-card{margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0}
+  #g-student-list .list-card:last-child{border-bottom:0}
+  #g-student-list .in-group{color:var(--ok);font-weight:800;font-size:18px}
+  #eng-tr-co-suggest{position:absolute;right:0;left:0;top:100%;z-index:40;background:#fff;border:3px solid #d9c9a8;border-top:0;border-radius:0 0 14px 14px;max-height:280px;overflow:auto;margin:0;padding:0;list-style:none}
+  #g-coteachers-wrap{margin-top:22px}
+  #g-coteachers-wrap h3{margin:16px 0 6px}
+  #g-del.hidden,[data-owner-only].hidden{display:none}
+  table{width:100%;border-collapse:collapse;font-size:20px}
+  th,td{text-align:right;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+  th{font-size:16px;color:var(--muted)}
+  .list-card{border:2px solid var(--line);border-radius:16px;padding:12px 14px;margin:8px 0;background:#fff;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .list-card b{font-size:22px}
+  .muted{color:var(--muted);font-size:17px}
+  #gate,#app{min-height:30vh}
+  .hidden{display:none !important}
+  #msg{min-height:1.3em;font-weight:700;margin:8px 0}
+  #msg.ok{color:var(--ok)} #msg.bad{color:var(--bad)}
+  .group-head{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  .filter-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+  .filter-chips button{font:inherit;font-weight:800;font-size:17px;border:3px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:8px 14px;cursor:pointer;line-height:1.2}
+  .filter-chips button[aria-pressed="true"]{background:#1d1a16;color:#fffaf0;border-color:#1d1a16}
+  .stu-card{border:2px solid var(--line);border-radius:16px;padding:12px 14px;margin:8px 0;background:#fff}
+  .stu-card .stu-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+  .stu-card .stu-meta{margin-top:6px;font-size:17px;color:var(--muted);line-height:1.45}
+  .stu-card .stu-meta div{margin-top:2px}
+  .stu-card .role{display:inline-block;font-weight:800;color:var(--ink)}
+  .stu-card .role.teacher{color:#165d12}
+  .stu-card .role.manager{color:#1f6feb}
+  @media (min-width: 720px) {
+    .stu-table{width:100%;border-collapse:collapse;font-size:20px}
+    .stu-table th,.stu-table td{text-align:right;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+    .stu-table th{font-size:16px;color:var(--muted)}
+    .stu-cards{display:none}
+  }
+  @media (max-width: 719px) {
+    .stu-table-wrap{display:none}
+  }
+
+  #g-code-wrap{margin:8px 0 16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+  #g-code{font:800 28px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.16em;background:#fff3d6;border-radius:12px;padding:8px 12px}
+  #tab-reports{font-size:24px;line-height:1.55}
+  #tab-reports h2{font-size:32px}
+  #tab-reports .rep-list{display:flex;flex-direction:column;gap:10px;margin:12px 0}
+  #tab-reports .rep-card{border:2px solid var(--line);border-radius:16px;padding:14px 16px;background:#fff;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+  #tab-reports .rep-card b{font-size:26px}
+  #report-view{margin-top:16px;font-size:22px}
+  #report-view table{font-size:20px;width:100%;border-collapse:collapse}
+  #report-view th,#report-view td{text-align:right;padding:8px;border-bottom:1px solid var(--line)}
+  .eng-tr-short{margin-top:6px;font-size:16px;color:var(--muted);line-height:1.4}
+  header{padding-right:max(80px, env(safe-area-inset-right, 0px))}
+
+  #tab-reports .eng-rep-w, #tab-student .eng-rep-w{font-size:20px;line-height:1.5}
+  #tab-student .stu-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+  #tab-student .stu-stats, .stu-detail .stu-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:10px 0 16px}
+  #tab-student .stu-stats .stat, .stu-detail .stu-stats .stat{background:#fff;border:2px solid var(--line);border-radius:16px;padding:10px;text-align:center}
+  #tab-student .stu-stats .stat b, .stu-detail .stu-stats .stat b{display:block;font-size:26px}
+  #tab-student .activity, .stu-detail .activity{list-style:none;padding:0;margin:0}
+  #tab-student .activity li, .stu-detail .activity li{border-bottom:1px solid var(--line);padding:10px 0;font-size:20px}
+  #tab-student .activity .when, .stu-detail .activity .when{display:block;color:var(--muted);font-size:16px}
+  .report-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 16px}
+  tr[data-stu], .stu-card[data-stu], .list-card[data-stu], .rep-card[data-stu]{cursor:pointer}
+  tr[data-stu]:hover, .stu-card[data-stu]:hover, .list-card[data-stu]:hover, .rep-card[data-stu]:hover{background:#fff3d6}
+  .allg-tools{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 14px;align-items:center}
+  .allg-tools input, .allg-tools select{flex:1;min-width:180px;font:inherit;font-size:20px;padding:10px 12px;border:3px solid var(--line);border-radius:14px;background:#fff}
+  .allg-card{border:2px solid var(--line);border-radius:16px;padding:14px 16px;margin:10px 0;background:#fff;cursor:pointer}
+  .allg-card:hover{background:#fff3d6}
+  .allg-card h3{margin:0 0 8px;font-size:24px}
+  .allg-card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:18px}
+  .allg-card dt{color:var(--muted);font-weight:700}
+  .allg-card .code{font:800 22px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.12em;background:#fff3d6;border-radius:10px;padding:4px 8px}
+  .mgr-card{border:2px solid var(--line);border-radius:16px;padding:14px 16px;margin:10px 0;background:#fff}
+  .mgr-card h3{margin:0 0 8px;font-size:22px}
+  .perm-grid{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+  .perm-grid label{display:flex;align-items:flex-start;gap:10px;font-size:20px;line-height:1.35;cursor:pointer}
+  .perm-grid input{width:22px;height:22px;flex:none;margin-top:4px}
+  #mgr-form{margin-top:16px;border-top:2px solid var(--line);padding-top:16px}
+  footer{text-align:center;color:var(--muted);font-size:16px;padding:8px 16px 24px}
+</style>
+</head>
+<body>
+<header>
+  <h1>
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+    דף המורה
+  </h1>
+  <div class="row">
+    <span id="who"></span>
+    <a href="../">חזרה לאינגלישיה</a>
+  </div>
+</header>
+<main>
+  <div class="card" id="gate">
+    <h2>כניסת מורה</h2>
+    <p class="hint" id="gate-msg">טוען…</p>
+    <button type="button" class="btn hidden" id="gate-login">התחברות</button>
+  </div>
+
+  <div id="app" class="hidden">
+    <p class="hint">כאן מנהלים את התלמידים ואת קבוצות הלימוד. מצב הצגת כיתה במשחקים פתוח רק למורה מאושר. הצטרפות עם קוד נשארת פתוחה לתלמידים.</p>
+    <div class="tabs" role="tablist">
+      <button type="button" id="tab-students-btn" aria-selected="true" role="tab">התלמידים שלי <span class="n" id="n-students">0</span></button>
+      <button type="button" id="tab-groups-btn" aria-selected="false" role="tab">קבוצות לימוד <span class="n" id="n-groups">0</span></button>
+      <button type="button" id="tab-reports-btn" aria-selected="false" role="tab">דוחות ביצועים</button>
+      <button type="button" id="tab-allgroups-btn" class="hidden" aria-selected="false" role="tab">כל הקבוצות</button>
+      <button type="button" id="tab-managers-btn" class="hidden" aria-selected="false" role="tab">מנהלים</button>
+    </div>
+
+    <section class="card" id="tab-students">
+      <h2>התלמידים שלי</h2>
+      <p class="hint">הדירוג והניקוד מתוך הנתונים הקיימים באינגלישיה. אפשר לסנן לפי קבוצה. כשמוצגות כל הקבוצות, רואים גם באיזו קבוצה כל תלמיד ומה התפקיד (מורה, מנהל או תלמיד). הוצאה מהרשימה לא מוחקת את החשבון.</p>
+      <div class="filter-chips" id="group-filter" role="group" aria-label="סינון לפי קבוצה"></div>
+      <div id="students">טוען…</div>
+    </section>
+
+    <section class="card hidden" id="tab-groups">
+      <div class="group-head">
+        <h2>קבוצות לימוד</h2>
+        <div class="row">
+          <input type="text" id="new-group" maxlength="40" placeholder="שם קבוצה חדשה" aria-label="שם קבוצה חדשה">
+          <button type="button" class="btn ok" id="add-group">יצירת קבוצה</button>
+        </div>
+      </div>
+      <div id="groups">טוען…</div>
+    </section>
+
+        <section class="card hidden" id="tab-reports">
+      <h2>דוחות ביצועים</h2>
+      <p class="hint">מוצגים רק תלמידים שאושרו כחברים בקבוצות שלכם. המסך מתאים גם להקרנה.</p>
+      <div class="rep-list" id="report-list">טוען…</div>
+      <div class="row">
+        <button type="button" class="btn sec" id="report-print">הדפסה</button>
+        <button type="button" class="btn sec hidden" id="report-back">חזרה לרשימה</button>
+      </div>
+      <div id="report-view"></div>
+    </section>
+
+    <section class="card hidden" id="tab-group">
+      <div class="row"><button type="button" class="btn sec" id="g-back">חזרה לקבוצות</button></div>
+      <div class="group-head">
+        <h2 id="g-title">קבוצה</h2>
+        <div id="g-code-wrap">
+          <span>קוד הצטרפות:</span>
+          <span id="g-code" class="eng-tr-code">—</span>
+          <button type="button" class="btn sec" id="g-code-copy">העתקה</button>
+        </div>
+        <div class="row">
+          <button type="button" class="btn sec" id="g-rename">שינוי שם</button>
+          <button type="button" class="btn bad" id="g-del">מחיקת הקבוצה</button>
+        </div>
+      </div>
+      <h3>הוספת תלמיד/ה</h3>
+      <p class="hint" id="g-search-hint">הזמנה לקבוצה — התלמיד/ה יופיע/ו ברשימה רק אחרי אישור. הרשימה המלאה מופיעה מיד, וההקלדה מסננת אותה. מוצגים רק שם התצוגה ושם המשתמש.</p>
+      <div class="search-wrap" id="g-search-wrap">
+        <input type="search" id="g-search" maxlength="20" placeholder="סינון לפי שם או שם משתמש" autocomplete="off" aria-controls="g-student-list">
+        <div id="g-student-list" role="list"></div>
+      </div>
+      <div id="g-members">טוען…</div>
+      <div id="g-coteachers-wrap">
+        <h3>מורים שותפים</h3>
+        <p class="hint" id="g-co-hint">בחרו מורה מאושר מהרשימה. מוצגים רק שם התצוגה ושם המשתמש. הרשימה המלאה מופיעה מיד, וההקלדה מסננת אותה.</p>
+        <div id="g-coteachers"></div>
+        <div class="search-wrap" id="g-co-search-wrap">
+          <input type="search" id="g-co-search" maxlength="20" placeholder="סינון לפי שם או שם משתמש" autocomplete="off" aria-controls="eng-tr-co-suggest">
+          <ul id="eng-tr-co-suggest" hidden></ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="card hidden" id="tab-student">
+      <div class="stu-head">
+        <div>
+          <button type="button" class="btn sec" id="stu-back">חזרה</button>
+          <h2 id="stu-title">דוח תלמיד/ה</h2>
+          <p class="hint" id="stu-sub"></p>
+        </div>
+      </div>
+      <div class="stu-stats" id="stu-stats"></div>
+      <div id="stu-report">טוען…</div>
+      <h3>היסטוריית פעילות</h3>
+      <p class="hint">הצטרפות לקבוצה מופיעה כשיש תיעוד. עזיבה בעבר לא תמיד נשמרה, ולכן ייתכן שחסרה.</p>
+      <div id="stu-activity"></div>
+    </section>
+
+    <section class="card hidden" id="tab-allgroups">
+      <h2>כל הקבוצות</h2>
+      <p class="hint">כל קבוצות הלימוד באתר. לחיצה על קבוצה פותחת את החברים ואת הדוחות.</p>
+      <div class="allg-tools">
+        <input type="search" id="allg-search" placeholder="חיפוש לפי שם קבוצה" aria-label="חיפוש לפי שם קבוצה">
+        <select id="allg-teacher" aria-label="סינון לפי מורה"><option value="">כל המורים</option></select>
+        <select id="allg-sort" aria-label="מיון">
+          <option value="date-desc">תאריך: מהחדש לישן</option>
+          <option value="date-asc">תאריך: מהישן לחדש</option>
+          <option value="name">שם הקבוצה</option>
+          <option value="students">מספר תלמידים</option>
+          <option value="teacher">שם המורה</option>
+        </select>
+      </div>
+      <div id="allg-list">טוען…</div>
+    </section>
+
+    <section class="card hidden" id="tab-managers">
+      <h2>מנהלים והרשאות</h2>
+      <p class="hint">מינוי מנהלים והרשאות מותאמות — רק לבעל האתר. משתמשים במערכת ההרשאות הקיימת, בלי דרגות חדשות.</p>
+      <div id="mgr-list">טוען…</div>
+      <form id="mgr-form">
+        <h3 id="mgr-form-title">מינוי מנהל/ת</h3>
+        <label class="hint" for="mgr-who">שם משתמש או שם תצוגה</label>
+        <input type="text" id="mgr-who" maxlength="40" placeholder="שם משתמש" autocomplete="off">
+        <input type="hidden" id="mgr-uid">
+        <div class="perm-grid" id="mgr-perms"></div>
+        <div class="row">
+          <button type="submit" class="btn ok" id="mgr-save">שמירת הרשאות</button>
+          <button type="button" class="btn sec" id="mgr-cancel">ביטול</button>
+        </div>
+      </form>
+    </section>
+
+    <p id="msg" role="status"></p>
+  </div>
+</main>
+<footer>Englishia · Amir Khoury · Version 1.4 · Teacher page. <span lang="he">ניהול תלמידים וקבוצות לימוד.</span></footer>
+<script src="../js/englishia-auth.js?v=12.10"></script>
+<script src="../js/bug-report.js?v=1.5"></script>
+<script src="../js/teacher-role.js?v=1.4.5.4"></script>
+<script src="page.js?v=1.4.5.4"></script>
+</body>
+</html>

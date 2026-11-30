@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>דיווחים ובקשות · אינגלישיה</title>
+<link rel="icon" href="../../assets/icons/icon-32.png" type="image/png">
+<style>
+  body{margin:0;background:#14181f;color:#1d1a16;font:20px/1.45 'Segoe UI',Arial,'Noto Sans Hebrew',sans-serif}
+  header{background:#1d1a16;color:#ffd43b;padding:14px 22px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  header h1{margin:0;font-size:28px;display:flex;align-items:center;gap:10px}
+  header h1 svg{width:32px;height:32px;flex:none}
+  header a{color:#ffe9a0}
+  .back-game,.back-x{display:inline-flex;align-items:center;gap:8px;font:700 20px/1.2 inherit;min-height:48px;padding:8px 14px;border-radius:14px;text-decoration:none;color:#1d1a16;background:#ffd43b;box-shadow:0 3px 0 #b8960f;border:0;cursor:pointer;font-family:inherit}
+  .back-game svg,.back-x svg{width:22px;height:22px;flex:none}
+  .back-x{padding:8px 12px;background:#ffe9a0}
+  .back-game[hidden],.back-x[hidden]{display:none !important}
+  main{max-width:1100px;margin:18px auto;padding:0 14px}
+  .card{background:#fffaf0;border-radius:20px;padding:18px 20px;margin-bottom:16px;box-shadow:0 6px 24px rgba(0,0,0,.3)}
+  .hint{font-size:17px;color:#5b5348;margin:2px 0 8px}
+  .btn{font-weight:700;font-size:20px;line-height:1.2;font-family:inherit;min-height:50px;padding:10px 18px;border:0;border-radius:14px;background:#e8dcc4;color:#2b2418;cursor:pointer;box-shadow:0 3px 0 #b9a782}
+  .btn.main{background:#ef8f1e;color:#fff;box-shadow:0 3px 0 #a85d0b}
+  .btn.sm{font-size:17px;min-height:40px;padding:6px 12px}
+  .hidden{display:none}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+  select.f,input.f{font-size:20px;padding:10px 12px;border:2px solid #d9c9a8;border-radius:12px;background:#fff;max-width:100%}
+  .msg{border-radius:12px;padding:10px 14px;margin-top:10px;font-weight:700}
+  .msg.ok{background:#ddf5e1;color:#14532d}.msg.err{background:#ffe1dc;color:#8a1c12}
+  .report{background:#fff;border:2px solid #eadcbf;border-radius:16px;padding:14px;margin:12px 0;display:grid;grid-template-columns:160px 1fr;gap:14px}
+  .report.done{opacity:.72}
+  .report.focus{outline:3px solid #ef8f1e;box-shadow:0 0 0 4px #ffe0a3}
+  .thumb{width:160px;height:120px;object-fit:contain;background:#1d1a16;border-radius:10px;cursor:zoom-in;display:block}
+  .nothumb{width:160px;height:120px;background:#eee6d4;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#5b5348;font-size:16px;text-align:center}
+  .meta{font-size:16px;color:#5b5348;margin:0 0 6px}
+  .report h3{margin:0 0 6px;font-size:22px}
+  .desc{white-space:pre-wrap;word-break:break-word}
+  .tag{display:inline-block;border-radius:999px;padding:2px 10px;font-size:15px;font-weight:700;background:#fff3bf;color:#7a4b00}
+  .tag.done{background:#d3f9d8;color:#14532d}
+  .tag.teacher{background:#d0ebff;color:#0b4f8a}
+  .tag.approved{background:#d3f9d8;color:#14532d}
+  .tag.rejected{background:#ffe3e0;color:#8a1c12}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 12px}
+  .chip{font:700 18px/1.2 inherit;min-height:44px;padding:8px 14px;border:3px solid #d9c9a8;border-radius:999px;background:#fff;color:#2b2418;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+  .chip[aria-pressed="true"]{border-color:#ef8f1e;background:#fff6e8}
+  .chip .n{min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#ff3b30;color:#fff;font:700 12px/18px inherit;text-align:center}
+  .chip .n.zero{background:#c5bba6;color:#fff}
+  .btn.ok{background:#2f9e44;color:#fff;box-shadow:0 3px 0 #1b6b2b}
+  .btn.no{background:#c9372c;color:#fff;box-shadow:0 3px 0 #7d1f18}
+  .report.teacher{grid-template-columns:1fr}
+  .ico{width:1.15em;height:1.15em;display:inline-block;vertical-align:-.2em}
+  #gate{text-align:center}
+  #lightbox{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px;cursor:zoom-out}
+  #lightbox[hidden]{display:none}
+  #lightbox img{max-width:100%;max-height:100%;border-radius:8px;background:#111}
+  @media (max-width:700px){
+    .report{grid-template-columns:1fr}
+    .thumb,.nothumb{width:100%;height:180px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6L5 3M16 6l3-3M8 18l-3 3M16 18l3 3"/><rect x="7" y="7" width="10" height="10" rx="4"/><path d="M12 7V4M4 12h3M17 12h3M12 12v5M9 12c0 2 .5 3.5 3 3.5S15 14 15 12"/></svg>
+    דיווחי תקלות
+  </h1>
+  <div class="row">
+    <a id="back-game" class="back-game" hidden href="../"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>חזרה למשחק</a>
+    <button type="button" id="close-reports" class="back-x" hidden aria-label="סגירה"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <span id="who"></span>
+    <a href="index.html">לעמוד הניהול</a>
+    <a href="../">לאתר</a>
+  </div>
+</header>
+<main>
+  <div class="card" id="gate">
+    <h2>כניסת מנהל</h2>
+    <p class="hint" id="gate-msg">טוען…</p>
+    <button class="btn main hidden" id="gate-login">התחברות</button>
+    <button class="btn main hidden" id="gate-retry">לנסות שוב</button>
+  </div>
+  <div id="app" class="hidden">
+    <div class="card">
+      <p class="hint">רק בעל האתר והמנהלים רואים את הדיווחים ואת בקשות הרשמת המורים. התלמידים לא רואים דיווחים של אחרים.</p>
+      <div class="chips" id="cats" role="tablist" aria-label="קטגוריה">
+        <button type="button" class="chip" role="tab" data-cat="all" aria-pressed="true">הכל <span class="n" id="n-all">0</span></button>
+        <button type="button" class="chip" role="tab" data-cat="bugs" aria-pressed="false">דיווחי באגים <span class="n" id="n-bugs">0</span></button>
+        <button type="button" class="chip" role="tab" data-cat="teachers" aria-pressed="false">בקשות הרשמת מורים <span class="n" id="n-teachers">0</span></button>
+      </div>
+      <div class="row">
+        <label>משחק: <select class="f" id="f-game"><option value="">הכל</option></select></label>
+        <label>חיפוש: <input class="f" id="f-student" type="search" placeholder="שם, משתמש, דוא״ל או תיאור"></label>
+        <label>סטטוס: <select class="f" id="f-status">
+          <option value="open">פתוחים</option>
+          <option value="all">הכל</option>
+          <option value="done">טופלו</option>
+        </select></label>
+        <label>תאריך: <select class="f" id="f-sort">
+          <option value="new">מהחדש לישן</option>
+          <option value="old">מהישן לחדש</option>
+        </select></label>
+        <button class="btn" id="reload" type="button">רענון</button>
+      </div>
+      <div id="list">טוען…</div>
+    </div>
+  </div>
+</main>
+<div id="lightbox" hidden><img alt="צילום מסך מוגדל"></div>
+<script>
+/* Local test hook only. Never runs on englishia.app. Fake student names only. */
+(function () {
+  if (!/[?&]mock=1\b/.test(location.search) || !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
+  var titles = { englishia: "אתר אינגלישיה", "grammar-maze": "מבוך הדקדוק", "word-blast": "פיצוץ מילים", "sentence-sprint": "ספרינט המשפטים", "word-race": "מירוץ המילים", "word-detective": "בלש המילים", "mila-quest": "מילה קווסט" };
+  window.EnglishiaAuth = {
+    version: "12.9",
+    user: { uid: "owner-test", displayName: "Amir", username: "amir" },
+    isOwner: true, isAdmin: true, roleState: "ok", gameTitles: titles,
+    init: function () {}, ready: function () { return Promise.resolve(); },
+    onChange: function () {}, openLogin: function () {}
+  };
+  window.__BUG_MOCK_SEED = function (BR) {
+    var FAKE = window.__BUG_MOCK_DATA || [
+      { id: "r1", studentName: "דנה לוי", username: "dana", uid: "fake-dana", gameId: "grammar-maze", gameVersion: "2.6.3", description: "המפלצת נתקעה אחרי תשובה נכונה", screenshot: "", hasScreenshot: false, userAgent: "Mozilla/5.0 TestPhone", screen: "390x844", roomCode: "AB12CD", status: "open", createdAt: new Date("2026-11-29T17:40:00+02:00") },
+      { id: "r2", studentName: "יוסי כהן", username: "yossi", uid: "fake-yossi", gameId: "sentence-sprint", gameVersion: "1.3.2", description: "כפתור הקפיצה לא מגיב במסך לרוחב", screenshot: "", hasScreenshot: false, userAgent: "Mozilla/5.0 TestTablet", screen: "844x390", roomCode: "", status: "open", createdAt: new Date("2026-11-29T16:15:00+02:00") },
+      { id: "r3", studentName: "נעם בר", username: "noam", uid: "fake-noam", gameId: "word-blast", gameVersion: "1.1.1", description: "הניקוד לא נשמר", screenshot: "", hasScreenshot: true, userAgent: "Mozilla/5.0 TestPhone", screen: "412x915", roomCode: "QZ99", status: "done", createdAt: new Date("2026-11-28T19:05:00+02:00") },
+      { id: "t1", type: "teacherSignup", studentName: "רותם אביב", username: "rotem", email: "rotem@example.com", uid: "fake-rotem", gameId: "englishia", gameVersion: "signup", description: "בקשת הרשמת מורה", screenshot: "", hasScreenshot: false, userAgent: "Mozilla/5.0 TestPhone", screen: "390x844", roomCode: "", status: "open", createdAt: new Date("2026-11-29T18:05:00+02:00") }
+    ];
+    window.__BUG_MOCK_DATA = FAKE;
+    BR.useMock({
+      list: function () { return Promise.resolve(FAKE.slice()); },
+      write: function (p) {
+        if (p && p.op === "done") {
+          FAKE.forEach(function (r) { if (r.id === p.id) { r.status = p.done ? "done" : "open"; r.resolvedAt = p.done ? new Date() : null; } });
+        }
+        if (p && p.op === "decision") {
+          FAKE.forEach(function (r) {
+            if (r.id === p.id) {
+              r.decision = p.decision || "";
+              r.status = p.done ? "done" : "open";
+              r.resolvedAt = p.done ? new Date() : null;
+            }
+          });
+        }
+        if (p && p.op === "teacherSignup") {
+          FAKE.unshift({
+            id: "t-" + Date.now(),
+            type: "teacherSignup",
+            studentName: p.studentName,
+            username: p.username,
+            email: p.email,
+            status: "open",
+            gameId: "englishia",
+            description: "בקשת הרשמת מורה",
+            createdAt: new Date()
+          });
+        }
+      }
+    });
+  };
+})();
+</script>
+<script src="../js/englishia-auth.js?v=12.10"></script>
+<script src="../js/bug-report.js?v=1.5"></script>
+<script src="../js/teacher-role.js?v=1.4.5.4"></script>
+<script>
+(function () {
+  "use strict";
+  var E = window.EnglishiaAuth, BR = window.EnglishiaBugReport;
+  if (typeof window.__BUG_MOCK_SEED === "function") window.__BUG_MOCK_SEED(BR);
+
+  var TITLES = Object.assign({ englishia: "אתר אינגלישיה" }, (E && E.gameTitles) || {});
+  var cache = [];
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function gname(id) { return TITLES[id] || id || ""; }
+  function fmt(ts) {
+    try {
+      var d = ts && ts.toDate ? ts.toDate() : (ts && ts.seconds ? new Date(ts.seconds * 1000) : (ts ? new Date(ts) : null));
+      if (!d || isNaN(d.getTime())) return "";
+      return d.toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" }) + " (שעון ישראל)";
+    } catch (e) { return ""; }
+  }
+  function showGate(msg, login, retry) {
+    $("gate").classList.remove("hidden");
+    $("app").classList.add("hidden");
+    $("gate-msg").textContent = msg;
+    $("gate-login").classList.toggle("hidden", !login);
+    if ($("gate-retry")) $("gate-retry").classList.toggle("hidden", !retry);
+  }
+  function showApp() {
+    $("gate").classList.add("hidden");
+    $("app").classList.remove("hidden");
+    var u = E.user;
+    $("who").textContent = u ? (u.displayName || u.username || "") : "";
+  }
+  function allowed() { return !!(E && (E.isOwner || E.isAdmin)); }
+  function isTeacher(r) {
+    if (BR && typeof BR.isTeacherSignup === "function") return BR.isTeacherSignup(r);
+    return !!(r && (r.type === "teacherSignup" || r.gameId === "teacher-signup"));
+  }
+  function isOpen(r) { return r && r.status !== "done"; }
+  function catOf(r) { return isTeacher(r) ? "teachers" : "bugs"; }
+  var cat = "all";
+  try {
+    var qc = new URLSearchParams(location.search).get("cat") || "";
+    if (qc === "teachers" || qc === "bugs" || qc === "all") cat = qc;
+  } catch (eCat) {}
+  function ico(name) {
+    var p = {
+      bug: '<path d="M8 6L5 3M16 6l3-3M8 18l-3 3M16 18l3 3"/><rect x="7" y="7" width="10" height="10" rx="4"/><path d="M12 7V4M4 12h3M17 12h3M12 12v5"/>',
+      user: '<circle cx="12" cy="8" r="3.3" fill="none"/><path d="M5 19.2c.4-3.2 3.2-5.2 7-5.2s6.6 2 7 5.2" fill="none"/>',
+      check: '<path d="M5 12.5 10 17l9-10" fill="none"/>',
+      x: '<path d="M7 7l10 10M17 7 7 17" fill="none"/>'
+    };
+    return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (p[name] || "") + "</svg>";
+  }
+  function paintFilters() {
+    var sel = $("f-game"), cur = sel.value;
+    var ids = {};
+    cache.forEach(function (r) { if (r.gameId && !isTeacher(r)) ids[r.gameId] = 1; });
+    sel.innerHTML = '<option value="">הכל</option>';
+    Object.keys(ids).sort().forEach(function (id) {
+      var o = document.createElement("option");
+      o.value = id; o.textContent = gname(id);
+      sel.appendChild(o);
+    });
+    if (cur && ids[cur]) sel.value = cur;
+  }
+  function paintCats() {
+    var st = $("f-status").value;
+    function count(kind) {
+      var n = 0;
+      cache.forEach(function (r) {
+        if (kind !== "all" && catOf(r) !== kind) return;
+        if (st === "open" && !isOpen(r)) return;
+        if (st === "done" && isOpen(r)) return;
+        n++;
+      });
+      return n;
+    }
+    [["n-all", "all"], ["n-bugs", "bugs"], ["n-teachers", "teachers"]].forEach(function (it) {
+      var el = $(it[0]), n = count(it[1]);
+      if (!el) return;
+      el.textContent = n;
+      el.classList.toggle("zero", n === 0);
+    });
+    var chips = document.querySelectorAll("#cats .chip");
+    for (var i = 0; i < chips.length; i++) chips[i].setAttribute("aria-pressed", chips[i].getAttribute("data-cat") === cat ? "true" : "false");
+    var gameWrap = $("f-game") && $("f-game").closest("label");
+    if (gameWrap) gameWrap.style.display = cat === "teachers" ? "none" : "";
+  }
+  function render() {
+    paintCats();
+    var game = $("f-game").value;
+    var q = ($("f-student").value || "").trim().toLowerCase();
+    var st = $("f-status").value;
+    var sort = $("f-sort") ? $("f-sort").value : "new";
+    var rows = cache.filter(function (r) {
+      if (cat !== "all" && catOf(r) !== cat) return false;
+      if (cat !== "teachers" && game && r.gameId !== game) return false;
+      if (st === "open" && r.status === "done") return false;
+      if (st === "done" && r.status !== "done") return false;
+      if (q) {
+        var blob = ((r.studentName || "") + " " + (r.username || "") + " " + (r.uid || "") + " " + (r.email || "") + " " + (r.description || "")).toLowerCase();
+        if (blob.indexOf(q) === -1) return false;
+      }
+      return true;
+    }).slice();
+    rows.sort(function (a, b) {
+      function ms(x) {
+        var d = x && x.createdAt;
+        d = d && d.toDate ? d.toDate() : (d && d.seconds ? new Date(d.seconds * 1000) : (d ? new Date(d) : 0));
+        return d ? d.getTime() : 0;
+      }
+      return sort === "old" ? ms(a) - ms(b) : ms(b) - ms(a);
+    });
+    var el = $("list");
+    if (!rows.length) { el.textContent = cache.length ? "אין פריטים שתואמים לסינון." : "אין דיווחים עדיין."; return; }
+    el.innerHTML = rows.map(function (r) {
+      var done = r.status === "done";
+      var teacher = isTeacher(r);
+      if (teacher) {
+        var dec = r.decision === "approved" ? "אושר" : (r.decision === "rejected" ? "נדחה" : (done ? "טופל" : "פתוח"));
+        var decCls = r.decision === "approved" ? " approved" : (r.decision === "rejected" ? " rejected" : (done ? " done" : " teacher"));
+        var actions = done
+          ? '<button class="btn sm" data-done="0">החזרה לפתוח</button>'
+          : '<button class="btn sm ok" data-decide="approved">' + ico("check") + " אשר</button>"
+            + '<button class="btn sm no" data-decide="rejected">' + ico("x") + " דחה</button>";
+        return '<article class="report teacher' + (done ? " done" : "") + '" data-id="' + esc(r.id) + '" data-kind="teacher">'
+          + "<div>"
+          + "<h3>" + ico("user") + " הרשמת מורה · " + esc(r.studentName || "בלי שם")
+          + (r.username ? " <span class=\"hint\">(" + esc(r.username) + ")</span>" : "") + "</h3>"
+          + '<p class="meta">' + esc(fmt(r.createdAt))
+          + (r.email ? " · " + esc(r.email) : "")
+          + "</p>"
+          + '<div class="row"><span class="tag' + decCls + '">' + esc(dec) + "</span>" + actions + "</div>"
+          + (r.decision === "approved" ? '<p class="hint">אושר. המורה קיבל/ה הרשאות מורה (מצב כיתה ודף המורה) והתג «מורה».</p>' : "")
+          + "</div></article>";
+      }
+      var shot = r.hasScreenshot && r.screenshot ? '<img class="thumb" data-full="1" src="' + esc(r.screenshot) + '" alt="צילום מסך">' : '<div class="nothumb">בלי צילום</div>';
+      return '<article class="report' + (done ? " done" : "") + '" data-id="' + esc(r.id) + '">'
+        + shot
+        + "<div>"
+        + "<h3>" + esc(r.studentName || "אורח") + (r.username ? " <span class=\"hint\">(" + esc(r.username) + ")</span>" : "") + "</h3>"
+        + '<p class="meta">' + esc(gname(r.gameId)) + (r.gameVersion ? " · " + esc(r.gameVersion) : "") + " · " + esc(fmt(r.createdAt))
+        + (r.roomCode ? " · חדר " + esc(r.roomCode) : "")
+        + (r.screen ? " · מסך " + esc(r.screen) : "")
+        + "</p>"
+        + '<div class="desc">' + esc(r.description || "") + "</div>"
+        + '<p class="meta">' + esc((r.userAgent || "").slice(0, 180)) + "</p>"
+        + '<div class="row"><span class="tag' + (done ? " done" : "") + '">' + (done ? "טופל" : "פתוח") + "</span>"
+        + '<button class="btn sm" data-done="' + (done ? "0" : "1") + '">' + (done ? "החזרה לפתוח" : "סימון כטופל") + "</button></div>"
+        + "</div></article>";
+    }).join("");
+    focusReportFromUrl();
+  }
+  function focusReportFromUrl() {
+    var id = "";
+    try { id = new URLSearchParams(location.search).get("id") || ""; } catch (e) { id = ""; }
+    if (!id) return;
+    var art = null, all = document.querySelectorAll(".report[data-id]");
+    for (var i = 0; i < all.length; i++) if (all[i].getAttribute("data-id") === id) { art = all[i]; break; }
+    if (!art) return;
+    art.classList.add("focus");
+    try { art.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) { try { art.scrollIntoView(); } catch (e2) {} }
+  }
+  function load() {
+    $("list").textContent = "טוען…";
+    return BR.listReports().then(function (list) {
+      cache = list || [];
+      paintFilters();
+      render();
+    }).catch(function (e) {
+      $("list").innerHTML = '<div class="msg err">לא הצלחתי לטעון את הדיווחים. אם כללי האבטחה עוד לא עודכנו בשרת, זו הסיבה. ' + esc(e && e.message || e) + "</div>";
+    });
+  }
+  $("f-game").onchange = render;
+  $("f-status").onchange = render;
+  $("f-student").oninput = render;
+  if ($("f-sort")) $("f-sort").onchange = render;
+  $("cats").addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest(".chip");
+    if (!b) return;
+    cat = b.getAttribute("data-cat") || "all";
+    render();
+  });
+  $("reload").onclick = function () { load(); };
+  $("list").addEventListener("click", function (e) {
+    var img = e.target.closest && e.target.closest("img.thumb");
+    if (img) {
+      var box = $("lightbox");
+      box.querySelector("img").src = img.src;
+      box.hidden = false;
+      return;
+    }
+    var decBtn = e.target.closest && e.target.closest("button[data-decide]");
+    var btn = e.target.closest && e.target.closest("button[data-done]");
+    var art = (decBtn || btn) && (decBtn || btn).closest(".report");
+    var id = art && art.getAttribute("data-id");
+    if (!id) return;
+    if (decBtn) {
+      var decision = decBtn.getAttribute("data-decide");
+      decBtn.disabled = true;
+      var recD = cache.filter(function (r) { return r.id === id; })[0];
+      var fn = BR.markDecision ? BR.markDecision(id, decision, recD) : BR.markDone(id, true);
+      fn.then(function () {
+        var rec = cache.filter(function (r) { return r.id === id; })[0];
+        if (rec) { rec.status = "done"; rec.decision = decision; rec.resolvedAt = new Date(); }
+        render();
+      }).catch(function (err) {
+        decBtn.disabled = false;
+        alert("העדכון נכשל: " + ((err && (err.heb || err.message)) || err));
+      });
+      return;
+    }
+    if (!btn) return;
+    var done = btn.getAttribute("data-done") === "1";
+    btn.disabled = true;
+    var job = (function () {
+      var rec0 = cache.filter(function (r) { return r.id === id; })[0];
+      if (!done && rec0 && rec0.decision && BR.markDecision) return BR.markDecision(id, "");
+      return BR.markDone(id, done);
+    })();
+    job.then(function () {
+      var rec = cache.filter(function (r) { return r.id === id; })[0];
+      if (rec) {
+        rec.status = done ? "done" : "open";
+        rec.resolvedAt = done ? new Date() : null;
+        if (!done) rec.decision = "";
+      }
+      render();
+    }).catch(function (err) {
+      btn.disabled = false;
+      alert("העדכון נכשל: " + ((err && (err.heb || err.message)) || err));
+    });
+  });
+  $("lightbox").addEventListener("click", function () { $("lightbox").hidden = true; $("lightbox").querySelector("img").removeAttribute("src"); });
+  $("gate-login").onclick = function () { if (E.openLogin) E.openLogin(); };
+  if ($("gate-retry")) $("gate-retry").onclick = function () {
+    gate.roleStartedAt = Date.now();
+    showGate("בודק הרשאות…", false, false);
+    if (E.retryRole) E.retryRole();
+    else gate();
+  };
+  var entered = false;
+  var ROLE_WAIT_MS = 4000;
+  function roleWaitTimedOut() {
+    return (Date.now() - (gate.roleStartedAt || (gate.roleStartedAt = Date.now()))) >= ROLE_WAIT_MS;
+  }
+  function enterApp() {
+    showApp();
+    if (!entered) { entered = true; load(); }
+  }
+  function gate() {
+    var u = E.user;
+    var rs = (E && E.roleState) || "ok";
+    var restoring = !!(E && E.restoring) && !u && !roleWaitTimedOut();
+    if (!u && restoring) { showGate("מתחבר…", false, false); return; }
+    if (!u) { showGate("יש להתחבר עם חשבון בעל האתר או מנהל.", true, false); return; }
+    /* isOwner/isAdmin stay false until Auth finishes loadStaff(). If that read
+       hangs, roleState never leaves "loading" (and a stuck Auth.restoring also
+       reports roleState "loading"). Do not spin forever. */
+    if (allowed()) { enterApp(); return; }
+    if (rs === "loading" && !roleWaitTimedOut()) { showGate("בודק הרשאות…", false, false); return; }
+    if (rs === "loading" || rs === "error") {
+      showGate("לא הצלחתי לבדוק את הרשאות הניהול. בדקו את האינטרנט ולחצו \"לנסות שוב\".", false, true);
+      return;
+    }
+    showGate("העמוד הזה פתוח לבעל האתר ולמנהלים. לחשבון " + (u.username || "הזה") + " אין גישה לדיווחי תקלות.", true, false);
+  }
+  E.init({ mount: false });
+  E.ready().then(gate, gate);
+  E.onChange(gate);
+  var gatePoll = setInterval(function () {
+    if (!$("gate") || $("gate").classList.contains("hidden")) { clearInterval(gatePoll); return; }
+    gate();
+  }, 1000);
+  setTimeout(function () { gate(); }, ROLE_WAIT_MS);
+  setTimeout(function () { clearInterval(gatePoll); gate(); }, 20000);
+})();
+</script>
+</body>
+
+<script>
+(function () {
+  "use strict";
+  function demoHome() {
+    try { return new URL("../", location.href).href; } catch (e) { return "../"; }
+  }
+  function safeReturnUrl() {
+    var raw = "";
+    try { raw = new URLSearchParams(location.search).get("from") || ""; } catch (e) { raw = ""; }
+    if (raw) {
+      try {
+        var u = new URL(raw, location.origin);
+        if (u.origin === location.origin && (u.protocol === "http:" || u.protocol === "https:")) {
+          var path = u.pathname + u.search + u.hash;
+          if (path && !/\/admin\/bugs\.html$/i.test(u.pathname)) return path;
+        }
+      } catch (e2) {}
+    }
+    try {
+      if (document.referrer) {
+        var r = new URL(document.referrer);
+        if (r.origin === location.origin && !/\/admin\/bugs\.html$/i.test(r.pathname)) {
+          return r.pathname + r.search + r.hash;
+        }
+      }
+    } catch (e3) {}
+    return "";
+  }
+  function isGamePath(path) {
+    if (!path) return false;
+    var p = path.split("?")[0].split("#")[0];
+    if (/\/admin(\/|$)/.test(p) || /\/teacher(\/|$)/.test(p)) return false;
+    if (/\/demo\/?$/.test(p) || /\/demo\/index\.html$/.test(p)) return false;
+    return /\/demo\//.test(p);
+  }
+  function goBack() {
+    var dest = safeReturnUrl();
+    if (dest) { location.href = dest; return; }
+    try {
+      if (document.referrer) {
+        var r = new URL(document.referrer);
+        if (r.origin === location.origin) { history.back(); return; }
+      }
+    } catch (e) {}
+    location.href = demoHome();
+  }
+  var dest = safeReturnUrl();
+  var back = document.getElementById("back-game");
+  var closeBtn = document.getElementById("close-reports");
+  if (back) {
+    if (dest && isGamePath(dest)) {
+      back.hidden = false;
+      back.href = dest;
+    } else if (dest) {
+      back.hidden = false;
+      back.href = dest;
+      back.lastChild.nodeValue = "חזרה";
+    }
+    back.addEventListener("click", function (e) {
+      e.preventDefault();
+      goBack();
+    });
+  }
+  if (closeBtn) {
+    closeBtn.hidden = !(dest || isGamePath(dest));
+    if (dest) closeBtn.hidden = false;
+    closeBtn.addEventListener("click", function () { goBack(); });
+  }
+})();
+</script>
+</html>

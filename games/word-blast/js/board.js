@@ -1,7 +1,7 @@
-/* Word Blast 1.0.2 - the bubble board (canvas). Hex grid, aiming, shots, popping, falling, baskets.
+/* Word Blast 1.1 (includes the 1.0.2 board fixes) - the bubble board (canvas). Hex grid, aiming, shots, popping, falling, baskets.
    All sizes come from the layout object passed in, so bubble and cannon size are one constant each (see LAYOUT in app.js).
    (c) 2026 Amir - Englishia */
-import { sameWord } from "./content.js?v=1.0.2";
+import { sameWord } from "./content.js?v=1.1";
 
 export const COLORS = ["red", "orange", "green", "teal", "blue", "violet"];
 const RING = { ok: "#3dffa0", bad: "#ff4d6d", hint: "#ffe680" };
@@ -382,6 +382,7 @@ export function createBoard(canvas, IMG, hooks) {
       const w = bk.w, h = w * 300 / 390, x = bk.x - w / 2, y = bk.y - h * 0.4;
       if (layer === "back") { const b = im(`basket-${colors[i]}-back`); if (b) ctx.drawImage(b, x, y, w, h); const n = Math.min(B.basket[i], 6); for (let j = 0; j < n; j++) ball(bk.x - w * 0.22 + (j % 3) * w * 0.22, y + h * 0.3 - Math.floor(j / 3) * w * 0.08, w * 0.2, COLORS[(j * 2 + i) % 6]); }
       else { const f = im(`basket-${colors[i]}-front`); if (f) ctx.drawImage(f, x, y, w, h);
+        if (!L.basketPts) return;   // 1.1: room rounds score only the answers, so the baskets show no points
         const tw = w * 0.34, th = w * 0.13, ty = y + h * 0.58; ctx.fillStyle = "rgba(10,8,40,.75)"; rr(bk.x - tw / 2, ty - th / 2, tw, th, th / 2); ctx.fill();
         ctx.fillStyle = "#fff"; ctx.font = `700 ${th * 0.7}px Fredoka, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("+" + L.basketPts, bk.x, ty + 1); }
     });
@@ -400,7 +401,7 @@ export function createBoard(canvas, IMG, hooks) {
       if (s.i >= n - 1) { B.shot = null; land(s); }
     }
     for (const f of B.falls) { if (B.t < f.t) continue; f.vy += D() * 14 * dt; f.x += f.vx * dt; f.y += f.vy * dt;
-      const bk = B.L.baskets[f.side]; if (!f.done && f.vy > 0 && f.y > bk.y - bk.w * 0.1) { f.done = true; B.basket[f.side]++; hooks.sound && hooks.sound("basket"); B.texts.push({ x: bk.x, y: bk.y - bk.w * 0.35, txt: "+" + B.L.basketPts, t: B.t, c: "#ffe680" }); } }
+      const bk = B.L.baskets[f.side]; if (!f.done && f.vy > 0 && f.y > bk.y - bk.w * 0.1) { f.done = true; B.basket[f.side]++; hooks.sound && hooks.sound("basket"); if (B.L.basketPts) B.texts.push({ x: bk.x, y: bk.y - bk.w * 0.35, txt: "+" + B.L.basketPts, t: B.t, c: "#ffe680" }); } }
     B.falls = B.falls.filter((f) => !f.done && f.y < B.L.H + 100);
     B.fx = B.fx.filter((f) => B.t - f.t < 0.5);
     B.texts = B.texts.filter((f) => B.t - f.t < 1.2);

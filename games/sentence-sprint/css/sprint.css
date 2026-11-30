@@ -50,6 +50,7 @@ a{color:inherit;text-decoration:none}
 .wbtn{--c1:#fff;--c2:#eef3ff;--cd:#b9c4e0;color:var(--navy);text-shadow:none}
 .btn.sm{font-size:17px;padding:9px 16px;border-radius:14px;gap:7px;box-shadow:0 4px 0 var(--cd),0 7px 12px rgba(18,40,110,.22),inset 0 2px 0 rgba(255,255,255,.45)}
 .iconbtn{width:48px;height:48px;padding:0;border-radius:16px}
+.pill.gfxbtn{height:48px;padding:0 12px;font:800 15px var(--ui);gap:6px}
 .pill{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.96);border-radius:999px;padding:6px 16px;font:800 18px var(--ui);white-space:nowrap;
   box-shadow:0 5px 0 #b9c4e0,0 9px 16px rgba(18,40,110,.22);color:var(--navy)}
 .pill b{font:700 22px var(--fred)}
@@ -142,7 +143,8 @@ a.pill,button.pill{cursor:pointer}
 .pcell.wait .n{color:#aab6d6;font-weight:700}
 .cnt{margin-inline-start:auto;background:#e6f8ee;color:var(--gd);border-radius:999px;padding:3px 13px;font:800 16px var(--ui)}
 .cnt b{font:700 18px var(--fred)}
-.set-lbl{font:800 15px var(--navy2);color:var(--navy2);margin:8px 0 6px;font-family:var(--ui)}
+.set-lbl{display:flex;align-items:center;gap:6px;font:800 15px var(--ui);color:var(--navy2);margin:8px 0 6px}
+.set-lbl .ico{flex:none}
 .set-c .chips{gap:8px;display:grid;grid-template-columns:repeat(3,1fr)}
 .set-c .chips.lvls{grid-template-columns:repeat(2,1fr)}
 .set-c .chip{font-size:15px;padding:7px 8px;min-width:0}
@@ -219,8 +221,29 @@ a.pill,button.pill{cursor:pointer}
 .m .home-logo{top:84px}
 .mbtns{position:absolute;left:24px;right:24px;display:flex;flex-direction:column;gap:16px}
 .mbtns .btn{font-size:23px;padding:15px 20px;width:100%}
-.m .howto{font-size:13px;gap:10px;padding:5px 12px}
-.m .howto .hi{width:21px;height:21px}
+/* 1.3.8: keep the features strip inside the 390px portrait stage.
+   The default rule is nowrap + left:50% + translateX(-50%), so a ~475px pill ran off both edges. */
+.m .howto{
+  box-sizing:border-box;
+  left:8px;
+  right:8px;
+  width:auto;
+  max-width:none;
+  transform:none;
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  align-items:center;
+  gap:6px 8px;
+  padding:6px 8px;
+  font-size:12px;
+  line-height:1.25;
+  white-space:normal;
+  overflow:hidden;
+  border-radius:18px;
+}
+.m .howto span{flex:0 1 auto;white-space:nowrap;min-width:0}
+.m .howto .hi{width:20px;height:20px;flex:none}
 .m-chars{position:absolute;left:10px;right:10px;bottom:20px;display:flex;justify-content:center;gap:0;pointer-events:none}
 .m-chars img{height:200px;margin:0 -16px}
 .mcard{position:absolute;left:16px;right:16px;padding:14px 16px}
@@ -290,7 +313,7 @@ a.pill,button.pill{cursor:pointer}
 .sbar.full .slots{animation:shake .3s}
 /* power button + jump + keys */
 .pwr{width:112px;height:112px;border-radius:50%;background:#fff;box-shadow:0 6px 0 #b9c4e0,0 12px 22px rgba(18,40,110,.26);display:grid;place-items:center;position:relative}
-.pwr img{width:80px;height:80px;border-radius:22px;display:block}
+.pwr img{width:80px;height:80px;border-radius:0;display:block}
 .pwr .e{position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;border-radius:9px;padding:1px 9px;font:800 13px var(--ui);white-space:nowrap;display:flex;gap:5px;align-items:center}
 .pwr .e kbd{font:700 12px var(--fred);background:#fff;color:var(--navy);border-radius:4px;padding:0 4px}
 .pwr.empty img{opacity:.25;filter:grayscale(1)}
@@ -644,8 +667,22 @@ html[lang=ru] .d .set-c .set-tg .sub{white-space:normal;line-height:1.1}
 .qcard{width:min(860px,calc(100vw / var(--k) - 40px));height:136px;box-sizing:border-box;background:#fff;border:4px solid var(--navy);border-radius:22px;box-shadow:0 6px 0 rgba(29,35,80,.35),0 12px 22px rgba(18,40,110,.25);padding:6px 14px 8px;display:flex;flex-direction:column;align-items:stretch;gap:2px;overflow:hidden}
 .gp .qcard{width:calc(100vw / var(--k) - 24px);height:176px}
 .qhead{display:flex;align-items:center;gap:10px;min-height:28px}
-.qlead{display:inline-flex;align-items:center;gap:6px;font:900 17px var(--ui);color:var(--pd,#7c4dff);white-space:nowrap}
-.qhint{flex:1;font:700 15px var(--ui);color:var(--navy2);opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.qlead{display:inline-flex;align-items:center;gap:6px;font:900 18px var(--ui);color:var(--pd,#7c4dff);white-space:nowrap}
+.qlead .ico{flex:none}
+.qlead[data-k=gap]{color:#6a3de8}
+.qlead[data-k=opp]{color:#e65100}
+.qlead[data-k=syn]{color:#1565c0}
+.qlead[data-k=tr]{color:#1565c0}
+.qlead[data-k=def]{color:#00695c}
+.qlead[data-k=v2]{color:#6a1b9a}
+.qlead[data-k=v3]{color:#4527a0}
+.qhint{display:inline-flex;align-items:center;gap:6px;flex:1;min-width:0;font:800 14px var(--ui);color:var(--navy2);opacity:.9;white-space:nowrap;overflow:hidden}
+.qhint.off{display:none}
+.qhint .qdots{display:inline-flex;align-items:center;gap:3px;flex:none}
+.qhint .qdot{width:9px;height:9px;border-radius:50%;box-shadow:0 1px 0 rgba(0,0,0,.2);flex:none}
+.hkinds{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:8px}
+.hkinds span{display:inline-flex;align-items:center;gap:5px;font:800 16px var(--ui);color:var(--navy)}
+.hkinds .ico{flex:none}
 .qcard .qskip{margin-inline-start:auto}
 .qcard .qtx{flex:1 1 auto;display:flex;align-items:center;justify-content:center;text-align:center;font:600 34px/1.1 var(--fred);color:var(--navy);min-height:0}
 .qcard .qtx b.en{font:700 40px var(--fred);color:#0d47c4}
@@ -705,7 +742,7 @@ html[lang=ru] .d .set-c .set-tg .sub{white-space:normal;line-height:1.1}
 #game.ltr.gp .jcol{flex-direction:row-reverse}
 /* power-up button ~21% bigger (112 -> 136) + an invisible ring that widens the tap area */
 .pwr,.gp .pwr{width:136px;height:136px}
-.pwr img{width:98px;height:98px;border-radius:26px}
+.pwr img{width:98px;height:98px;border-radius:0}
 .pwr .e{font-size:15px;padding:2px 11px;bottom:-8px}
 .pwr::after{content:"";position:absolute;inset:-12px;border-radius:50%}
 .pwr{touch-action:manipulation;-webkit-tap-highlight-color:transparent}

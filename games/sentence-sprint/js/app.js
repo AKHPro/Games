@@ -6,15 +6,22 @@
    the power-up draw is a small strip that never stops the runner; questions in a big bar at the top with colour-matched answers;
    a round joystick (left thumb) + jump (right thumb); join screen keeps the typed code / name when the phone keyboard closes.
    1.3.1: jump button on top of the down button (landscape); a bigger power-up button with a larger tap area.
+   1.3.2: a short icon + 1–2 words for every question type; a tiny colour-balloon hint on the first questions only;
+   shorter settings labels with icons; gap distractors are real word forms (no leftover vocab like "subject").
+   1.3.3: graphics setting is auto / high / low. Low turns off extra effects and caps DPR at 1.5, baked from the
+   full-resolution backdrop so it stays sharp. Auto (the default) starts high and drops to low if FPS stays under 45
+   for a few seconds. The game loop uses a fixed timestep so a slow frame does not slow the run itself.
+   1.3.4: Imagina's new power-up VFX (spritesheet loops and one-shots) and transparent HUD icons; trap vs rocket
+   are chosen by the power that hit, not the shared stun flag. Low graphics keeps the new effects at a lower size/fps.
    Rooms work like Word Race: online room or presentation mode (code + QR on the projector), host-authoritative
    over the same PeerJS / signaling relay / ntfy transport (net.js). Each device runs its own runner; the host
    checks sentences, gives points and power-ups, aims attacks at the player directly ahead and relays positions.
    © 2026 Amir · Englishia · All rights reserved */
-import { check, pretty, disp, gloss, knownWord, GEN, LENS, findOrder, diagnose } from "./grammar.js?v=1.3.1";
-import { buildLevel } from "./level.js?v=1.3.1";
-import { createGame, loadImages, img, PU, PU_KEYS, DUR, F, CHAR_COLORS, BUBBLE, BUBBLE_GOLD } from "./game.js?v=1.3.1";
+import { check, pretty, disp, gloss, knownWord, GEN, LENS, findOrder, diagnose } from "./grammar.js?v=1.3.4";
+import { buildLevel } from "./level.js?v=1.3.4";
+import { createGame, loadImages, img, PU, PU_KEYS, DUR, F, CHAR_COLORS, BUBBLE, BUBBLE_GOLD } from "./game.js?v=1.3.7";
 
-const VERSION = "1.3.1", GAME_ID = "sentence-sprint", MAX_PLAYERS = 30;
+const VERSION = "1.3.8", GAME_ID = "sentence-sprint", MAX_PLAYERS = 30;
 const DEMO = /\/demo\//.test(location.pathname);
 const HUB = DEMO ? "../" : "../../";
 const URLP = new URLSearchParams(location.search);
@@ -49,6 +56,7 @@ const P = {
   home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
   zap: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>', user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
   gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>', image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>',
+  sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/>',
   sliders: '<path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/>',
   shirt: '<path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>',
   play: '<path d="M6 3l14 9-14 9V3z"/>', pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
@@ -79,8 +87,16 @@ const P = {
   "eye-off": '<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/>',
   "skip-forward": '<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/>',
   info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
-  "phone-rot": '<rect x="2" y="7" width="20" height="10" rx="2"/><path d="M18 12h.01"/>', door: '<path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.56v16.88a.5.5 0 0 1-.68.47l-6-2.25A2 2 0 0 1 5 17.78V6.22a2 2 0 0 1 1.32-1.88l6-2.25a.5.5 0 0 1 .68.47Z"/>'
+  "phone-rot": '<rect x="2" y="7" width="20" height="10" rx="2"/><path d="M18 12h.01"/>', door: '<path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.56v16.88a.5.5 0 0 1-.68.47l-6-2.25A2 2 0 0 1 5 17.78V6.22a2 2 0 0 1 1.32-1.88l6-2.25a.5.5 0 0 1 .68.47Z"/>',
+  /* 1.3.2: one icon per question type, recognised at a glance */
+  gap: '<path d="M4 6h6"/><rect x="11" y="4.2" width="6.5" height="3.6" rx="0.8"/><path d="M19 6h1"/><path d="M4 12h16"/><path d="M4 18h9"/>',
+  opp: '<path d="M7 7h12"/><path d="m16 4 3 3-3 3"/><path d="M17 17H5"/><path d="m8 14-3 3 3 3"/>',
+  syn: '<path d="M5 9h14"/><path d="M5 15h14"/>',
+  v2: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l-3 1.5"/>',
+  v3: '<circle cx="12" cy="12" r="10"/><path d="M9 8c2.2-1.2 6.2.1 6.2 2.6 0 1.6-1.8 2.1-3.2 2.1 1.6 0 3.5.6 3.5 2.6 0 2.4-3.6 3.2-6.3 2"/>',
+  def: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M11 8v3"/><path d="M11 14h.01"/>'
 };
+
 const ico = (n, s = 24, sw = 2.6, c = "currentColor", f = "none") => `<svg class="ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="${f}" stroke="${c}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ""}</svg>`;
 const FWD = DIR === "ltr" ? "arrow-right" : "arrow-left", BACK = DIR === "ltr" ? "arrow-left" : "arrow-right";
 
@@ -100,9 +116,10 @@ const WLS = [{ k: "s", he: "2–4" }, { k: "m", he: "3–6" }, { k: "l", he: "5�
 const TIMES = [{ k: 0, he: "אוטומטי" }, { k: 2, he: "2 דק׳" }, { k: 3, he: "3 דק׳" }, { k: 5, he: "5 דק׳" }];
 const DENS = [{ k: "f", he: "מעט מילים" }, { k: "n", he: "רגיל" }];
 /* 1.1 game modes */
-const MODES = [{ k: "b", he: "בניית משפטים", ico: "puzzle", col: "orange" }, { k: "q", he: "בלונים", ico: "balloon", col: "pink" }, { k: "t", he: "תרגום", ico: "languages", col: "blue" }];
+const MODES = [{ k: "b", he: "משפטים", ico: "puzzle", col: "orange" }, { k: "q", he: "בלונים", ico: "balloon", col: "pink" }, { k: "t", he: "תרגום", ico: "languages", col: "blue" }];
 const modeOf = (k) => MODES.find((m) => m.k === k) || MODES[0];
-const QLEAD = { gap: "השלימו את המשפט", def: "איזו מילה מתאימה?", opp: "מה ההפך של", syn: "מילה עם אותה משמעות כמו", v2: "צורת העבר של", v3: "צורת V3 של", tr: "איך אומרים באנגלית?" };
+const QLEAD = { gap: "השלימו", def: "איזו מילה?", opp: "ההפך", syn: "נרדפת", v2: "עבר", v3: "V3", tr: "תרגום" };
+const QICO = { gap: "gap", def: "def", opp: "opp", syn: "syn", v2: "v2", v3: "v3", tr: "languages" };
 const Q_BASE = 6;
 const qPts = (mul, combo, gold) => Math.max(2, Math.round(Q_BASE * mul * comboMul(combo) * (gold ? 2 : 1)));
 /* the question banks load only when a Balloons / Translation room needs them (Mila Quest + Word Detective files) */
@@ -110,7 +127,7 @@ let QZ = null, QZP = null;
 function ensureQuiz() {
   if (QZ) return Promise.resolve(QZ);
   if (!QZP) QZP = new Promise((res) => { if (window.WD) return res(); const sc = document.createElement("script"); sc.src = "../word-detective/js/data.js"; sc.onload = sc.onerror = () => res(); document.head.appendChild(sc); })
-    .then(() => import("./quiz.js?v=1.3.1")).then((m) => (QZ = m)).catch((e) => { QZP = null; throw e; });
+    .then(() => import("./quiz.js?v=1.3.4")).then((m) => (QZ = m)).catch((e) => { QZP = null; throw e; });
   return QZP;
 }
 /* points: clearly progressive by length (2 words = 4, each extra word worth more), times level, combo and golden word */
@@ -126,8 +143,45 @@ PREF.gold = PREF.gold !== false;
 if (!LEVELS.some((l) => l.k === PREF.level)) PREF.level = "normal";
 if (!TRACKS.some((l) => l.k === PREF.len)) PREF.len = "medium";
 if (!WLS.some((l) => l.k === PREF.wl)) PREF.wl = "m";
-const gfxPref = LS.get("ss-gfx", null);
-let LOW = URLP.get("gfx") === "low" ? true : gfxPref === "low" ? true : gfxPref === "normal" ? false : (navigator.hardwareConcurrency || 4) <= 2;
+const GFX_CYCLE = ["auto", "high", "low"];
+function readGfxPref() {
+  const q = URLP.get("gfx");
+  if (q === "auto" || q === "high" || q === "low") return q;
+  if (q === "normal") return "high";
+  const p = LS.get("ss-gfx", null);
+  if (p === "auto" || p === "high" || p === "low") return p;
+  if (p === "normal") return "high";
+  return "auto";
+}
+let GFX = readGfxPref();
+let LOW = GFX === "low";
+let autoDropped = false;
+function gfxLabel() { return GFX === "auto" ? T_("אוטו") : GFX === "low" ? T_("חסכונית") : T_("מלאה"); }
+function gfxIcon() { return GFX === "auto" ? "sparkles" : GFX === "low" ? "gauge" : "image"; }
+function gfxColor() { return GFX === "low" ? "#ff7a00" : GFX === "auto" ? "#1f6fff" : "#1d2350"; }
+function applyGfx(mode, fromAuto) {
+  if (mode) GFX = mode;
+  if (!fromAuto) { LS.set("ss-gfx", GFX); autoDropped = false; }
+  if (GFX === "low") LOW = true;
+  else if (GFX === "high") LOW = false;
+  else if (!fromAuto) LOW = false;   // auto starts high again (new choice or a new race)
+  document.body.classList.toggle("low", LOW);
+  if (GAME && GAME.G) { GAME.G.low = LOW; GAME.G.resize(); }
+}
+function armAutoGfx(G) {
+  let lowSec = 0;
+  G.onFps = (fps) => {
+    if (GFX !== "auto" || autoDropped) return;
+    if (fps < 45) {
+      lowSec += 1;
+      if (lowSec >= 3) {
+        autoDropped = true; LOW = true;
+        document.body.classList.toggle("low", true);
+        G.low = true; G.resize();
+      }
+    } else if (fps >= 50) lowSec = 0;
+  };
+}
 let MUTE = !!LS.get("ss-mute", false);
 let VOICE = LS.get("ss-voice", true) !== false;
 let CID = LS.get("ss-cid", "");
@@ -262,12 +316,12 @@ const logoW = (cls, t) => `<span class="lw"><span class="bk" aria-hidden="true">
 const logo = (size, st = 9, sh = 7, stack) => `<div class="logo" translate="no" style="font-size:${size}px;--st:${st}px;--sh:${sh}px">${logoW("s1", "Sentence")}${stack ? "<br>" : " "}${logoW("s2", "Sprint")}</div>`;
 const backHub = (short) => `<a class="pill" id="bHub" href="${HUB}" title="חזרה לאנגלישיה">${ico(BACK, 20, 2.8)}<span>${MOBILE || short ? "אנגלישיה" : "חזרה לאנגלישיה"}</span></a>`;
 const soundBtn = () => `<button class="pill iconbtn" id="bSound" aria-label="צליל" title="צליל" style="padding:0;justify-content:center">${ico(MUTE ? "volume-x" : "volume-on", 22, 2.6)}</button>`;
-const gfxBtn = () => `<button class="pill iconbtn" id="bGfx" aria-pressed="${LOW}" aria-label="${LOW ? "גרפיקה: חסכונית" : "גרפיקה: רגילה"}" title="${LOW ? "גרפיקה: חסכונית" : "גרפיקה: רגילה"}" style="padding:0;justify-content:center">${ico(LOW ? "gauge" : "image", 22, 2.6, LOW ? "#ff7a00" : "#1d2350")}</button>`;
+const gfxBtn = () => `<button class="pill gfxbtn" id="bGfx" aria-pressed="${GFX !== "auto"}" aria-label="גרפיקה: ${gfxLabel()}" title="גרפיקה: ${gfxLabel()}">${ico(gfxIcon(), 20, 2.6, gfxColor())}<span>${gfxLabel()}</span></button>`;
 function topLeft() { return `<div class="grp">${soundBtn()}${VIEW.name === "home" || VIEW.name === "join" || VIEW.name === "char" ? "" : musicBtnHTML("pill iconbtn")}${gfxBtn()}${fullBtn()}<span id="langSlot"></span>${MOBILE ? "" : '<span class="brand" id="engSlot"><i></i>Englishia</span>'}</div>`; }
 function wireTop() {
   const s = $("#bSound"), g = $("#bGfx");
   if (s) s.onclick = () => { MUTE = !MUTE; LS.set("ss-mute", MUTE); s.innerHTML = ico(MUTE ? "volume-x" : "volume-on", 22, 2.6); if (!MUTE) SFX.tap(); else try { speechSynthesis.cancel(); } catch (e) {} musicBtnRefresh(); musicSync(); };
-  if (g) g.onclick = () => { LOW = !LOW; LS.set("ss-gfx", LOW ? "low" : "normal"); fit(); VIEW.render && VIEW.render(); };
+  if (g) g.onclick = () => { applyGfx(GFX_CYCLE[(GFX_CYCLE.indexOf(GFX) + 1) % GFX_CYCLE.length]); fit(); VIEW.render && VIEW.render(); };
   try { if (window.EnglishiaLang && $("#langSlot")) EnglishiaLang.mount("#langSlot"); } catch (e) {}
   try { if (window.EnglishiaAuth && $("#engSlot") && VIEW.name === "home") { $("#engSlot").innerHTML = ""; EnglishiaAuth.mountMenu("#engSlot"); } } catch (e) {}
 }
@@ -295,7 +349,7 @@ function homeScreen() {
         <div class="home-logo" style="top:${Math.max(62, top - 232)}px">${logo(top < 250 ? 50 : 58, 5, 4, true)}<div style="margin-top:10px"><span class="ribbon" style="font-size:20px">ספרינט המשפטים</span></div></div>
         <div class="mbtns" style="top:${top}px">
           <button class="btn green" id="go-join">${ico("hash", 24, 3)}<span>הצטרפות עם קוד</span></button>
-          <button class="btn blue" id="go-online">${ico("globe", 24, 2.8)}<span>פתיחת חדר אונליין</span></button>
+          <button class="btn blue" id="go-online" data-teacher-host="1">${ico("globe", 24, 2.8)}<span>פתיחת חדר אונליין</span></button>
         </div>
         ${how}
         ${charH >= 70 ? `<div class="m-chars" style="height:${charH}px;align-items:flex-end;bottom:${MH - howTop - 52 - charH > 60 ? 50 : 44}px">${["gal", "zik", "fox"].map((c) => `<img src="${IMG_BASE}cheer-${c}.png" alt="" style="height:${charH}px">`).join("")}</div>` : ""}
@@ -308,13 +362,13 @@ function homeScreen() {
       stage.innerHTML = `<section class="scr" id="s-home">${bgDiv()}
         <div class="topbar">${topLeft()}<div class="grp">${backHub()}</div></div>
         <div class="home-logo" style="top:52px">${logo(96)}<div style="margin-top:14px"><span class="ribbon">ספרינט המשפטים</span></div></div>
-        <div class="home-cards">${cards.map(([k, i, c, t, s]) => `<button class="card hcard" id="go-${k}"><span class="hi ${c}">${ico(i, 24, 2.6, "#fff")}</span><span class="go ${c}">${ico(FWD, 18, 3, "#fff")}</span><div class="t">${t}</div><div class="s">${s}</div></button>`).join("")}</div>
+        <div class="home-cards">${cards.map(([k, i, c, t, s]) => `<button class="card hcard" id="go-${k}"${k!=="join"?" data-teacher-host=\"1\"":""}><span class="hi ${c}">${ico(i, 24, 2.6, "#fff")}</span><span class="go ${c}">${ico(FWD, 18, 3, "#fff")}</span><div class="t">${t}</div><div class="s">${s}</div></button>`).join("")}</div>
         ${how}
         <div class="home-chars">${["gal", "zik", "ale", "saar", "fox", "bear"].map((c) => `<img src="${IMG_BASE}cheer-${c}.png" alt="">`).join("")}</div>
         ${credit()}</section>`;
     }
     wireTop();
-    const go = (k) => { SFX.tap(); if (k === "join") joinScreen(""); else createRoom(k); };
+    const go = (k) => { SFX.tap(); if (k === "join") joinScreen(""); else { if (window.EnglishiaTeacher && !EnglishiaTeacher.canHost()) return; createRoom(k); } };
     $$("[id^=go-]").forEach((b) => (b.onclick = () => go(b.id.slice(3))));
   });
 }
@@ -392,6 +446,7 @@ function joinScreen(code, err) {
 
 /* ---------- 03 character + name ---------- */
 function characterScreen(o) {
+  ensureRunImages();
   let name = LS.get("ss-name", "");
   try { if (!name && window.EnglishiaAuth && EnglishiaAuth.user) name = cleanName(EnglishiaAuth.user.displayName || EnglishiaAuth.user.username); } catch (e) {}
   let ch = LS.get("ss-ch", "zik"); if (!CH[ch]) ch = "zik";
@@ -454,6 +509,7 @@ function createRoom(mode) {
   leaveAll();
   H = { code: newCode(), mode, set: Object.assign({}, PREF), ph: "lobby", players: new Map(), net: null, status: "", race: 0, seed: 0,
     startAt: 0, endAt: 0, firstFin: 0, finCount: 0, feed: [], lastN: 0, lastSnN: 0, L: null, qid: 0, banned: new Set() };
+  syncBugRoom();
   hostConnect();
   H.timer = setInterval(hostTick, 250);
   H.beat = setInterval(() => hostBroadcast(true), 2500);
@@ -464,7 +520,7 @@ function hostConnect() {
   try { H.net && H.net.close(); } catch (e) {}
   H.net = SSNet.host(H.code, hostRecv, (k) => {
     if (!H) return;
-    if (k === "taken") { H.code = newCode(); hostConnect(); if (VIEW.name === "lobby") VIEW.render(); return; }
+    if (k === "taken") { H.code = newCode(); syncBugRoom(); hostConnect(); if (VIEW.name === "lobby") VIEW.render(); return; }
     H.status = k; const el = $("#netst"); if (el) el.outerHTML = netBadge();
   });
 }
@@ -519,7 +575,7 @@ function hostPos(p, m) {
   if (t < H.startAt) x = Math.min(x, H.L.start);
   const dt = p.posT ? (t - p.posT) / 1000 : 1, maxV = (GEN[H.set.level] || GEN.normal).speed * 1.6;
   if (x > p.x + maxV * dt + 160) x = p.x + maxV * dt + 160;
-  p.x = Math.max(p.x - 400, x); p.y = Math.max(-200, Math.min(760, y)); p.f = (Number(m.f) | 0) & 16383; p.posT = t;
+  p.x = Math.max(p.x - 400, x); p.y = Math.max(-200, Math.min(760, y)); p.f = (Number(m.f) | 0) & 0x3ffff; p.posT = t;   // 1.3.4: room for F.rocket (16384) and F.bolt (32768)
   if (p.shieldUntil > t) p.f |= F.shield;
   if (!p.fin && p.x >= H.L.finish && t >= H.startAt) { hostFinish(p); if (p.q) { p.q = null; toPlayer(p, { t: "q", r: H.race, q: 0 }); projQ(p); } }
 }
@@ -755,7 +811,7 @@ function hostView() {
 }
 function hostJoinLocal(name, ch) {
   const p = addPlayer(CID, name, ch, true);
-  Object.assign(PS, { code: H.code, name, ch, pid: p.pid, local: true });
+  Object.assign(PS, { code: H.code, name, ch, pid: p.pid, local: true }); syncBugRoom();
   lobbyScreen(); hostBroadcast();
 }
 
@@ -775,13 +831,14 @@ function settingsHTML(d, compact) {
   const tog = (id, on, icon, col, label) => `<div class="set-row"><span class="sub"><span class="hi ${col}" style="width:28px;height:28px;border-radius:9px">${ico(icon, 16, 2.6, "#fff")}</span>${label}</span><button class="tog ${on ? "on" : ""}" id="${id}" role="switch" aria-checked="${!!on}" aria-label="${label}" ${dis}></button></div>`;
   const md = s.md || "b", qm = md !== "b";
   const mds = MODES.map((m) => `<button class="chip mode ${md === m.k ? "on " + m.col : ""}" data-md="${m.k}" aria-pressed="${md === m.k}" ${dis}>${ico(m.ico, 17, 2.6)}<span>${m.he}</span></button>`).join("");
-  return `<div class="set-lbl">מצב משחק</div><div class="chips c3 modes">${mds}</div>
-    <div class="set-lbl">רמת קושי</div><div class="chips lvls">${lv}</div>
-    <div class="set-lbl">אורך המסלול</div><div class="chips">${tr}</div>
-    ${qm ? "" : `<div class="set-lbl">מילים במשפט</div><div class="chips">${wl}</div>`}
-    <div class="set-lbl">זמן המירוץ</div><div class="chips c4">${tm}</div>
-    <div class="set-lbl">${qm ? "בלונים לכל שאלה" : "מילים על המסלול"}</div><div class="chips c2">${qm ? dn.replace(">מעט מילים<", ">3<").replace(">רגיל<", ">3–4<") : dn}</div>
-    <div class="set-tg">${tog("tPu", s.pu, "zap", "yellow", "כוחות-על")}${tog("tGd", s.gd !== 0, "star", "orange", qm ? "בלונים זהובים" : "מילים זהובות")}${qm ? tog("tSk", s.sk !== 0, "skip-forward", "blue", "דילוג על שאלה") : ""}</div>`;
+  const lbl = (icon, t) => `<div class="set-lbl">${ico(icon, 16, 2.6)}<span>${t}</span></div>`;
+  return `${lbl("layers", "מצב משחק")}<div class="chips c3 modes">${mds}</div>
+    ${lbl("gauge", "רמת קושי")}<div class="chips lvls">${lv}</div>
+    ${lbl("flag-fin", "אורך המסלול")}<div class="chips">${tr}</div>
+    ${qm ? "" : `${lbl("puzzle", "מילים במשפט")}<div class="chips">${wl}</div>`}
+    ${lbl("clock", "זמן המירוץ")}<div class="chips c4">${tm}</div>
+    ${lbl("layers", qm ? "בלונים לשאלה" : "מילים על המסלול")}<div class="chips c2">${qm ? dn.replace(">מעט מילים<", ">3<").replace(">רגיל<", ">3–4<") : dn}</div>
+    <div class="set-tg">${tog("tPu", s.pu, "zap", "yellow", "כוחות")}${tog("tGd", s.gd !== 0, "star", "orange", "זהובים")}${qm ? tog("tSk", s.sk !== 0, "skip-forward", "blue", "דילוג") : ""}</div>`;
 }
 function wireSettings() {
   if (!H) return;
@@ -803,10 +860,10 @@ function wireExtra(root, upd) {
 function setSummary(s) {
   const lvl = levelOf(s.l), tr = TRACKS.find((t) => t.k === s.len) || TRACKS[1], wl = WLS.find((t) => t.k === s.wl) || WLS[1], tm = TIMES.find((t) => t.k === (s.tm | 0)) || TIMES[0];
   const md = modeOf(s.md), qm = md.k !== "b";
-  return `<span class="chip on ${md.col}">${ico(md.ico, 15, 2.6)}<span>${md.he}</span></span><span class="chip on blue">${bars(LEVELS.indexOf(lvl) + 1, true)}<span>רמה: ${lvl.he}</span></span><span class="chip">${ico("flag-fin", 15, 2.4)}<span>מסלול: ${tr.he}</span></span>
-    ${qm ? "" : `<span class="chip">${ico("puzzle", 15, 2.6)}<span>מילים במשפט:</span> <span class="en">${wl.he}</span></span>`}<span class="chip">${ico("clock", 15, 2.6)}<span>זמן: ${tm.he}</span></span>
-    <span class="chip">${ico("layers", 15, 2.6)}<span>${qm ? ((s.dn || "n") === "f" ? "3 בלונים לשאלה" : "3–4 בלונים לשאלה") : (s.dn || "n") === "f" ? "מעט מילים" : "מילים: רגיל"}</span></span>
-    <span class="chip">${ico("zap", 15, 2.6)}<span>${s.pu ? "כוחות-על" : "בלי כוחות-על"}</span></span><span class="chip ${s.gd !== 0 ? "gold" : ""}">${ico("star", 15, 2.6)}<span>${s.gd !== 0 ? (qm ? "בלונים זהובים" : "מילים זהובות") : (qm ? "בלי בלונים זהובים" : "בלי מילים זהובות")}</span></span>${qm && s.sk === 0 ? `<span class="chip">${ico("skip-forward", 15, 2.6)}<span>בלי דילוג על שאלות</span></span>` : ""}`;
+  return `<span class="chip on ${md.col}">${ico(md.ico, 15, 2.6)}<span>${md.he}</span></span><span class="chip on blue">${bars(LEVELS.indexOf(lvl) + 1, true)}<span>${lvl.he}</span></span><span class="chip">${ico("flag-fin", 15, 2.4)}<span>${tr.he}</span></span>
+    ${qm ? "" : `<span class="chip">${ico("puzzle", 15, 2.6)}<span class="en">${wl.he}</span></span>`}<span class="chip">${ico("clock", 15, 2.6)}<span>${tm.he}</span></span>
+    <span class="chip">${ico("layers", 15, 2.6)}<span>${qm ? ((s.dn || "n") === "f" ? "3 בלונים" : "3–4 בלונים") : (s.dn || "n") === "f" ? "מעט מילים" : "מילים: רגיל"}</span></span>
+    <span class="chip">${ico("zap", 15, 2.6)}<span>${s.pu ? "כוחות" : "בלי כוחות"}</span></span><span class="chip ${s.gd !== 0 ? "gold" : ""}">${ico("star", 15, 2.6)}<span>${s.gd !== 0 ? "זהובים" : "בלי זהובים"}</span></span>${qm && s.sk === 0 ? `<span class="chip">${ico("skip-forward", 15, 2.6)}<span>בלי דילוג</span></span>` : ""}`;
 }
 /* 1.1.1: an obvious way out of every room screen. The host closes the room (players see "the room closed"). */
 const closeRoomBtn = (mob) => `<button class="pill closeroom${mob ? " mob" : ""}" id="bCloseRoom">${ico("door", mob ? 16 : 20, 2.6)}<span>${H ? "סגירת חדר וחזרה לתפריט" : "יציאה לתפריט"}</span></button>`;
@@ -817,6 +874,7 @@ function leaveToMenu() {
 const qrAttr = () => (H ? ` role="button" tabindex="0" aria-label="${T_("הגדלת קוד ה-QR")}" title="${T_("הגדלת קוד ה-QR")}"` : "");
 const qrZoom = () => (H ? `<span class="qr-zoom">${ico("zoom-in", MOBILE ? 14 : 20, 2.8, "#fff")}</span>` : "");
 function lobbyScreen() {
+  ensureRunImages();
   show("lobby", () => {
     const d = lobbyData(), code = d.code, url = H ? joinURL() : location.origin + location.pathname + "?code=" + code;
     const shown = url.replace(/^https?:\/\//, "").replace(/\?.*$/, "").replace(/\/(index\.html)?$/, "");
@@ -911,6 +969,7 @@ function renderLobbyPlayers() {
 /* ================= PLAYER (every runner, including the host's own runner in an online room) ================= */
 const PS = { code: "", name: "", ch: "zik", pid: 0, net: null, local: false, st: null, race: 0, G: null, bar: [], sel: -1, held: null, pending: null, seq: 0, recorded: {}, resume: null };
 let PROJ = null;            // the projector's engine (presentation-mode host)
+function syncBugRoom() { try { window.EnglishiaBugRoom = (H && H.code) || (PS && PS.code) || ""; } catch (e) {} }
 function leaveAll() {
   stopGame();
   try { if (PS.net) { PS.net.send({ t: "bye" }); PS.net.close(); } } catch (e) {}
@@ -918,10 +977,11 @@ function leaveAll() {
   Object.assign(PS, { code: "", pid: 0, net: null, local: false, st: null, race: 0, bar: [], held: null, pending: null, resume: null });
   if (H) { clearInterval(H.timer); clearInterval(H.beat); clearInterval(H.snapT); try { H.net && H.net.broadcast({ t: "closed" }); } catch (e) {} setTimeout(((n) => () => { try { n && n.close(); } catch (e) {} })(H.net), 300); H = null; }
   const d = $("#setDlg"); if (d) d.remove();
+  syncBugRoom();
 }
 function playerJoin(code, name, ch) {
   leaveAll();
-  Object.assign(PS, { code, name, ch, pid: 0 });
+  Object.assign(PS, { code, name, ch, pid: 0 }); syncBugRoom();
   LS.set("ss-join", { code, name, ch, at: now() });
   try { history.replaceState(null, "", location.pathname + "?code=" + code + (TEST ? "&test=1" : "")); } catch (e) {}
   PS.st = null; lobbyScreen(); banner("מתחברים לחדר…");
@@ -995,10 +1055,17 @@ function stopGame() {
   document.body.classList.remove("ingame");
 }
 function playersMap(st) { const m = new Map(); for (const p of st.pl) m.set(p[0], { name: p[1], ch: p[2], rank: p[9] }); return m; }
+let gameScreenWait = 0;
 function gameScreen(st, projector) {
+  if (!runImgsReady) {
+    const n = ++gameScreenWait;
+    ensureRunImages().then(() => { if (n === gameScreenWait) gameScreen(st, projector); });
+    return;
+  }
   stopGame();
   VIEW = { name: "game", render: null };
   vp.style.display = "none";
+  if (GFX === "auto") applyGfx("auto");   // a new race starts on high; auto may drop again if FPS stays low
   const set = levelSet(st.set);
   const L = buildLevel(set, st.seed);
   const el = document.createElement("div"); el.id = "game"; el.className = (DIR === "ltr" ? "ltr" : "") + (TOUCH ? " touch" : "") + (set.md !== "b" && !projector ? " qm" : "");
@@ -1016,7 +1083,8 @@ function gameScreen(st, projector) {
     onMoveQ: (set) => toHost({ t: "mq", q: set.id, x: set.x })
   });
   G.race = st.race;
-  GAME = { el, G, projector, st, L, qm: set.md !== "b" ? set.md : "", startPerf: performance.now() + st.go, endPerf: performance.now() + st.left, lastCd: null };
+  armAutoGfx(G);
+  GAME = { el, G, projector, st, L, qm: set.md !== "b" ? set.md : "", startPerf: performance.now() + st.go, endPerf: performance.now() + st.left, lastCd: null, qSeen: 0, qShown: null };
   if (projector) PROJ = G; else PS.G = G;
   Object.assign(PS, { bar: [], sel: -1, held: null, pending: null, finPlace: 0, seq: 0, combo: 0 });
   if (PS.q && PS.q.r !== st.race) PS.q = null;
@@ -1092,14 +1160,14 @@ function buildHud() {
     hud.innerHTML = `<div class="hud tl"><div class="row"><span class="hp place" id="hPlace">${ico("flag-fin", 18, 2.4)}<span>מקום</span> <b class="en">1/1</b></span></div><span class="hp" id="hTime">${ico("clock", 18, 2.6)}<b class="en">0:00</b></span></div>
       <div class="hud tc"><div class="prog" id="prog"><span class="fl s">${ico("flag", 20, 2.6)}</span><div class="tr"><div class="fill" id="pfill"></div><div id="heads"></div></div><span class="fl e">${ico("flag-fin", 20, 2.4)}</span></div></div>
       <div class="hud tr"><div class="row">${exitBtn("gbtn")}${fullBtn("gbtn ic")}${musicBtnHTML("gbtn ic")}<button class="gbtn ic" id="bHelp" aria-label="איך משחקים" title="איך משחקים">${ico("help", 22, 2.6)}</button><button class="gbtn ic" id="bMenu" aria-label="תפריט" title="תפריט">${ico("pause", 22, 2.6, "currentColor", "currentColor")}</button></div></div>
-      ${GAME.qm ? `<div class="hud qtop" id="qtop"><div class="qcard" id="sbar"><div class="qhead"><span class="qlead" id="qLead">${ico(modeOf(GAME.qm).ico, 18, 2.6)}<span></span></span><span class="qhint" id="sHint"></span>${skipB}</div>
+      ${GAME.qm ? `<div class="hud qtop" id="qtop"><div class="qcard" id="sbar"><div class="qhead"><span class="qlead" id="qLead">${ico(modeOf(GAME.qm).ico, 20, 2.6)}<span></span></span><span class="qhint off" id="sHint"></span>${skipB}</div>
         <div class="qtx" id="qTx"></div><div class="qopts" id="qOpts" dir="ltr"></div></div></div>` : ""}
       <div class="hud bl"><button class="pwr empty" id="bPwr" aria-label="הפעל כוח-על"><img id="pwrImg" src="${IMG_BASE}pu-boost-speed.png" alt=""><span class="e"><span>הפעל</span><kbd>E</kbd></span></button>
         <div class="joy" id="joy" role="slider" aria-label="ריצה ימינה ושמאלה" aria-valuemin="-1" aria-valuemax="1" aria-valuenow="0"><div class="joy-base" id="joyBase"><span class="ja l">${ico("chev-left", 34, 3.4)}</span><span class="ja r">${ico("chev-right", 34, 3.4)}</span><span class="ja d">${ico("arrow-down", 22, 3)}</span><span class="joy-knob" id="joyKnob"></span></div></div></div>
-      <div class="hud bc">${GAME.qm ? "" : `<div class="sbar" id="sbar"><div class="lab"><div class="a">${ico("puzzle", 14, 2.6)}<span>בנו משפט באנגלית</span></div><div class="b" id="sHint"></div></div>
+      <div class="hud bc">${GAME.qm ? "" : `<div class="sbar" id="sbar"><div class="lab"><div class="a">${ico("puzzle", 14, 2.6)}<span>בנו משפט</span></div><div class="b" id="sHint"></div></div>
         <div class="slots" id="slots"></div><span class="scount" id="scount"></span>
         <div class="sact"><button class="btn red del" id="bUndo" aria-label="מחק מילה" title="מחק מילה (Backspace)">${ico("backspace", 26, 2.6)}<span>מחק</span></button><button class="btn green go" id="bSend" title="Enter">${ico("check", 24, 3.2)}<span>שלח</span></button></div></div>`}</div>
-      <div class="hud br"><div class="keys"><span class="gbtn">${ico("arrow-right", 15, 3)}<span>ריצה</span><kbd>← → / A D</kbd></span><span class="gbtn">${ico("arrow-up", 15, 3)}<span>קפיצה</span><kbd>SPACE</kbd></span><span class="gbtn">${ico("arrow-up", 15, 3)}<span>קפיצה כפולה</span><kbd>×2</kbd></span><span class="gbtn">${ico("arrow-down", 15, 3)}<span>ירידה קומה</span><kbd>↓ / S</kbd></span>${GAME.qm ? `<span class="gbtn">${ico("balloon", 15, 2.6)}<span>קופצים לבלון הנכון</span></span>` : `<span class="gbtn">${ico("check", 15, 3)}<span>שלח</span><kbd>ENTER</kbd></span><span class="gbtn">${ico("backspace", 15, 2.6)}<span>מחק מילה</span><kbd>⌫</kbd></span>`}</div>
+      <div class="hud br"><div class="keys"><span class="gbtn">${ico("arrow-right", 15, 3)}<span>ריצה</span><kbd>← → / A D</kbd></span><span class="gbtn">${ico("arrow-up", 15, 3)}<span>קפיצה</span><kbd>SPACE</kbd></span><span class="gbtn">${ico("arrow-up", 15, 3)}<span>קפיצה כפולה</span><kbd>×2</kbd></span><span class="gbtn">${ico("arrow-down", 15, 3)}<span>ירידה קומה</span><kbd>↓ / S</kbd></span>${GAME.qm ? `<span class="gbtn">${ico("balloon", 15, 2.6)}<span>קפצו לצבע</span></span>` : `<span class="gbtn">${ico("check", 15, 3)}<span>שלח</span><kbd>ENTER</kbd></span><span class="gbtn">${ico("backspace", 15, 2.6)}<span>מחק מילה</span><kbd>⌫</kbd></span>`}</div>
         <div class="jcol"><button class="btn green jump" id="bJump" aria-label="קפיצה">${ico("arrow-up", 54, 3.4)}<span>קפיצה</span></button>
         <button class="btn blue down" id="bDown" aria-label="ירידה קומה">${ico("arrow-down", 34, 3.4)}<span>ירידה</span></button></div></div>
       ${H ? `<div class="hud jd host">${dockHTML()}</div>` : ""}
@@ -1157,6 +1225,7 @@ function wireJoy() {
 }
 function onKey(e) {
   if (!PS.G || $(".menu-dlg")) { if (e.code === "Escape") { const d = $(".menu-dlg"); if (d && d.id !== "setDlg") d.remove(); } return; }
+  if (PS.G._held) return;
   const c = e.code;
   if (c === "Space" || c === "ArrowUp" || c === "KeyW") { e.preventDefault(); if (!e.repeat) PS.G.jump(); }
   else if (c === "ArrowDown" || c === "KeyS") { e.preventDefault(); if (!e.repeat) doDrop(); }
@@ -1271,17 +1340,34 @@ function applyQ() {
   renderQ();
 }
 const qLocal = (m) => (m && m.te && QZ ? QZ.localize(m) : m);
+function qHintHTML() {
+  const dots = BUBBLE.slice(0, 4).map((c) => `<i class="qdot" style="background:${c[0]}"></i>`).join("");
+  return `${ico("balloon", 16, 2.4)}<span class="qdots">${dots}</span><span>${T_("קפצו לצבע")}</span>`;
+}
+function setLead(k, label) {
+  const lead = $("#qLead"); if (!lead) return;
+  lead.innerHTML = `${ico(QICO[k] || modeOf(GAME.qm).ico, 20, 2.6)}<span>${esc(T_(label || ""))}</span>`;
+  lead.setAttribute("data-k", k || "");
+}
 function renderQ() {
   const tx = $("#qTx"); if (!tx || !GAME) return;
-  const raw = PS.q && PS.q.r === GAME.st.race ? PS.q : null, m = qLocal(raw), lead = $("#qLead span"), hint = $("#sHint"), opts = $("#qOpts");
-  if (!m) { lead.textContent = T_(GAME.qm === "t" ? "תרגום" : "בלונים"); tx.className = "qtx wait"; tx.textContent = PS.finPlace ? T_("סיימתם!") : "…"; if (hint) hint.textContent = ""; if (opts) opts.innerHTML = ""; return; }
-  lead.textContent = T_(QLEAD[m.k] || "");
+  const raw = PS.q && PS.q.r === GAME.st.race ? PS.q : null, m = qLocal(raw), hint = $("#sHint"), opts = $("#qOpts");
+  if (!m) { setLead(GAME.qm === "t" ? "tr" : "", GAME.qm === "t" ? "תרגום" : "בלונים"); tx.className = "qtx wait"; tx.textContent = PS.finPlace ? T_("סיימתם!") : "…"; if (hint) { hint.className = "qhint off"; hint.innerHTML = ""; } if (opts) opts.innerHTML = ""; return; }
+  setLead(m.k, QLEAD[m.k] || "");
   const native = m.k === "tr" || m.k === "def";
   if (m.k === "gap") tx.innerHTML = `<span class="en" translate="no">${esc(m.tx).replace("___", '<i class="blank"></i>')}</span>`;
   else if (native) tx.innerHTML = `<span class="nat" dir="auto">${esc(m.tx)}</span>`;
   else tx.innerHTML = `<span dir="ltr"><b class="en" translate="no">${esc(m.tx)}</b>${m.k === "opp" || m.k === "syn" ? "<span>?</span>" : ""}</span>`;
   tx.className = "qtx" + (native ? " n" : "") + (m.tx.length > 60 ? " xlong" : m.tx.length > 34 ? " long" : "");
-  if (hint) hint.textContent = T_("קפצו לבלון בצבע של התשובה");
+  /* 1.3.2: a tiny colour-balloon hint, only on the first three questions of the race */
+  if (GAME.qShown !== raw.q) { GAME.qShown = raw.q; GAME.qSeen = (GAME.qSeen || 0) + 1; const c = $("#sbar"); if (c) { c.classList.remove("qnew"); void c.offsetWidth; c.classList.add("qnew"); } }
+  if (hint) {
+    const show = (GAME.qSeen || 0) <= 3;
+    hint.className = "qhint" + (show ? "" : " off");
+    hint.innerHTML = show ? qHintHTML() : "";
+    hint.setAttribute("title", T_("קפצו לבלון בצבע של התשובה"));
+    hint.setAttribute("aria-label", T_("קפצו לבלון בצבע של התשובה"));
+  }
   /* 1.3: the answers, in the colours of their balloons on the track and in the same order (left to right) */
   if (opts) {
     const id = raw.q, set = PS.G && PS.G.qb && PS.G.qb.id === id ? PS.G.qb : null;
@@ -1289,7 +1375,6 @@ function renderQ() {
       return `<span class="qo${set && set.pop.has(i) ? " out" : ""}${ci === 8 ? " gold" : ""}" style="--c1:${c1};--c2:${c2};--cd:${cd}" translate="no">${esc(w)}</span>`; }).join("");
     opts.classList.toggle("many", raw.o.length > 3 || raw.o.join("").length > 26);
   }
-  if (GAME.qShown !== raw.q) { GAME.qShown = raw.q; const c = $("#sbar"); if (c) { c.classList.remove("qnew"); void c.offsetWidth; c.classList.add("qnew"); } }
   const card = $("#qtop .qcard"); if (card && GAME.qH !== card.offsetHeight) { const first = GAME.qH == null; GAME.qH = card.offsetHeight; if (!first) gameLayout(); }
 }
 function onAnswerResult(m) {
@@ -1438,19 +1523,19 @@ function gameMenu() {
   const vh0 = window.visualViewport ? visualViewport.height : window.innerHeight;
   dlg.innerHTML = `<div class="card" style="--k2:${Math.min(1.2, Math.max(0.5, Math.min(window.innerWidth / 420, vh0 / 560)))}"><h3>תפריט</h3>
     <button class="btn wbtn" id="mSound">${ico(MUTE ? "volume-x" : "volume-on", 22, 2.6)}<span>${MUTE ? "צליל: כבוי" : "צליל: פועל"}</span></button>
-    <button class="btn wbtn" id="mVoice">${ico(VOICE ? "speak" : "volume-x", 22, 2.6)}<span>${VOICE ? "הקראת משפטים: פועלת" : "הקראת משפטים: כבויה"}</span></button>
+    <button class="btn wbtn" id="mVoice">${ico(VOICE ? "speak" : "volume-x", 22, 2.6)}<span>${VOICE ? "הקראה: כן" : "הקראה: לא"}</span></button>
     <button class="btn wbtn" id="mHelp">${ico("help", 22, 2.6)}<span>איך משחקים</span></button>
-    <button class="btn wbtn" id="mGfx">${ico(LOW ? "gauge" : "image", 22, 2.6)}<span>${LOW ? "גרפיקה: חסכונית" : "גרפיקה: רגילה"}</span></button>
-    ${H ? `<button class="btn orange" id="mEnd">${ico("flag-fin", 22, 2.4)}<span>סיים את המירוץ לכולם</span></button>` : ""}
-    <button class="btn red" id="mLeave">${ico("door", 22, 2.6)}<span>יציאה מהמירוץ</span></button>
-    <button class="btn green" id="mClose">${ico("play", 22, 2.6, "#fff", "#fff")}<span>חזרה למירוץ</span></button></div>`;
+    <button class="btn wbtn" id="mGfx">${ico(gfxIcon(), 22, 2.6, gfxColor())}<span>${gfxLabel()}</span></button>
+    ${H ? `<button class="btn orange" id="mEnd">${ico("flag-fin", 22, 2.4)}<span>סיים לכולם</span></button>` : ""}
+    <button class="btn red" id="mLeave">${ico("door", 22, 2.6)}<span>יציאה</span></button>
+    <button class="btn green" id="mClose">${ico("play", 22, 2.6, "#fff", "#fff")}<span>חזרה</span></button></div>`;
   GAME.el.appendChild(dlg); fitDlg(dlg);
   const close = () => dlg.remove();
   $("#mClose", dlg).onclick = close;
   $("#mSound", dlg).onclick = () => { MUTE = !MUTE; LS.set("ss-mute", MUTE); musicBtnRefresh(); musicSync(); close(); };
   $("#mVoice", dlg).onclick = () => { VOICE = !VOICE; LS.set("ss-voice", VOICE); if (!VOICE) try { speechSynthesis.cancel(); } catch (e) {} close(); };
   $("#mHelp", dlg).onclick = () => { close(); helpDlg(); };
-  $("#mGfx", dlg).onclick = () => { LOW = !LOW; LS.set("ss-gfx", LOW ? "low" : "normal"); document.body.classList.toggle("low", LOW); if (GAME) { GAME.G.low = LOW; GAME.G.resize(); } close(); };
+  $("#mGfx", dlg).onclick = () => { applyGfx(GFX_CYCLE[(GFX_CYCLE.indexOf(GFX) + 1) % GFX_CYCLE.length]); close(); };
   if ($("#mEnd", dlg)) $("#mEnd", dlg).onclick = () => { close(); hostEnd(); };
   $("#mLeave", dlg).onclick = () => { close(); openExit(); };
 }
@@ -1459,20 +1544,20 @@ function helpDlg() {
   const old = $("#helpDlg"); if (old) { old.remove(); return; }
   const qm = GAME ? GAME.qm : "";
   const dlg = document.createElement("div"); dlg.className = "menu-dlg"; dlg.id = "helpDlg";
+  const kinds = qm ? `<div class="hkinds">${[["gap","השלימו"],["opp","ההפך"],["syn","נרדפת"],["v2","עבר"],["v3","V3"],["def","איזו מילה?"],["tr","תרגום"]].map(([k, t]) => `<span>${ico(QICO[k], 16, 2.4)}<b>${t}</b></span>`).join("")}</div>` : "";
   dlg.innerHTML = `<div class="card help" style="--k2:${1}"><h3>${ico("help", 24, 2.6)}<span>איך משחקים</span></h3>
     <div class="hgrid">
       <div class="hsec"><h4>שליטה</h4>
-        <p>${ico("chev-right", 18, 3)}<span>ריצה: מזיזים את הג׳ויסטיק העגול (אגודל שמאל) ימינה או שמאלה. דחיפה קטנה = הליכה, עד הסוף = ריצה. במחשב: ← → או A D</span></p>
-        <p>${ico("arrow-up", 18, 3)}<span>קפיצה: הכפתור הירוק (אגודל ימין), מקש רווח או ↑. פעמיים = קפיצה כפולה</span></p>
-        <p>${ico("arrow-down", 18, 3)}<span>ירידה קומה: מושכים את הג׳ויסטיק למטה, כפתור הירידה, ↓ או S</span></p>
-        ${qm ? `<p>${ico(qm === "t" ? "languages" : "balloon", 18, 2.6)}<span>${qm === "t" ? "למעלה מופיעה מילה בשפה שלכם, והתשובות באנגלית בצבעים של הבלונים. קופצים לבלון בצבע של התשובה הנכונה" : "למעלה מופיעה שאלה, והתשובות בצבעים של הבלונים. קופצים לבלון בצבע של התשובה הנכונה"}</span></p>
-        <p>${ico("arrow-up", 18, 3)}<span>הבלונים מרחפים מעל הראש: הליכה עוברת מתחתם, קפיצה נוגעת בבלון</span></p>`
-        : `<p>${ico("puzzle", 18, 2.6)}<span>רצים לתוך בועות מילים ובונים מהן משפט בפס. לחיצה על מילה מוציאה אותה, כפתור "מחק" מוחק את האחרונה. להחלפת סדר: לחיצה ארוכה על מילה ואז לחיצה על מילה אחרת. שולחים ב"שלח" (Enter)</span></p>`}</div>
+        <p>${ico("chev-right", 18, 3)}<span>ג׳ויסטיק: הליכה או ריצה. מחשב: ← →</span></p>
+        <p>${ico("arrow-up", 18, 3)}<span>קפיצה: כפתור ירוק או רווח. פעמיים = כפולה</span></p>
+        <p>${ico("arrow-down", 18, 3)}<span>ירידה: ג׳ויסטיק למטה, כפתור או ↓</span></p>
+        ${qm ? `<p>${ico("balloon", 18, 2.6)}<span>קפצו לבלון בצבע התשובה. הליכה עוברת מתחת</span></p>${kinds}`
+        : `<p>${ico("puzzle", 18, 2.6)}<span>אוספים מילים לפס. מחק / שלח. לחיצה ארוכה מחליפה סדר</span></p>`}</div>
       <div class="hsec"><h4>מי מנצח?</h4>
-        <p>${ico("flag-fin", 18, 2.4)}<span>מי שמגיע ראשון לקו הסיום. אין נקודות: רק המקום במירוץ קובע</span></p>
-        <p>${ico("zap", 18, 2.6)}<span>${qm ? "תשובה נכונה" : "משפט נכון"}: האצה קצרה וכוח-על. מפעילים את הכוח בכפתור הכוח או במקש E</span></p>
-        <p class="gold">${ico("star", 18, 2.4, "currentColor", "currentColor")}<span>${qm ? "בלון זהוב: האצה כפולה" : "מילה זהובה במשפט: האצה כפולה"}</span></p>
-        <p>${ico("x", 18, 2.8)}<span>${qm ? "תשובה שגויה: האטה קצרה ושאלה חדשה" : "משפט שגוי: האטה קצרה. המילים נשארות בפס כדי לתקן"}</span></p></div>
+        <p>${ico("flag-fin", 18, 2.4)}<span>הראשון בקו הסיום. רק המקום קובע</span></p>
+        <p>${ico("zap", 18, 2.6)}<span>${qm ? "תשובה נכונה" : "משפט נכון"}: האצה וכוח-על (E)</span></p>
+        <p class="gold">${ico("star", 18, 2.4, "currentColor", "currentColor")}<span>${qm ? "בלון זהוב: האצה כפולה" : "מילה זהובה: האצה כפולה"}</span></p>
+        <p>${ico("x", 18, 2.8)}<span>${qm ? "טעות: האטה ושאלה חדשה" : "טעות: האטה. מתקנים בפס"}</span></p></div>
     </div>
     <button class="btn green" id="hOk">${ico("play", 22, 2.6, "#fff", "#fff")}<span>הבנתי</span></button></div>`;
   (GAME ? GAME.el : document.body).appendChild(dlg); fitDlg(dlg);
@@ -1969,11 +2054,42 @@ function resultsScreen(st, projector) {
 /* ================= BOOT ================= */
 window.addEventListener("pagehide", () => { try { if (PS.net && !PS.local) PS.net.send({ t: "bye" }); if (H && H.net) H.net.broadcast({ t: "closed" }); } catch (e) {} });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && PS.code && !PS.local && PS.net && now() - PS.lastMsg > 6000) reconnectSoon(); });
+/* silent freeze for the shared bug-report button: no pause overlay, so the screenshot is the game as it was */
+document.addEventListener("englishia-bugreport-pause", () => {
+  try {
+    if (!GAME || GAME._brPause) return;
+    GAME._brPause = true;
+    GAME._brAt = performance.now();
+    if (GAME.joyEnd) GAME.joyEnd();
+    if (GAME.G) { GAME.G.input = { l: 0, r: 0, ax: 0 }; if (GAME.G.hold) GAME.G.hold(true); }
+  } catch (e) {}
+});
+document.addEventListener("englishia-bugreport-resume", () => {
+  try {
+    if (!GAME || !GAME._brPause) return;
+    const dt = performance.now() - (GAME._brAt || performance.now());
+    GAME.startPerf += dt; GAME.endPerf += dt;
+    if (GAME.G && GAME.G.hold) GAME.G.hold(false);
+    GAME._brPause = false; GAME._brAt = 0;
+  } catch (e) {}
+});
+document.addEventListener("englishia-bugreport-capture", () => {
+  try { if (GAME && GAME.G && GAME.G.redraw) GAME.G.redraw(); } catch (e) {}
+});
+let runImgsP = null, runImgsReady = false;
+function ensureRunImages() {
+  if (!runImgsP) {
+    runImgsP = loadImages(IMG_BASE, { phase: "run" }).then(() => loadImages(IMG_BASE, { phase: "fx", low: LOW })).then(() => { runImgsReady = true; });
+  } else if (!LOW) {
+    runImgsP = runImgsP.then(() => loadImages(IMG_BASE, { phase: "fx", low: false }));
+  }
+  return runImgsP;
+}
 function boot() {
   fit();
-  loadImages(IMG_BASE);
   const code = (URLP.get("code") || "").replace(/\D/g, "").slice(0, 6);
   if (code.length === 6) {
+    ensureRunImages();
     const r = LS.get("ss-join", null);
     if (r && r.code === code && r.name && now() - (r.at || 0) < 3 * 3600e3) playerJoin(code, r.name, CH[r.ch] ? r.ch : "zik");
     else characterScreen({ code });
@@ -1994,6 +2110,11 @@ window.__SS = {
   setP(pid, o) { if (!TEST || !H) return false; const p = [...H.players.values()].find((x) => x.pid === pid); if (!p) return false; Object.assign(p, o); return true; },
   tick() { hostSnap(); hostBroadcast(); }, openQR: () => openQR(), kick: (pid) => { const p = [...H.players.values()].find((x) => x.pid === pid); return p ? hostKick(p.cid) : false; },
   dropQ(n) { if (TEST) PS.dropQ = n; }, quiz: () => QZ, renderQ: () => TEST && renderQ(),
-  missing() { try { return EnglishiaLang.missing(); } catch (e) { return []; } }
+  loadQuiz: () => TEST && ensureQuiz(),
+  showQ(q) { if (!TEST || !GAME) return false; const m = Object.assign({ t: "q", r: GAME.st.race, q: q.id || q.q || 1, x: 0, g: 0 }, q); PS.q = m; if (PS.G) PS.G.setQ(PS.pid, { id: m.q, o: m.o, x: m.x || 0, g: m.g || 0 }); renderQ(); return true; },
+  setQSeen(n) { if (TEST && GAME) GAME.qSeen = n; },
+  missing() { try { return EnglishiaLang.missing(); } catch (e) { return []; } },
+  setGfx(g) { applyGfx(g === "normal" ? "high" : g); },
+  gfx() { return { pref: GFX, low: !!LOW, autoDropped: !!autoDropped }; }
 };
 boot();

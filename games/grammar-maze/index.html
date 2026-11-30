@@ -2,9 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>/* Short address: on englishia.app keep /grammar-maze/ in the address bar. The <base> pins every relative URL (scripts, assets, fetch, links) to the real folder, so nothing breaks after the address changes. Demo paths are untouched. */
+(function(){try{var h=location.hostname;if(!/^\/games\/grammar-maze\/(?:index\.html)?$/.test(location.pathname)||(h!=="englishia.app"&&h!=="www.englishia.app")||!history.replaceState)return;var b=document.createElement("base");b.href=location.origin+"/games/grammar-maze/";document.head.insertBefore(b,document.head.firstChild);history.replaceState(history.state,"","/grammar-maze/"+location.search+location.hash);}catch(e){}})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Grammar Maze 2 – Classroom Edition</title>
 <script src="../../js/englishia-lang.js?v=1.0" data-mount="#startScreen .card" data-prepend></script>
+<script src="../../js/bug-report.js?v=1.5" data-game="grammar-maze" data-version="2.6.5"></script>
+<script src="../../js/login-gate.js?v=1.1" data-game="grammar-maze"></script>
+<script src="../../js/teacher-role.js?v=1.4.5.4" data-game="grammar-maze"></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -32,6 +37,7 @@ body.pseudo-full #app{position:fixed; inset:0; z-index:20; max-width:none;
 header{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 12px; flex-wrap:wrap}
 h1,h2{font-family:'Metamorphous',Georgia,'Times New Roman',serif; font-weight:400; color:var(--parch); margin:0}
 h1{font-size:1.3rem}
+.hudico{width:1.25em; height:1.25em; vertical-align:-.28em; object-fit:contain}
 .hud{display:flex; align-items:center; gap:14px; color:var(--muted); font-size:.95rem; flex-wrap:wrap}
 .pips{display:inline-flex; gap:5px; vertical-align:middle; margin-left:6px}
 .pip{width:12px; height:12px; border-radius:50%; background:var(--moss); box-shadow:0 0 6px rgba(143,191,99,.5)}
@@ -100,6 +106,44 @@ h1{font-size:1.3rem}
 .link{font:inherit; font-size:.9rem; background:none; border:none; color:var(--torch); cursor:pointer; padding:0 2px; text-decoration:underline}
 .link:focus-visible{outline:3px solid var(--torch); outline-offset:2px}
 .mini{margin-left:8px}
+
+/* 2.6.3: settings in four categories */
+.gmset{margin-top:14px; text-align:right}
+.gmset .gs-he{font-weight:800}
+.gmset .gs-en{color:var(--muted); font-weight:600; font-size:.82em}
+.gs-title{font-size:1.35rem; margin:6px 0 10px}
+.gs-tiles{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px}
+@media (max-width:360px){.gs-tiles{grid-template-columns:1fr}}
+.gs-tile{display:flex; flex-direction:column; align-items:flex-start; gap:6px; min-height:132px; padding:16px; border-radius:16px; border:1.5px solid var(--line); background:rgba(0,0,0,.22); color:var(--ink); font:inherit; text-align:right; cursor:pointer; transition:border-color .12s, transform .12s}
+.gs-tile:hover{border-color:var(--torch); transform:translateY(-1px)}
+.gs-tile:focus-visible{outline:3px solid var(--torch); outline-offset:2px}
+.gs-tile svg{color:var(--torch)}
+.gs-tile .gs-tt{display:flex; flex-direction:column; gap:2px}
+.gs-tile .gs-tt b{font-size:1.3rem; line-height:1.2}
+.gs-tile .gs-sum{font-size:.98rem; color:var(--parch); line-height:1.35}
+.gs-head{display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:4px 0 10px}
+.gs-head h3{display:flex; align-items:center; gap:8px; margin:0; font-size:1.35rem}
+.gs-head h3 svg{color:var(--torch)}
+.gs-back{display:inline-flex; align-items:center; gap:6px; min-height:48px; padding:8px 16px; border-radius:12px; border:1.5px solid var(--line); background:transparent; color:var(--ink); font:inherit; font-weight:800; font-size:1.05rem; cursor:pointer}
+.gs-back:hover{border-color:var(--torch)}
+.gs-back:focus-visible{outline:3px solid var(--torch); outline-offset:2px}
+.gs-ql{display:flex; align-items:center; gap:6px; color:var(--torch); font-weight:800; font-size:1.05rem; margin:6px 0 8px}
+.gs-note{margin:0 0 4px; color:var(--parch); font-size:1rem}
+.gs-panel .group{margin-top:14px}
+.gs-panel .group > span{font-size:1.05rem; color:var(--ink)}
+.gs-presets{margin-bottom:6px}
+.gs-pre{font:inherit; font-weight:800; font-size:1rem; min-height:48px; padding:8px 16px; border-radius:999px; border:1.5px solid var(--line); background:rgba(242,163,58,.08); color:var(--ink); cursor:pointer}
+.gs-pre:hover{border-color:var(--torch)}
+.gs-pre.on{background:var(--torch); color:#1e1406; border-color:var(--torch)}
+.gs-pre.on small, .gs-pre.on .gs-en{color:#3b2606 !important; opacity:1}
+.gs-pre:focus-visible{outline:3px solid var(--torch); outline-offset:2px}
+details.gs-adv{margin-top:16px; border:1px solid var(--line); border-radius:12px; padding:2px 14px 14px}
+details.gs-adv summary{display:flex; align-items:center; gap:8px; cursor:pointer; padding:12px 0 6px; font-weight:800; font-size:1.05rem; color:var(--parch); list-style:none}
+details.gs-adv summary::-webkit-details-marker{display:none}
+details.gs-adv summary:focus-visible{outline:3px solid var(--torch); outline-offset:2px}
+.gmset .chips{direction:ltr; justify-content:flex-end}
+.gmset #topicChips .subhead{text-align:right}
+body.big .gs-tile .gs-tt b{font-size:1.55rem}
 details.more{margin-top:20px; border:1px solid var(--line); border-radius:12px; padding:2px 16px 16px}
 details.more summary{cursor:pointer; padding:12px 0 6px; font-weight:700; color:var(--parch)}
 details.more summary:focus-visible{outline:3px solid var(--torch); outline-offset:2px}
@@ -329,9 +373,9 @@ body.pseudo-full #app{height:100%; height:100svh; height:100dvh; padding-left:en
     <h1>Grammar Maze <small>CLASSROOM EDITION</small></h1>
     <div class="hud">
       <span id="forkLabel">Fork 1 of 10</span>
-      <span title="Deaths so far (skulls in the maze)">☠ <span id="deaths">0</span></span>
+      <span title="Deaths so far (skulls in the maze)"><img class="hudico" src="assets/3d/64/skull.png?v=2.6" alt="" aria-hidden="true"> <span id="deaths">0</span></span>
       <span title="Enemies defeated">⚔ <span id="kills">0</span></span>
-      <span title="Score">💰 <span id="score">0</span></span><span id="streak" class="streak" title="Right answers in a row"></span>
+      <span title="Score"><img class="hudico" src="assets/3d/64/coin.png?v=2.6" alt="" aria-hidden="true"> <span id="score">0</span></span><span id="streak" class="streak" title="Right answers in a row"></span>
       <div class="tools">
         <button class="iconbtn" id="menuBtn" title="Back to the menu">☰<span class="lbl"> Menu</span></button>
         <button class="iconbtn" id="pauseBtn" title="Pause (P)">⏸<span class="lbl"> Pause</span></button>
@@ -370,36 +414,68 @@ body.pseudo-full #app{height:100%; height:100svh; height:100dvh; padding-left:en
       <h2>Grammar Maze</h2>
       <div class="noprint" id="engSlotStart" style="margin:4px 0 10px"></div>
       <p>Every fork in the tunnel has a question. Click the sign with the right answer and you walk that way. Right answers lead deeper, through four zones, to the mountain of gold. Too many wrong turns and you walk into a deadly trap. Watch out for monsters: answer fast to defeat them.</p>
-      <div class="group"><span>Players</span><div class="chips" id="modeChips"></div>
-        <div class="teamNames" id="teamNames"><input id="t0in" maxlength="18" aria-label="Team 1 name"><input id="t1in" maxlength="18" aria-label="Team 2 name"></div>
-        <p class="help" id="modeHelp"></p></div>
-      <div class="group"><span>Difficulty</span><div class="chips" id="levelChips"></div><div class="levelDesc" id="levelDesc"></div></div>
-      <div class="group"><span>Topics <span class="mini"><button type="button" class="link" id="allTopics">All</button> · <button type="button" class="link" id="noTopics">None</button></span></span><div id="topicChips"></div></div>
-      <div class="group"><span>Question types</span><div class="chips" id="typeChips"></div></div>
-      <div class="group"><span>Forks (3 ways = less guessing)</span><div class="chips" id="forkChips"></div></div>
-      <div class="group"><span>Classroom display</span><div class="chips" id="displayChips"></div></div>
-      <details class="more">
-        <summary>More options</summary>
-        <p class="help">Choosing a difficulty fills these in for you. Change anything you like after that.</p>
-        <div class="group"><span>Time limit for each question</span><div class="chips" id="forkTimeChips"></div></div>
-        <div class="group"><span>Forks to reach the gold</span><div class="chips" id="goalChips"></div></div>
-        <div class="group"><span>Wrong turns before the trap (green shields)</span><div class="chips" id="livesChips"></div></div>
-        <div class="group"><span>Monster hits you can take (red hearts)</span><div class="chips" id="hitsChips"></div></div>
-        <div class="group"><span>Monsters</span><div class="chips" id="enemyChips"></div></div>
-        <div class="group"><span>Time to beat a monster</span><div class="chips" id="enemyTimeChips"></div></div>
-        <div class="group"><span>Win back a safe step after 3 right answers in a row</span><div class="chips" id="healChips"></div></div>
-        <div class="group"><span>Read questions aloud</span><div class="chips" id="speakChips"></div></div>
-        <div class="group"><span>Your own questions</span><div class="chips" id="customChips"></div>
-          <p class="help">One question per line: question | right answer | wrong answer | explanation (optional). For a 3-way fork add a second wrong answer: question | right | wrong | wrong 2 | explanation. Use ___ for the gap. Saved only in this browser.</p>
-          <textarea id="customText" spellcheck="false" placeholder="My mother ___ a nurse. | is | are | Mother = she, so we use is.&#10;If I ___ you, I'd study. | were | am | will be | We say 'If I were you'.&#10;Which word is a noun? | garden | slowly"></textarea>
-          <div class="help" id="customInfo"></div>
+      <div class="gmset" id="gmSet" dir="rtl">
+        <div class="gs-home" id="gsHome">
+          <div class="gs-title"><span class="gs-he">הגדרות</span> <small class="gs-en">Settings</small></div>
+          <div class="gs-tiles">
+            <button type="button" class="gs-tile" data-gs="level"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V14M10 20V9M16 20V4"/><path d="M2 20h20"/></svg><span class="gs-tt"><b class="gs-he">רמת קושי</b><small class="gs-en">Difficulty</small></span><span class="gs-sum" id="gsSum-level"></span></button>
+            <button type="button" class="gs-tile" data-gs="content"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7M9 12h5"/></svg><span class="gs-tt"><b class="gs-he">נושאים ושאלות</b><small class="gs-en">Topics &amp; questions</small></span><span class="gs-sum" id="gsSum-content"></span></button>
+            <button type="button" class="gs-tile" data-gs="players"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M18 14.3c2.2.8 3.5 2.9 3.5 5.7"/></svg><span class="gs-tt"><b class="gs-he">שחקנים</b><small class="gs-en">Players</small></span><span class="gs-sum" id="gsSum-players"></span></button>
+            <button type="button" class="gs-tile" data-gs="display"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg><span class="gs-tt"><b class="gs-he">תצוגה וקול</b><small class="gs-en">Display &amp; sound</small></span><span class="gs-sum" id="gsSum-display"></span></button>
+          </div>
         </div>
-      </details>
+        <section class="gs-panel" id="gsp-level" hidden>
+          <div class="gs-head"><button type="button" class="gs-back" data-gsback aria-label="חזרה להגדרות"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg><span>חזרה</span></button><h3><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V14M10 20V9M16 20V4"/><path d="M2 20h20"/></svg><span class="gs-he">רמת קושי</span> <small class="gs-en">Difficulty</small></h3></div>
+          <div class="gs-ql"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span>בחירה מהירה</span></div>
+          <p class="gs-note">כל רמה קובעת בבת אחת את מספר הצמתים, הלבבות, המפלצות והזמן.</p>
+          <div class="group"><span><b class="gs-he">רמה</b> <small class="gs-en">Level</small></span><div class="chips" id="levelChips"></div><div class="levelDesc" id="levelDesc" dir="ltr"></div></div>
+          <details class="gs-adv"><summary><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>כיוונון מתקדם</span> <small class="gs-en">Advanced</small></summary>
+            <div class="group"><span><b class="gs-he">שלטים בכל צומת</b> <small class="gs-en">Forks (3 ways = less guessing)</small></span><div class="chips" id="forkChips"></div></div>
+            <div class="group"><span><b class="gs-he">זמן לכל שאלה</b> <small class="gs-en">Time limit for each question</small></span><div class="chips" id="forkTimeChips"></div></div>
+            <div class="group"><span><b class="gs-he">צמתים עד הזהב</b> <small class="gs-en">Forks to reach the gold</small></span><div class="chips" id="goalChips"></div></div>
+            <div class="group"><span><b class="gs-he">טעויות עד המלכודת (מגנים ירוקים)</b> <small class="gs-en">Wrong turns before the trap</small></span><div class="chips" id="livesChips"></div></div>
+            <div class="group"><span><b class="gs-he">פגיעות מפלצת (לבבות אדומים)</b> <small class="gs-en">Monster hits you can take</small></span><div class="chips" id="hitsChips"></div></div>
+            <div class="group"><span><b class="gs-he">מפלצות</b> <small class="gs-en">Monsters</small></span><div class="chips" id="enemyChips"></div></div>
+            <div class="group"><span><b class="gs-he">זמן לנצח מפלצת</b> <small class="gs-en">Time to beat a monster</small></span><div class="chips" id="enemyTimeChips"></div></div>
+            <div class="group"><span><b class="gs-he">צעד בטוח חוזר אחרי 3 תשובות נכונות ברצף</b> <small class="gs-en">Win back a safe step after 3 right answers in a row</small></span><div class="chips" id="healChips"></div></div>
+          </details>
+        </section>
+        <section class="gs-panel" id="gsp-content" hidden>
+          <div class="gs-head"><button type="button" class="gs-back" data-gsback aria-label="חזרה להגדרות"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg><span>חזרה</span></button><h3><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7M9 12h5"/></svg><span class="gs-he">נושאים ושאלות</span> <small class="gs-en">Topics & questions</small></h3></div>
+          <div class="gs-ql"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span>בחירה מהירה</span></div>
+          <div class="chips gs-presets" id="gsPresetContent"></div>
+          <div class="group"><span><b class="gs-he">נושאים</b> <small class="gs-en">Topics</small> <span class="mini"><button type="button" class="link" id="allTopics">All · הכול</button> · <button type="button" class="link" id="noTopics">None · כלום</button></span></span><div id="topicChips" dir="ltr"></div></div>
+          <details class="gs-adv"><summary><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>כיוונון מתקדם</span> <small class="gs-en">Advanced</small></summary>
+            <div class="group"><span><b class="gs-he">סוגי שאלות</b> <small class="gs-en">Question types</small></span><div class="chips" id="typeChips"></div></div>
+            <div class="group"><span><b class="gs-he">השאלות שלי</b> <small class="gs-en">Your own questions</small></span><div class="chips" id="customChips"></div>
+              <p class="help" dir="ltr">One question per line: question | right answer | wrong answer | explanation (optional). For a 3-way fork add a second wrong answer: question | right | wrong | wrong 2 | explanation. Use ___ for the gap. Saved only in this browser.</p>
+              <textarea id="customText" dir="ltr" spellcheck="false" placeholder="My mother ___ a nurse. | is | are | Mother = she, so we use is.&#10;If I ___ you, I'd study. | were | am | will be | We say 'If I were you'.&#10;Which word is a noun? | garden | slowly"></textarea>
+              <div class="help" id="customInfo" dir="ltr"></div>
+            </div>
+          </details>
+        </section>
+        <section class="gs-panel" id="gsp-players" hidden>
+          <div class="gs-head"><button type="button" class="gs-back" data-gsback aria-label="חזרה להגדרות"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg><span>חזרה</span></button><h3><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M18 14.3c2.2.8 3.5 2.9 3.5 5.7"/></svg><span class="gs-he">שחקנים</span> <small class="gs-en">Players</small></h3></div>
+          <div class="gs-ql"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span>בחירה מהירה</span></div>
+          <div class="group"><span><b class="gs-he">מי משחק</b> <small class="gs-en">Players</small></span><div class="chips" id="modeChips"></div>
+            <div class="teamNames" id="teamNames" dir="ltr"><input id="t0in" maxlength="18" aria-label="Team 1 name"><input id="t1in" maxlength="18" aria-label="Team 2 name"></div>
+            <p class="help" id="modeHelp" dir="ltr"></p></div>
+        </section>
+        <section class="gs-panel" id="gsp-display" hidden>
+          <div class="gs-head"><button type="button" class="gs-back" data-gsback aria-label="חזרה להגדרות"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg><span>חזרה</span></button><h3><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg><span class="gs-he">תצוגה וקול</span> <small class="gs-en">Display & sound</small></h3></div>
+          <div class="gs-ql"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span>בחירה מהירה</span></div>
+          <div class="chips gs-presets" id="gsPresetDisplay"></div>
+          <details class="gs-adv"><summary><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>כיוונון מתקדם</span> <small class="gs-en">Advanced</small></summary>
+            <div class="group"><span><b class="gs-he">תצוגה בכיתה</b> <small class="gs-en">Classroom display</small></span><div class="chips" id="displayChips"></div></div>
+            <div class="group"><span><b class="gs-he">הקראת השאלות</b> <small class="gs-en">Read questions aloud</small></span><div class="chips" id="speakChips"></div></div>
+            <div class="group"><span><b class="gs-he">גולגולות במבוך</b> <small class="gs-en">Skulls in the maze</small></span><div class="help" dir="ltr"><img class="hudico" src="assets/3d/64/skull.png?v=2.6" alt="" aria-hidden="true"> Deaths so far: <span id="deathCount">0</span>. Each one leaves a skull in the maze. <button type="button" class="link" id="clearDeaths">Clear the skulls</button></div></div>
+          </details>
+        </section>
+      </div>
       <div class="poolInfo" id="poolInfo"></div>
-      <div class="help">☠ Deaths so far: <span id="deathCount">0</span>. Each one leaves a skull in the maze. <button type="button" class="link" id="clearDeaths">Clear the skulls</button></div>
       <div class="warn" id="warn"></div>
       <button class="go" id="startBtn">Enter the maze</button>
-      <button class="go secondary" id="mpOpenBtn" type="button">Multiplayer / <span lang="he" dir="rtl">משחק מרובה משתתפים</span></button>
+      <button class="go secondary" id="duelOpenBtn" type="button"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-4px;margin-inline-end:6px"><path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/><path d="M14.5 6.5L18 3h3v3l-3.5 3.5"/><path d="M5 14l4 4"/><path d="M7 17l-3 3"/><path d="M3 19l2 2"/></svg>Duel: online or vs the computer / <span lang="he" dir="rtl">דו-קרב: מול חברים או מול המחשב</span></button>
     </div>
   </div>
 
@@ -441,14 +517,14 @@ body.pseudo-full #app{height:100%; height:100svh; height:100dvh; padding-left:en
 </div>
 <div id="rotateTip" hidden>🔄 Turn your phone sideways (landscape) for the best view</div>
 
-<script src="../../js/englishia-auth.js?v=12.9"></script>
+<script src="../../js/englishia-auth.js?v=12.10"></script>
 <script>
-(function(){var demo=/\/demo\//.test(location.pathname),V="2.3";var c=document.querySelector("#startScreen .card")||document.querySelector(".overlay .card");if(!c)return;
+(function(){var demo=/\/demo\//.test(location.pathname),V="2.6.5";var c=document.querySelector("#startScreen .card")||document.querySelector(".overlay .card");if(!c)return;
 var d=document.createElement("p");d.id="gm-credit";d.className="noprint";d.dir="ltr";d.style.cssText="margin:14px 0 0;font-size:12px;opacity:.7;text-align:center";
 d.textContent="\u00A9 2026 Amir \u00B7 Englishia \u00B7 All rights reserved \u00B7 "+(demo?"Demo version "+V:"Version "+V);c.appendChild(d);})();
 </script>
 <script>EnglishiaAuth.init({ gameId: "grammar-maze", gameTitle: "מבוך הדקדוק", mount: "#engSlotStart" }); EnglishiaAuth.mountMenu("#engSlotEnd");</script>
-<script src="firebase-config.js?v=2.3"></script>
+<script src="firebase-config.js?v=2.6.4"></script>
 <script>
 const $ = id=>document.getElementById(id);
 /* Storage that never throws: in a sandboxed preview (no allow-same-origin) even reading
@@ -672,7 +748,7 @@ const RAW = `@Nouns
 1|F|What is the past of 'eat'?|ate|eated|Eat is irregular: ate.
 1|G|I ___ tired after the game.|was|were|I, he, she and it use was.
 2|G|She ___ a letter last week.|wrote|writes|Last week is past. Write becomes wrote.
-2|G|They ___ come to the party.|didn't|don't|The party is over, so we use didn't.
+2|G|They ___ come to the party last night.|didn't|don't|Last night is finished time, so we use didn't.
 2|G|___ you see the film yesterday?|Did|Do|Past questions start with Did.
 2|G|He ___ his keys this morning.|lost|loses|Lose becomes lost in the past.
 2|F|What is the past of 'buy'?|bought|buyed|Buy is irregular: bought.
@@ -1366,7 +1442,7 @@ function applyLevel(k){ const L=LEVELS[k]; settings.level=k; settings.tweaked=fa
 applyLevel("normal");
 
 const SKEY="grammarMaze.settings";
-function saveSettings(){ try{ store.set(SKEY, JSON.stringify({...settings, teamNames:settings.teamNames.slice(), topics:[...settings.topics], types:[...settings.types], lives:isFinite(settings.lives)?settings.lives:0, hits:isFinite(settings.hits)?settings.hits:0})); }catch(e){} }
+function saveSettings(){ try{ gsSum(); }catch(e){} try{ store.set(SKEY, JSON.stringify({...settings, teamNames:settings.teamNames.slice(), topics:[...settings.topics], types:[...settings.types], lives:isFinite(settings.lives)?settings.lives:0, hits:isFinite(settings.hits)?settings.hits:0})); }catch(e){} }
 function loadSettings(){ try{
   const s=JSON.parse(store.get(SKEY)||"null"); if(!s) return;
   Object.assign(settings,s);
@@ -1423,7 +1499,7 @@ function renderSettings(){
   });
   makeChips($("typeChips"), Object.entries(TYPES).map(([v,t])=>({t,v})), "checkbox","types", v=>settings.types.has(v),
     (v,on)=>{ on?settings.types.add(v):settings.types.delete(v); changed(); });
-  makeChips($("modeChips"), [{t:"👤 One player / whole class",v:"solo"},{t:"⚔ Two teams",v:"teams"}], "radio","mode", v=>v===settings.mode, v=>{ settings.mode=v; renderMode(); changed(); });
+  makeChips($("modeChips"), [{t:"One player / whole class · שחקן אחד / כל הכיתה",v:"solo"},{t:"Two teams · שתי קבוצות",v:"teams"}], "radio","mode", v=>v===settings.mode, v=>{ settings.mode=v; renderMode(); changed(); });
   makeChips($("forkChips"), [{t:"2 ways",v:"off"},{t:"Mixed",v:"mix"},{t:"3 ways when possible",v:"on"}], "radio","forks", v=>v===settings.forks, v=>{ settings.forks=v; changed(true); });
   makeChips($("displayChips"), [{t:"Hebrew hints (עברית)",v:"hebrew"},{t:"Extra-large text",v:"big"}], "checkbox","display", v=>!!settings[v], (v,on)=>{ settings[v]=on; applyDisplay(); changed(); });
   $("t0in").value=settings.teamNames[0]; $("t1in").value=settings.teamNames[1]; renderMode(); applyDisplay();
@@ -1441,7 +1517,7 @@ function renderSettings(){
   $("customText").value=settings.customText;
   updateLevelDesc(); updatePoolInfo();
 }
-function updateLevelDesc(){ $("levelDesc").textContent=LEVELS[settings.level].desc+" Points ×"+LEVELS[settings.level].mul+"."+(settings.tweaked?" You changed some options under More options.":""); }
+function updateLevelDesc(){ $("levelDesc").textContent=LEVELS[settings.level].desc+" Points ×"+LEVELS[settings.level].mul+"."+(settings.tweaked?" You changed some advanced options.":""); }
 function changed(tweak){ if(tweak){ settings.tweaked=true; updateLevelDesc(); } updatePoolInfo(); saveSettings(); }
 function updatePoolInfo(){
   const {pool,widened}=buildPool(), c=parseCustom(settings.customText);
@@ -1449,7 +1525,7 @@ function updatePoolInfo(){
   pi.className="poolInfo"+(pool.length<2?" bad":"");
   pi.textContent = pool.length>=2
     ? `${pool.length} questions match your choices.`+(widened?" There aren't many at this level for these topics, so some easier or harder ones are mixed in.":"")
-    : settings.custom==="only" ? "Write at least 2 of your own questions under More options." : "No questions match. Choose more topics or question types.";
+    : settings.custom==="only" ? "Write at least 2 of your own questions (Topics & questions, Advanced)." : "No questions match. Choose more topics or question types.";
   $("customInfo").textContent = settings.customText.trim()
     ? `${c.out.length} of your questions ${c.out.length===1?"is":"are"} ready.`+(c.bad.length?` Check line ${c.bad.slice(0,6).join(", ")}: each line needs a question, a right answer and a different wrong answer.`:"")
     : "";
@@ -1464,6 +1540,46 @@ $("allTopics").addEventListener("click",()=>{ settings.topics=new Set(TOPICS); r
 $("noTopics").addEventListener("click",()=>{ settings.topics=new Set(); renderSettings(); saveSettings(); });
 try{ loadSettings(); }catch(e){ console.warn("settings not loaded",e); }
 try{ renderSettings(); }catch(e){ console.warn("settings UI",e); }
+/* 2.6.3: settings categories. The pages only move the old controls around: same ids, same settings object, same saved key. */
+const GS_GROUP_HE={"Word basics":"יסודות","Tenses":"זמנים","Sentences":"משפטים","Bagrut extras":"תוספות לבגרות"};
+function gsSpan(t,en){ return `<span class="${en?"en":""}">${esc(String(t))}</span>`; }
+function gsSum(){
+  const L=LEVELS[settings.level]||LEVELS.normal, S=(id,h)=>{ const e=$("gsSum-"+id); if(e) e.innerHTML=h; };
+  S("level", gsSpan(L.he)+" · "+gsSpan(settings.goal,1)+" "+gsSpan("צמתים")+(settings.tweaked?" · "+gsSpan("מותאם אישית"):""));
+  const nt=settings.topics.size, nT=TOPICS.length;
+  S("content", (nt===nT?gsSpan("כל הנושאים"):gsSpan(nt+"/"+nT,1)+" "+gsSpan("נושאים"))+" · "+gsSpan(settings.types.size,1)+" "+gsSpan("סוגי שאלות")+(settings.custom!=="off"?" · "+gsSpan("השאלות שלי"):""));
+  S("players", settings.mode==="teams"?gsSpan("שתי קבוצות"):gsSpan("שחקן אחד / כל הכיתה"));
+  const d=[]; if(settings.hebrew) d.push(gsSpan("רמזים בעברית")); if(settings.big) d.push(gsSpan("טקסט גדול")); if(settings.speak) d.push(gsSpan("הקראה"));
+  S("display", d.length?d.join(" · "):gsSpan("רגיל"));
+  gsMarkPresets();
+}
+const GS_DISPLAY=[["רגיל","Standard",{hebrew:true,big:false,speak:false}],["לוח בכיתה","Classroom board",{hebrew:true,big:true,speak:false}],["תמיכה מלאה","Extra support",{hebrew:true,big:true,speak:true}],["אנגלית בלבד","English only",{hebrew:false,big:false,speak:false}]];
+function gsContentPresets(){
+  const P=[["כל הנושאים","All topics",TOPICS.slice()]].concat(TOPIC_GROUPS.map(([g,list])=>[GS_GROUP_HE[g]||g,g,list.filter(t=>TOPICS.includes(t))]));
+  return P;
+}
+function gsBuildPresets(){
+  const pc=$("gsPresetContent"); if(pc){ pc.innerHTML="";
+    gsContentPresets().forEach(([he,en,list],i)=>{ const b=document.createElement("button"); b.type="button"; b.className="gs-pre"; b.dataset.gpc=i;
+      b.innerHTML=`<span>${esc(he)}</span> <small class="gs-en">${esc(en)}</small>`;
+      b.addEventListener("click",()=>{ settings.topics=new Set(list); if(i===0) settings.types=new Set(Object.keys(TYPES)); renderSettings(); saveSettings(); }); pc.append(b); }); }
+  const pd=$("gsPresetDisplay"); if(pd){ pd.innerHTML="";
+    GS_DISPLAY.forEach(([he,en,o],i)=>{ const b=document.createElement("button"); b.type="button"; b.className="gs-pre"; b.dataset.gpd=i;
+      b.innerHTML=`<span>${esc(he)}</span> <small class="gs-en">${esc(en)}</small>`;
+      b.addEventListener("click",()=>{ Object.assign(settings,o); renderSettings(); saveSettings(); }); pd.append(b); }); }
+}
+function gsMarkPresets(){
+  document.querySelectorAll("#gsPresetContent .gs-pre").forEach(b=>{ const list=gsContentPresets()[+b.dataset.gpc][2]; const on=list.length===settings.topics.size&&list.every(t=>settings.topics.has(t)); b.classList.toggle("on",on); b.setAttribute("aria-pressed",String(on)); });
+  document.querySelectorAll("#gsPresetDisplay .gs-pre").forEach(b=>{ const o=GS_DISPLAY[+b.dataset.gpd][2]; const on=Object.keys(o).every(k=>!!settings[k]===o[k]); b.classList.toggle("on",on); b.setAttribute("aria-pressed",String(on)); });
+}
+function gsOpen(id){ $("gsHome").hidden=!!id; document.querySelectorAll("#gmSet .gs-panel").forEach(p=>p.hidden=p.id!=="gsp-"+id);
+  try{ const c=document.querySelector("#startScreen .card"); const top=$("gmSet").offsetTop-12; if(c && c.scrollTop>top) c.scrollTop=top; }catch(e){}
+  try{ (id?document.querySelector("#gsp-"+id+" .gs-back"):document.querySelector('#gsHome .gs-tile[data-gs="'+(gsOpen.last||"level")+'"]')).focus({preventScroll:true}); }catch(e){}
+  if(id) gsOpen.last=id; }
+$("gmSet").addEventListener("click",e=>{ const t=e.target.closest("[data-gs]"); if(t){ gsOpen(t.dataset.gs); return; } if(e.target.closest("[data-gsback]")) gsOpen(""); });
+document.addEventListener("keydown",e=>{ if(e.key==="Escape" && $("gsHome").hidden && $("gmSet").offsetParent!==null && !(document.getElementById("duel")&&!document.getElementById("duel").hidden)){ e.stopPropagation(); gsOpen(""); } },true);
+try{ gsBuildPresets(); gsSum(); }catch(e){ console.warn("settings pages",e); }
+
 
 /* ---------- Music and sound effects (all generated live, no files needed) ---------- */
 const AU = { ctx:null, musicOn:true, sfxOn:true, mode:"off", intensity:0, lastLife:false, step:0, next:0 };
@@ -1752,6 +1868,7 @@ function setAnswers(q,three){
 function sideText(sd){ return sd==="L"?"left":sd==="R"?"right":"straight"; }
 
 function startGame(){
+  if(window.__gmLoadHi) window.__gmLoadHi();
   refreshBank();
   const {pool}=buildPool();
   if(pool.length<2){ $("warn").textContent = settings.custom==="only" ? "Write at least 2 of your own questions first (under More options)." : "Choose more topics or question types."; return; }
@@ -2080,7 +2197,7 @@ $("startBtn").addEventListener("click",startGame);
 $("againBtn").addEventListener("click",startGame);
 $("sayBtn").addEventListener("click",e=>{ e.stopPropagation(); if(lastSpoken) speak(lastSpoken,true); });
 function openMenu(){ if(G.paused) togglePause(false); G.run++; G.phase="idle"; G.deadline=0; E=null; setButtons(false); hush(); AU.battle=false; if(AU.ctx) setMusic("menu");
-  updatePoolInfo(); $("deathCount").textContent=getDeaths(); $("endScreen").hidden=true; $("startScreen").hidden=false; try{ $("startBtn").focus({preventScroll:true}); }catch(e){} }
+  updatePoolInfo(); $("deathCount").textContent=getDeaths(); $("endScreen").hidden=true; $("startScreen").hidden=false; try{ gsOpen(""); }catch(e){} try{ $("startBtn").focus({preventScroll:true}); }catch(e){} }
 $("settingsBtn").addEventListener("click",openMenu);
 $("menuBtn").addEventListener("click",openMenu);
 
@@ -2113,6 +2230,46 @@ function hitAt(e){ const r=cv.getBoundingClientRect(), x=e.clientX-r.left, y=e.c
 cv.addEventListener("pointerdown",e=>{ const h=hitAt(e); if(h){ e.preventDefault(); choose(h.side); } });
 cv.addEventListener("pointermove",e=>{ const h=hitAt(e); cv.style.cursor=h?"pointer":"default"; view.hover=h?h.side:null; });
 cv.addEventListener("pointerleave",()=>{ view.hover=null; });
+
+/* ---------- 2.6: stylised-3D sprite set (art: Imagina). Relative paths only; every draw falls back to the old canvas art until its image loads. ---------- */
+const SPR=(function(){
+  const BIG=["coin","coin-pile","chest","spikes","floor","ceiling","wall-face","skull","torch","monster-1","monster-2","monster-3"];
+  const SMALL=["heart","shield","coin","skull"];
+  const S={}, cb=[];
+  function bbox(im){ // trimmed source rect, so sprites stand on their feet
+    try{ const c=document.createElement("canvas"); c.width=im.naturalWidth; c.height=im.naturalHeight; const g=c.getContext("2d"); g.drawImage(im,0,0);
+      const d=g.getImageData(0,0,c.width,c.height).data; let x0=c.width,y0=c.height,x1=-1,y1=-1;
+      for(let y=0;y<c.height;y++) for(let x=0;x<c.width;x++) if(d[(y*c.width+x)*4+3]>24){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
+      return x1<0?[0,0,c.width,c.height]:[x0,y0,x1-x0+1,y1-y0+1]; }catch(e){ return [0,0,im.naturalWidth,im.naturalHeight]; } }
+  function load(dir,n){ const im=new Image(); im.decoding="async";
+    im.onload=()=>{ S[dir+n]={im,b:bbox(im)}; cb.forEach(f=>{ try{ f(n,dir); }catch(e){} }); };
+    im.src="assets/3d/"+dir+"/"+n+".png?v=2.6.4"; }
+  // 2.6.3: the 128 px set loads first (fast); sharp copies replace it as they arrive, so phones at DPR 3 and projectors stay crisp
+  const HI=["spikes","chest","wall-face","floor","ceiling","coin"];          // 256 px
+  const XL=["monster-1","monster-2","monster-3","torch","skull","coin-pile"]; // 512 px (Imagina's masters)
+  BIG.forEach(n=>load("128",n)); SMALL.forEach(n=>load("64",n));
+  // 2.6.5: 256/512 masters wait until the player starts (or 2.5s on the start screen), so the menu is not 1.7 MB + bbox work
+  function loadHi(){ if(loadHi.ok) return; loadHi.ok=1; HI.forEach(n=>load("256",n)); XL.forEach(n=>load("512",n)); }
+  setTimeout(loadHi, 2500); window.__gmLoadHi=loadHi;
+  return {
+    get(n,small){ return (small?S["64"+n]:(S["512"+n]||S["256"+n]||S["128"+n]))||null; },
+    on(f){ cb.push(f); },
+    // draw a trimmed sprite: (x,y) = bottom-centre, h = on-screen height of the visible art
+    draw(g,n,x,y,h,o){ const s=S["512"+n]||S["256"+n]||S["128"+n]||S["64"+n]; if(!s) return false; const b=s.b, w=h*b[2]/b[3];
+      if(o&&o.flip){ g.save(); g.translate(x,0); g.scale(-1,1); g.drawImage(s.im,b[0],b[1],b[2],b[3],-w/2,y-h,w,h); g.restore(); }
+      else g.drawImage(s.im,b[0],b[1],b[2],b[3],x-w/2,y-h,w,h);
+      return true; },
+    // same, sized by height but drawn centred on (x,y)
+    drawC(g,n,x,y,h,small){ const s=(small&&h<40&&S["64"+n])||S["256"+n]||S["128"+n]||S["64"+n]; if(!s) return false; const b=s.b, w=h*b[2]/b[3];
+      g.drawImage(s.im,b[0],b[1],b[2],b[3],x-w/2,y-h/2,w,h); return true; },
+    // a dark, grey copy (empty heart / used shield) made once; no canvas filters (Safari)
+    grey(n){ const k="grey"+n; if(S[k]) return S[k]; const s=S["64"+n]; if(!s) return null;
+      const c=document.createElement("canvas"); c.width=s.im.naturalWidth; c.height=s.im.naturalHeight; const g=c.getContext("2d"); g.drawImage(s.im,0,0);
+      try{ const id=g.getImageData(0,0,c.width,c.height), d=id.data; for(let i=0;i<d.length;i+=4){ const l=(d[i]*.3+d[i+1]*.59+d[i+2]*.11)*.42+18; d[i]=l; d[i+1]=l; d[i+2]=l+6; } g.putImageData(id,0,0); }catch(e){}
+      return S[k]={im:c,b:s.b}; },
+    drawGrey(g,n,x,y,h){ const s=this.grey(n); if(!s) return false; const b=s.b, w=h*b[2]/b[3]; g.drawImage(s.im,b[0],b[1],b[2],b[3],x-w/2,y-h/2,w,h); return true; }
+  };
+})();
 
 /* ---------- 3D renderer (textured raycaster) ---------- */
 const MAP=[
@@ -2152,7 +2309,7 @@ const LM=12, LMW=MW*LM, LMH=MH*LM, LMF=new Float32Array(LMW*LMH), LMC=new Float3
 for(let j=0;j<LMH;j++) for(let i=0;i<LMW;i++){ const x=(i+.5)/LM, y=(j+.5)/LM; let f=0,c=0;
   LIGHTS.forEach(l=>{ const d=(x-l.x)**2+(y-l.y)**2; f+=l.i/(1+(d+l.z*l.z)*4); c+=l.i/(1+(d+(1-l.z)**2)*4); });
   LMF[j*LMW+i]=f; LMC[j*LMW+i]=c; }
-const TS=128, HOR=.42; // horizon height: below the middle so we see more floor
+const TS=256, HOR=.42; // horizon height: below the middle so we see more floor
 const rnd=(a,b)=>a+Math.random()*(b-a);
 function stoneBlock(g,x,y,w,h,hue,sat,lit){
   g.fillStyle=`hsl(${hue},${sat}%,${lit}%)`; g.fillRect(x,y,w,h);
@@ -2163,16 +2320,32 @@ function stoneBlock(g,x,y,w,h,hue,sat,lit){
   g.fillStyle="rgba(0,0,0,.22)"; g.fillRect(x+w-2,y,2,h);
 }
 function cracks(g,n,a){ g.strokeStyle=`rgba(0,0,0,${a})`; g.lineWidth=1; for(let i=0;i<n;i++){ g.beginPath(); let x=rnd(0,TS),y=rnd(0,TS); g.moveTo(x,y); for(let k=0;k<5;k++){ x+=rnd(-7,7); y+=rnd(-7,7); g.lineTo(x,y); } g.stroke(); } }
-function makeTex(paint){
+function makeTex(paint,relief){
   const c=document.createElement("canvas"); c.width=c.height=TS; const g=c.getContext("2d"); paint(g);
   const d=g.getImageData(0,0,TS,TS).data, out=new Float32Array(TS*TS*3);
-  for(let i=0;i<TS*TS;i++){ const n=(Math.random()-.5)*12; out[i*3]=Math.max(0,d[i*4]+n); out[i*3+1]=Math.max(0,d[i*4+1]+n); out[i*3+2]=Math.max(0,d[i*4+2]+n); }
+  // 2.6: baked relief - light from the top-left, wraps around so seamless tiles stay seamless
+  let L=null; if(relief){ L=new Float32Array(TS*TS); for(let i=0;i<TS*TS;i++) L[i]=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11; }
+  for(let i=0;i<TS*TS;i++){ let k=1;
+    if(L){ const x=i%TS, y=(i/TS)|0, a=L[((y+TS-1)%TS)*TS+(x+TS-1)%TS], b=L[((y+1)%TS)*TS+(x+1)%TS]; k=1+Math.max(-.35,Math.min(.35,(a-b)*relief)); }
+    const n=(Math.random()-.5)*(L?6:12); out[i*3]=Math.max(0,d[i*4]*k+n); out[i*3+1]=Math.max(0,d[i*4+1]*k+n); out[i*3+2]=Math.max(0,d[i*4+2]*k+n); }
   return out;
+}
+// 2.6: paint an art tile; zones other than the Stone Halls get the zone's colour on the same stone
+function paintArt(g,im,th,rng){
+  g.drawImage(im,0,0,TS,TS);
+  if(th!==THEMES[0]){ const hue=(rng[0]+rng[1])/2, sat=Math.min(45,(rng[2]+rng[3])/2*1.1);
+    g.globalCompositeOperation="color"; g.globalAlpha=.8; g.fillStyle=`hsl(${hue},${sat}%,50%)`; g.fillRect(0,0,TS,TS); g.globalAlpha=1; g.globalCompositeOperation="source-over"; }
 }
 let TW,TF,TC;
 function buildTextures(th){
   TH=th; const w=th.wall, f=th.floor, c=th.ceil;
-  TW=makeTex(g=>{
+  const artW=SPR.get("wall-face"), artF=SPR.get("floor"), artC=SPR.get("ceiling");
+  if(artW) TW=makeTex(g=>{ paintArt(g,artW.im,th,w);
+    for(let i=0;i<40;i++){ g.fillStyle=`rgba(${th.moss},${rnd(.12,.28)})`; g.fillRect(rnd(0,TS),rnd(TS*.78,TS),rnd(2,6),rnd(1,3)); }
+    if(th===THEMES[2]) for(let i=0;i<10;i++){ g.fillStyle=`rgba(160,230,255,${rnd(.35,.7)})`; const x=rnd(0,TS),y=rnd(0,TS),s=rnd(2,5); g.beginPath(); g.moveTo(x,y-s*2); g.lineTo(x+s,y); g.lineTo(x,y+s*2); g.lineTo(x-s,y); g.fill(); }
+    if(th===THEMES[3]) for(let i=0;i<5;i++){ g.strokeStyle=`rgba(255,${rnd(80,160)|0},20,.8)`; g.lineWidth=rnd(1,2.5); g.beginPath(); let x=rnd(0,TS),y=rnd(0,TS); g.moveTo(x,y); for(let k=0;k<5;k++){ x+=rnd(-9,9); y+=rnd(-9,9); g.lineTo(x,y); } g.stroke(); }
+  },.006);
+  else TW=makeTex(g=>{
     g.fillStyle="#211d19"; g.fillRect(0,0,TS,TS);
     const rows=8, bh=TS/rows, bw=TS/2;
     for(let r=0;r<rows;r++){ const off=r%2?TS/4:0;
@@ -2183,18 +2356,21 @@ function buildTextures(th){
     if(th===THEMES[3]) for(let i=0;i<6;i++){ g.strokeStyle=`rgba(255,${rnd(80,160)|0},20,.8)`; g.lineWidth=rnd(1,2.5); g.beginPath(); let x=rnd(0,TS),y=rnd(0,TS); g.moveTo(x,y); for(let k=0;k<5;k++){ x+=rnd(-9,9); y+=rnd(-9,9); g.lineTo(x,y); } g.stroke(); }
     cracks(g,5,.45);
   });
-  TF=makeTex(g=>{
+  if(artF) TF=makeTex(g=>paintArt(g,artF.im,th,f),.005);
+  else TF=makeTex(g=>{
     g.fillStyle="#15120e"; g.fillRect(0,0,TS,TS); const s=TS/2;
     for(let j=0;j<2;j++) for(let i=0;i<2;i++) stoneBlock(g,i*s+2,j*s+2,s-4,s-4,rnd(f[0],f[1]),rnd(f[2],f[3]),rnd(f[4],f[5]));
     cracks(g,6,.5);
     for(let i=0;i<40;i++){ g.fillStyle=`rgba(20,15,10,${rnd(.1,.3)})`; g.beginPath(); g.arc(rnd(0,TS),rnd(0,TS),rnd(2,6),0,7); g.fill(); }
   });
-  TC=makeTex(g=>{
+  if(artC) TC=makeTex(g=>paintArt(g,artC.im,th,c),.005);
+  else TC=makeTex(g=>{
     g.fillStyle="#100d0a"; g.fillRect(0,0,TS,TS); const s=TS/4;
     for(let j=0;j<4;j++) for(let i=0;i<4;i++) stoneBlock(g,i*s+1,j*s+1,s-2,s-2,rnd(c[0],c[1]),rnd(c[2],c[3]),rnd(c[4],c[5]));
   });
 }
 buildTextures(THEMES[0]);
+SPR.on(n=>{ if(n==="wall-face"||n==="floor"||n==="ceiling") buildTextures(TH); });
 
 let W=800,H=450,DPR=1,cx=400,cy=210,F=600,FOVK=.66,RW=480,RH=270,FI=360;
 const off=document.createElement("canvas"), octx=off.getContext("2d");
@@ -2202,13 +2378,20 @@ let IMG=null, BUF=null, ZB=new Float32Array(1);
 const view={ floats:[], banner:null, mode:"corridor", cam:{x:6.5,y:4.1,a:-Math.PI/2,bob:0,walk:0}, fade:1, red:0, flash:0, shake:0, fall:0, slash:0,
   signs:{L:"",R:""}, signsAlpha:0, chosen:null, fightAns:null, hits:[], hover:null, bolt:null, parts:[] };
 
+/* 2.6.3: 3D buffer resolution. Starts sharp (screen pixels, up to 1280 wide) and steps down only if this device is slow. */
+const RQ={k:1, max:1280, ema:0, n:0, at:0};
+function rqTrack(ms){
+  RQ.ema=RQ.n++?RQ.ema*.92+ms*.08:ms; const t=performance.now(); if(RQ.n<30||t-RQ.at<1500) return;
+  if(RQ.ema>14 && RQ.k>.45){ RQ.k=Math.max(.45,RQ.k*.82); RQ.at=t; RQ.n=0; resize(); }
+  else if(RQ.ema<5 && RQ.k<1){ RQ.k=Math.min(1,RQ.k*1.12); RQ.at=t; RQ.n=0; resize(); }
+}
 function resize(){
-  const r=cv.getBoundingClientRect(); DPR=Math.min(2,window.devicePixelRatio||1);
+  const r=cv.getBoundingClientRect(); DPR=Math.min(3,window.devicePixelRatio||1);
   W=Math.max(1,r.width); H=Math.max(1,r.height);
   cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
   cx=W/2; cy=H*.47;
   F=Math.max(W/1.7,H*.85); FOVK=W/(2*F);
-  RW=Math.max(260,Math.min(840,Math.round(Math.min(W,1200)*Math.min(DPR,1.5)*.7)));
+  RW=Math.max(260,Math.min(RQ.max,Math.round(W*Math.min(DPR,2)*RQ.k)));
   RH=Math.max(120,Math.round(RW*H/W)); FI=F*RW/W;
   off.width=RW; off.height=RH; IMG=octx.createImageData(RW,RH); BUF=new Uint32Array(IMG.data.buffer); ZB=new Float32Array(RW);
   const m=$("map"), mr=m.getBoundingClientRect(); m.width=mr.width*DPR; m.height=mr.height*DPR; drawMap();
@@ -2226,6 +2409,8 @@ function render3D(t){
   const aR=TH.amb[0]+danger*.1, aG=TH.amb[1], aB=TH.amb[2], LANT=.7, EXPO=1.3;
   const l0=TH.lan[0], l1=TH.lan[1], l2=TH.lan[2], t0=TH.tor[0], t1=TH.tor[1], t2=TH.tor[2];
   const rx0=dX-pX, ry0=dY-pY, rx1=dX+pX, ry1=dY+pY;
+  // 2.6: distance haze - far stone fades into a dim, torch-coloured mist instead of flat black
+  const fgc=TH.glow.split(","), FR=+fgc[0]*.075, FG=+fgc[1]*.075, FB=+fgc[2]*.075, FD=.11;
   // floor and ceiling
   for(let y=0;y<rh;y++){
     const p=y-h0, ad=p<0?-p:p; let idx=y*rw;
@@ -2233,7 +2418,7 @@ function render3D(t){
     const isF=p>0, rd=posZ/ad, tex=isF?TF:TC, lmap=isF?LMF:LMC;
     const sx=rd*(rx1-rx0)/rw, sy=rd*(ry1-ry0)/rw;
     let fx=c.x+rd*rx0, fy=c.y+rd*ry0;
-    const base=Math.exp(-rd*.15)*EXPO*(isF?1:.75), lan=LANT/(1+rd*rd*.5);
+    const base=Math.exp(-rd*.15)*EXPO*(isF?1:.75), lan=LANT/(1+rd*rd*.5), fk=Math.exp(-rd*FD), fr=FR*(1-fk), fg=FG*(1-fk), fb=FB*(1-fk);
     for(let x=0;x<rw;x++,idx++){
       const mx=Math.floor(fx), my=Math.floor(fy), ux=fx-mx, uy=fy-my;
       const ti=(((uy*TS)|0)*TS+((ux*TS)|0))*3;
@@ -2242,8 +2427,8 @@ function render3D(t){
       let ao=1;
       if(ux<.25){ if(wall(mx-1,my)) ao*=.4+ux*2.4; } else if(ux>.75){ if(wall(mx+1,my)) ao*=.4+(1-ux)*2.4; }
       if(uy<.25){ if(wall(mx,my-1)) ao*=.4+uy*2.4; } else if(uy>.75){ if(wall(mx,my+1)) ao*=.4+(1-uy)*2.4; }
-      const m=base*ao;
-      const r=tex[ti]*lr*m, g=tex[ti+1]*lg*m, b=tex[ti+2]*lb*m;
+      const m=base*ao*fk;
+      const r=tex[ti]*lr*m+fr, g=tex[ti+1]*lg*m+fg, b=tex[ti+2]*lb*m+fb;
       buf[idx]=0xff000000|((b>255?255:b)<<16)|((g>255?255:g)<<8)|(r>255?255:r);
       fx+=sx; fy+=sy;
     }
@@ -2266,14 +2451,15 @@ function render3D(t){
     const hx=c.x+perp*rdx*.985, hy=c.y+perp*rdy*.985;
     for(let i=0;i<NL;i++){ const ex=hx-LX[i], ey=hy-LY[i]; D2[i]=ex*ex+ey*ey; }
     for(let j=0;j<ZS;j++){ const z=1-(j+.5)/ZS; let k=0; for(let i=0;i<NL;i++){ const ez=z-LZ[i]; k+=LI[i]/(1+(D2[i]+ez*ez)*4); } ZL[j]=k; }
-    const base=Math.exp(-perp*.15)*EXPO*(side?.8:1), lan=LANT/(1+perp*perp*.5);
+    const fk=Math.exp(-perp*FD), fr=FR*(1-fk), fg=FG*(1-fk), fb=FB*(1-fk);
+    const base=Math.exp(-perp*.15)*EXPO*(side?.78:1)*fk, lan=LANT/(1+perp*perp*.5);
     // soft shadow in the inside corners where walls meet
     const edge=wx<.5?wx:1-wx, corner=edge<.08?.55+edge*5.6:1;
     for(let y=y0;y<y1;y++){
       const v=(y-top)/lh, ti=(((v*TS)|0)*TS+tx)*3;
       const k=ZL[(v*ZS)|0], lr=aR+lan*l0+k*t0, lg=aG+lan*l1+k*t1, lb=aB+lan*l2+k*t2;
-      const e=v<.5?v:1-v, ao=e<.1?.45+e*5.5:1, m=base*ao*corner;
-      const r=TW[ti]*lr*m, g=TW[ti+1]*lg*m, b=TW[ti+2]*lb*m;
+      const e=v<.5?v:1-v, ao=(e<.1?.45+e*5.5:1)*(v>.86?.62+(1-v)*2.7:1), m=base*ao*corner;
+      const r=TW[ti]*lr*m+fr, g=TW[ti+1]*lg*m+fg, b=TW[ti+2]*lb*m+fb;
       buf[y*rw+x]=0xff000000|((b>255?255:b)<<16)|((g>255?255:g)<<8)|(r>255?255:r);
     }
   }
@@ -2306,6 +2492,7 @@ const SKULLS=[]; (function(){ let r=7; const R=()=>(r=(r*9301+49297)%233280)/233
 function drawSkull(x,y,u,rot,bones){
   const w=u*.05; ctx.save(); ctx.translate(x,y); ctx.rotate(rot*.3);
   ctx.fillStyle="rgba(0,0,0,.45)"; ctx.beginPath(); ctx.ellipse(0,0,w*1.3,w*.35,0,0,Math.PI*2); ctx.fill();
+  if(SPR.draw(ctx,"skull",0,w*.15,w*(bones?1.85:1.6),{flip:rot<0})){ ctx.restore(); return; }
   if(bones){ ctx.strokeStyle="#cfc6b0"; ctx.lineCap="round"; ctx.lineWidth=w*.22;
     ctx.beginPath(); ctx.moveTo(-w*1.5,-w*.05); ctx.lineTo(w*1.5,-w*.35); ctx.moveTo(-w*1.4,-w*.4); ctx.lineTo(w*1.4,-w*.02); ctx.stroke(); }
   const g=ctx.createRadialGradient(-w*.3,-w*1.15,w*.1,0,-w*.8,w*1.1); g.addColorStop(0,"#f4eedf"); g.addColorStop(1,"#9c927c");
@@ -2330,6 +2517,8 @@ function drawLifeHUD(t){
     for(let i=0;i<n;i++){
       const x=x0+i*gap, full=!isFinite(max)||i<max-used, last=i===max-used-1;
       const pr=r*(full&&last&&dangerLevel()>0? 1+Math.sin(t*.012)*.08 : 1)*(i===max-used&&pulse>0?1+pulse*.6:1);
+      const art=kind==="heart"?"heart":"shield";
+      if(full ? SPR.drawC(ctx,art,x,y,pr*2.3,true) : SPR.drawGrey(ctx,art,x,y,pr*2.1)) continue;
       if(kind==="heart") heartPath(x,y,pr); else shieldPath(x,y,pr);
       if(full){ const g=ctx.createLinearGradient(x,y-pr,x,y+pr);
         if(kind==="heart"){ g.addColorStop(0,"#ff7a7a"); g.addColorStop(1,"#c21d2a"); } else { g.addColorStop(0,"#a9dd7c"); g.addColorStop(1,"#4c8a2a"); }
@@ -2348,6 +2537,15 @@ function drawTorch(x,y,u,t,seed){
   const g=ctx.createRadialGradient(x,y-u*.1,0,x,y-u*.1,u*.55*fl);
   g.addColorStop(0,`rgba(${TH.glow},.38)`); g.addColorStop(1,`rgba(${TH.glow},0)`);
   ctx.save(); ctx.globalCompositeOperation="lighter"; ctx.fillStyle=g; ctx.fillRect(x-u*.6,y-u*.7,u*1.2,u*1.25); ctx.restore();
+  const tsp=SPR.get("torch");
+  if(tsp){ const h=u*.3;
+    SPR.draw(ctx,"torch",x,y+u*.16,h);
+    // extra glow on the art's flame (top centre); in the other zones it takes the zone's flame colour
+    const fx=x, fy=y+u*.16-h*.86;
+    ctx.save(); ctx.globalCompositeOperation="lighter";
+    const fg=ctx.createRadialGradient(fx,fy,0,fx,fy,u*.12*fl); fg.addColorStop(0,TH===THEMES[0]?"rgba(255,220,150,.5)":TH.flame[1]); fg.addColorStop(.35,TH===THEMES[0]?"rgba(255,150,60,.22)":TH.flame[0]); fg.addColorStop(1,"rgba(0,0,0,0)");
+    ctx.globalAlpha=TH===THEMES[0]?1:.85; ctx.fillStyle=fg; ctx.fillRect(fx-u*.13,fy-u*.13,u*.26,u*.26); ctx.restore();
+    return; }
   ctx.strokeStyle="#2a1c10"; ctx.lineWidth=Math.max(2,u*.035); ctx.lineCap="round";
   ctx.beginPath(); ctx.moveTo(x,y+u*.12); ctx.lineTo(x,y-u*.02); ctx.stroke();
   ctx.fillStyle="#4a3a28"; ctx.fillRect(x-u*.035,y-u*.05,u*.07,u*.045);
@@ -2447,10 +2645,17 @@ function drawImp(u,t){
   glowEyes([-h*.055,h*.055],-h*.72,h*.026,"#ffd23a");
   ctx.strokeStyle="#2a0605"; ctx.lineWidth=h*.02; ctx.beginPath(); ctx.arc(0,-h*.66,h*.06,.2,Math.PI-.2); ctx.stroke();
 }
+// 2.6: sprite monsters; each keeps its idle motion. Falls back to the vector drawing if the art is missing.
+function spriteMonster(n,fallback,hk,lift,bobAmp,bobSp,aura){ return function(u,t){
+  if(!SPR.get(n)) return fallback(u,t);
+  const h=hk*u, f=Math.sin(t*bobSp)*h*bobAmp;
+  if(aura){ const a=ctx.createRadialGradient(0,-h*.55-lift*u,0,0,-h*.55-lift*u,h*.8); a.addColorStop(0,aura); a.addColorStop(1,"rgba(0,0,0,0)"); ctx.fillStyle=a; ctx.fillRect(-h,-h*1.4-lift*u,h*2,h*1.8); }
+  SPR.draw(ctx,n,0,f-lift*u,h);
+}; }
 const ENEMIES=[
-  {name:"Cave Goblin", draw:drawGoblin, colors:["#8fc256","#ffe14a","#5a3a1c"]},
-  {name:"Shadow Wraith", draw:drawWraith, colors:["#8ff2ff","#6a4fa8","#d8d2c4"]},
-  {name:"Fire Imp", draw:drawImp, colors:["#ff7b4f","#ffd23a","#ff3b1a"]}
+  {name:"Cave Goblin", draw:spriteMonster("monster-1",drawGoblin,.9,0,.012,.008,null), colors:["#8fc256","#ffe14a","#5a3a1c"]},
+  {name:"Shadow Wraith", draw:spriteMonster("monster-2",drawWraith,1.05,.1,.04,.004,"rgba(120,90,220,.35)"), colors:["#8ff2ff","#6a4fa8","#d8d2c4"]},
+  {name:"Fire Imp", draw:spriteMonster("monster-3",drawImp,.86,.22,.06,.007,"rgba(255,120,30,.4)"), colors:["#ff7b4f","#ffd23a","#ff3b1a"]}
 ];
 
 function burst(x,y,colors,n,smoke){
@@ -2468,7 +2673,7 @@ function drawParts(dt){
 
 function drawScene(t){
   const danger=dangerLevel();
-  render3D(t);
+  const rt0=performance.now(); render3D(t); rqTrack(performance.now()-rt0);
   ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality="high";
   ctx.drawImage(off,0,0,RW,RH,0,0,W,H);
   view.hits=[];
@@ -2596,8 +2801,46 @@ function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w
 const coins=[]; for(let i=0;i<650;i++){ const u=Math.random()*2-1; const hmax=Math.pow(1-u*u,.8); coins.push({u, v:Math.random()*hmax, r:.7+Math.random()*.6, tilt:Math.random()}); }
 coins.sort((a,b)=>b.v-a.v);
 const sparks=[]; for(let i=0;i<40;i++) sparks.push({c:coins[Math.floor(Math.random()*coins.length)], ph:Math.random()*6.28, sp:.002+Math.random()*.004});
+// 2.6: the whole heap (coins + piles + chest) is painted once per size into a cache, so the art costs one drawImage a frame
+let GOLD_C=null;
+SPR.on(n=>{ if(/^(coin|coin-pile|chest|wall-face|floor)$/.test(n)) GOLD_C=null; });
+function goldCache(){
+  const key=W+"x"+H+"x"+DPR; if(GOLD_C&&GOLD_C.key===key) return GOLD_C.c;
+  const c=document.createElement("canvas"); c.width=Math.round(W*DPR); c.height=Math.round(H*DPR); const g=c.getContext("2d"); g.scale(DPR,DPR);
+  const Rb={l:W*.08,r:W*.92,t:H*.05,b:H*.72};
+  const wf=SPR.get("wall-face"), fl=SPR.get("floor");
+  if(wf){ g.save(); g.beginPath(); g.rect(Rb.l,Rb.t,Rb.r-Rb.l,Rb.b-Rb.t); g.clip(); const ts=(Rb.b-Rb.t)/2.4;
+    for(let y=Rb.t;y<Rb.b;y+=ts) for(let x=Rb.l;x<Rb.r;x+=ts) g.drawImage(wf.im,x,y,ts+1,ts+1);
+    const sh=g.createLinearGradient(0,Rb.t,0,Rb.b); sh.addColorStop(0,"rgba(20,12,4,.55)"); sh.addColorStop(1,"rgba(60,35,5,.15)"); g.fillStyle=sh; g.fillRect(Rb.l,Rb.t,Rb.r-Rb.l,Rb.b-Rb.t); g.restore(); }
+  const side=(pts,a)=>{ if(!wf) return; g.save(); g.beginPath(); g.moveTo(pts[0][0],pts[0][1]); pts.slice(1).forEach(p=>g.lineTo(p[0],p[1])); g.closePath(); g.clip();
+    const ts=H/3; for(let y=0;y<H;y+=ts) for(let x=0;x<W;x+=ts) g.drawImage(wf.im,x,y,ts+1,ts+1); g.fillStyle=`rgba(10,6,2,${a})`; g.fillRect(0,0,W,H); g.restore(); };
+  side([[0,0],[Rb.l,Rb.t],[Rb.l,Rb.b],[0,H]],.5); side([[W,0],[Rb.r,Rb.t],[Rb.r,Rb.b],[W,H]],.5);
+  if(fl){ g.save(); g.beginPath(); g.moveTo(0,H); g.lineTo(W,H); g.lineTo(Rb.r,Rb.b); g.lineTo(Rb.l,Rb.b); g.closePath(); g.clip();
+    // rows of floor tiles that shrink towards the back wall
+    let y=H, s=H*.16; while(y>Rb.b-2){ const k=(y-Rb.b)/(H-Rb.b), x0=lerp(Rb.l,0,k), x1=lerp(Rb.r,W,k), sz=Math.max(6,s*(.35+k*.65)); for(let x=x0;x<x1;x+=sz) g.drawImage(fl.im,x,y-sz*.6,sz+1,sz*.6+1); y-=sz*.6; }
+    const sh=g.createLinearGradient(0,Rb.b,0,H); sh.addColorStop(0,"rgba(15,8,2,.55)"); sh.addColorStop(1,"rgba(15,8,2,.1)"); g.fillStyle=sh; g.fillRect(0,Rb.b,W,H-Rb.b); g.restore(); }
+  const cs=SPR.get("coin"), cp=SPR.get("coin-pile"), ch=SPR.get("chest");
+  const base=H*.86, mw=Math.min(W*.36,H*.75), mh=H*.5, cr=Math.max(3,mw*.022);
+  if(cs){ coins.forEach((co,i)=>{ const x=cx+co.u*mw, y=base-co.v*mh, r=cr*co.r;
+      if(cp && i%9===0){ const h=r*3.2; g.drawImage(cp.im,cp.b[0],cp.b[1],cp.b[2],cp.b[3],x-h*.75,y-h*.6,h*1.5,h); }
+      else { const w=r*2.9, h=w*(.5+co.tilt*.5); g.drawImage(cs.im,cs.b[0],cs.b[1],cs.b[2],cs.b[3],x-w/2,y-h/2,w,h); } }); }
+  if(ch){ const cw=mw*.46, chh=cw*ch.b[3]/ch.b[2], chy=base-mh*1.0; g.fillStyle="rgba(0,0,0,.35)"; g.beginPath(); g.ellipse(cx,chy,cw*.45,cw*.08,0,0,Math.PI*2); g.fill();
+    g.drawImage(ch.im,ch.b[0],ch.b[1],ch.b[2],ch.b[3],cx-cw/2,chy-chh*.92,cw,chh); }
+  GOLD_C={key,c,ok:!!(cs&&ch)}; return c;
+}
 function drawGold(t){
   ctx.fillStyle="#1b140c"; ctx.fillRect(0,0,W,H);
+  if(SPR.get("coin")&&SPR.get("chest")&&SPR.get("wall-face")){
+    const gc=goldCache(); ctx.drawImage(gc,0,0,W,H);
+    const base=H*.86, mw=Math.min(W*.36,H*.75), mh=H*.5, cr=Math.max(3,mw*.022);
+    const glow=ctx.createRadialGradient(cx,base-mh*.4,0,cx,base-mh*.4,Math.max(W,H)*.6);
+    glow.addColorStop(0,`rgba(255,208,74,${.32+.05*Math.sin(t*.002)})`); glow.addColorStop(1,"rgba(255,180,40,0)");
+    ctx.save(); ctx.globalCompositeOperation="lighter"; ctx.fillStyle=glow; ctx.fillRect(0,0,W,H); ctx.restore();
+    for(const s of sparks){ const a=Math.max(0,Math.sin(t*s.sp+s.ph)); if(a<.1) continue;
+      const x=cx+s.c.u*mw, y=base-s.c.v*mh, L=cr*3.5*a;
+      ctx.strokeStyle=`rgba(255,255,230,${a})`; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(x-L,y); ctx.lineTo(x+L,y); ctx.moveTo(x,y-L); ctx.lineTo(x,y+L); ctx.stroke(); }
+    return;
+  }
   const Rb={l:W*.08,r:W*.92,t:H*.05,b:H*.72,s:1};
   ctx.fillStyle=lin(0,Rb.t,0,Rb.b,["#3d3021","#5a4630"]); ctx.fillRect(Rb.l,Rb.t,Rb.r-Rb.l,Rb.b-Rb.t);
   bricksOnRect(Rb,9,"rgba(0,0,0,.28)");
@@ -2637,10 +2880,24 @@ function drawTrap(t){
   ctx.translate(cx,cy+H*.25); ctx.scale(pz,pz); ctx.translate(-cx,-(cy+H*.25)+py/pz);
   const A=R(-.2), C=R(1.6);
   ctx.fillStyle="#07080b"; ctx.fillRect(-W,-H,W*3,H*3);
-  ctx.fillStyle="#2e333c"; ctx.fillRect(C.l,C.t,C.r-C.l,C.b-C.t); bricksOnRect(C,8,"rgba(0,0,0,.4)");
+  ctx.fillStyle="#2e333c"; ctx.fillRect(C.l,C.t,C.r-C.l,C.b-C.t);
+  const twf=SPR.get("wall-face");
+  if(twf){ ctx.save(); ctx.beginPath(); ctx.rect(C.l,C.t,C.r-C.l,C.b-C.t); ctx.clip(); const ts=(C.b-C.t)/2.2; for(let y=C.t;y<C.b;y+=ts) for(let x=C.l;x<C.r;x+=ts) ctx.drawImage(twf.im,x,y,ts+1,ts+1);
+    ctx.fillStyle="rgba(8,10,16,.62)"; ctx.fillRect(C.l,C.t,C.r-C.l,C.b-C.t); ctx.restore(); }
+  else bricksOnRect(C,8,"rgba(0,0,0,.4)");
   poly([[A.l,A.t],[A.r,A.t],[C.r,C.t],[C.l,C.t]], "#111318");
   poly([[A.l,A.b],[A.r,A.b],[C.r,C.b],[C.l,C.b]], lin(0,A.b,0,C.b,["#3b3128","#1a1612"]));
   sideWall(A,C,"L",0,1.6,.2); sideWall(A,C,"R",0,1.6,.2);
+  if(twf){ [["L",A.l,C.l],["R",A.r,C.r]].forEach(([sd,x0,x1])=>{ ctx.save(); poly([[x0,A.t],[x1,C.t],[x1,C.b],[x0,A.b]]); ctx.clip();
+    // perspective strips of the brick art, darker towards the back
+    const N=14; for(let i=0;i<N;i++){ const k0=i/N, k1=(i+1)/N, xa=lerp(x0,x1,k0), xb=lerp(x0,x1,k1), ta=lerp(A.t,C.t,k0), ba=lerp(A.b,C.b,k0), sw=Math.abs(xb-xa)+1;
+      const rows=4, rh=(ba-ta)/rows; for(let r=0;r<rows;r++) ctx.drawImage(twf.im,(i*37)%96,0,32,128,Math.min(xa,xb),ta+r*rh,sw,rh+1); }
+    ctx.globalAlpha=.55; ctx.fillStyle=lin(x0,0,x1,0,["rgba(20,24,32,.2)","rgba(8,10,14,.9)"]); ctx.fillRect(-W,-H,W*3,H*3); ctx.restore(); }); }
+  const tfl=SPR.get("floor");
+  if(tfl){ ctx.save(); poly([[A.l,A.b],[A.r,A.b],[C.r,C.b],[C.l,C.b]]); ctx.clip(); const N=10;
+    for(let i=0;i<N;i++){ const k0=i/N, k1=(i+1)/N, y0=lerp(A.b,C.b,k0), y1=lerp(A.b,C.b,k1), xl=lerp(A.l,C.l,k0), xr=lerp(A.r,C.r,k0), cnt=6, w=(xr-xl)/cnt;
+      for(let j=0;j<cnt;j++) ctx.drawImage(tfl.im,xl+j*w,Math.min(y0,y1),w+1,Math.abs(y1-y0)+1); }
+    ctx.fillStyle=lin(0,A.b,0,C.b,["rgba(10,8,6,.25)","rgba(10,8,6,.85)"]); ctx.fillRect(-W,-H,W*3,H*3); ctx.restore(); }
   // pit
   const n=R(.15), f=R(1.25), inset=.82;
   const P=[[lerp(cx,n.l,inset),n.b],[lerp(cx,n.r,inset),n.b],[lerp(cx,f.r,inset),f.b],[lerp(cx,f.l,inset),f.b]];
@@ -2648,6 +2905,8 @@ function drawTrap(t){
   ctx.fillStyle=lin(0,f.b,0,n.b,["#140303","#3a0606","#120202"]); ctx.fillRect(-W,-H,W*3,H*3);
   // spikes
   const depthY=(y)=>y+ (n.b-f.b)*.15;
+  const pitArt=SPR.get("spikes");
+  if(!pitArt)
   for(let row=0; row<4; row++){
     const zz=lerp(1.2,.25,row/3), Q=R(zz), y=depthY(Q.b)+(n.b-f.b)*.25, xl=lerp(cx,Q.l,inset*.95), xr=lerp(cx,Q.r,inset*.95);
     const cnt=8+row*2, sw=(xr-xl)/cnt, sh=sw*2.4;
@@ -2659,8 +2918,11 @@ function drawTrap(t){
     }
   }
   ctx.restore();
-  // broken edge
-  ctx.strokeStyle="#0a0705"; ctx.lineWidth=3; poly(P); ctx.stroke();
+  // broken edge, or (2.6) the stone spike-pit art laid over the hole
+  if(pitArt){ const xl=lerp(cx,n.l,inset), xr=lerp(cx,n.r,inset), w=(xr-xl)*1.14, b=pitArt.b, h=Math.min(w*b[3]/b[2],(n.b-f.b)*1.7);
+    ctx.fillStyle="rgba(0,0,0,.45)"; ctx.beginPath(); ctx.ellipse(cx,n.b,w*.52,h*.12,0,0,Math.PI*2); ctx.fill();
+    ctx.drawImage(pitArt.im,b[0],b[1],b[2],b[3],cx-w/2,n.b+h*.08-h,w,h); }
+  else { ctx.strokeStyle="#0a0705"; ctx.lineWidth=3; poly(P); ctx.stroke(); }
   ctx.restore();
   ctx.fillStyle=`rgba(150,0,0,${.15+k*.4})`; ctx.fillRect(0,0,W,H);
 }
@@ -2674,7 +2936,7 @@ function frame(t){
   const mpLive=$("mpScreen");
   if(mpLive && !mpLive.hidden){ lastT=t; requestAnimationFrame(frame); return; }
   const dt=Math.min(.05,(t-lastT)/1000); lastT=t;
-  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.setTransform(DPR,0,0,DPR,0,0); ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality="high";
   ctx.save();
   if(view.shake>0){ const a=view.shake*10; ctx.translate((Math.random()-.5)*a,(Math.random()-.5)*a); view.shake=Math.max(0,view.shake-.03); }
   if(view.mode==="gold") drawGold(t);
@@ -2683,23 +2945,48 @@ function frame(t){
   ctx.restore();
   drawParts(dt);
   if(view.mode==="corridor"){ drawTimerUI(t); drawLifeHUD(t); drawFloats(dt); drawBanner(t); }
-  if(view.slash>0){
-    ctx.save(); ctx.strokeStyle=`rgba(200,20,20,${view.slash})`; ctx.lineCap="round"; ctx.lineWidth=Math.max(6,W*.012);
-    for(let i=0;i<3;i++){ ctx.beginPath(); ctx.moveTo(W*(.3+i*.12),H*.15); ctx.lineTo(W*(.45+i*.12),H*.85); ctx.stroke(); }
-    ctx.restore(); view.slash=Math.max(0,view.slash-.015);
-  }
   if(view.flash>0){ ctx.fillStyle=`rgba(220,30,30,${view.flash*.35})`; ctx.fillRect(0,0,W,H); view.flash=Math.max(0,view.flash-.03); }
+  if(view.slash>0) drawScar(dt); // 2.6.1: drawn over the red flash so the cut stays dark and sharp
   if(view.red>0){ ctx.fillStyle=`rgba(60,0,0,${view.red*.9})`; ctx.fillRect(0,0,W,H); }
   if(view.fade>0){ ctx.fillStyle=`rgba(0,0,0,${view.fade})`; ctx.fillRect(0,0,W,H); }
   requestAnimationFrame(frame);
 }
 
+/* 2.6.1: hit effect. Anything that sets view.slash=1 starts it; it lasts SCAR_S seconds. */
+const SCAR_S=.6;
+function drawScar(dt){
+  if(!view.scar || view.slash>=1){ // new hit: random diagonal and splatter
+    const dir=Math.random()<.5?1:-1, y0=rnd(.12,.26), y1=rnd(.74,.88), x0=dir>0?rnd(.14,.26):rnd(.74,.86), x1=dir>0?rnd(.74,.86):rnd(.14,.26), bend=rnd(-.06,.06);
+    const spots=[]; for(let i=0;i<7;i++){ const k=rnd(.12,.9), side=Math.random()<.5?-1:1; spots.push({k,off:side*rnd(.05,.14),r:rnd(.012,.03),d:rnd(0,.06)}); }
+    view.scar={x0,y0,x1,y1,bend,spots}; view.slash=.999; }
+  const S=view.scar, age=(1-view.slash)*SCAR_S, grow=Math.min(1,age/.09), a=age<.15?1:Math.pow(view.slash/(1-.15/SCAR_S),1.3);
+  const U=Math.min(W,H), X=k=>lerp(S.x0,S.x1,k)*W, Y=k=>lerp(S.y0,S.y1,k)*H+Math.sin(k*Math.PI)*S.bend*H;
+  const nx=-(S.y1-S.y0)*H, ny=(S.x1-S.x0)*W, nl=Math.hypot(nx,ny)||1, NX=nx/nl, NY=ny/nl, maxW=U*.075, N=24;
+  ctx.save(); ctx.globalAlpha=a;
+  // the scar: a tapered, slightly curved cut
+  ctx.beginPath();
+  for(let i=0;i<=N;i++){ const k=i/N*grow, w=Math.sin(Math.min(1,k/grow||0)*Math.PI)*maxW*(.75+.25*Math.sin(k*19)); ctx.lineTo(X(k)+NX*w,Y(k)+NY*w); }
+  for(let i=N;i>=0;i--){ const k=i/N*grow, w=Math.sin(Math.min(1,k/grow||0)*Math.PI)*maxW*.55; ctx.lineTo(X(k)-NX*w,Y(k)-NY*w); }
+  ctx.closePath(); ctx.fillStyle="rgba(92,0,6,.96)"; ctx.shadowColor="rgba(20,0,0,.9)"; ctx.shadowBlur=U*.025; ctx.fill(); ctx.shadowBlur=0; ctx.strokeStyle="rgba(30,0,2,.8)"; ctx.lineWidth=Math.max(1.5,U*.004); ctx.stroke();
+  // bright wet core
+  ctx.beginPath(); for(let i=0;i<=N;i++){ const k=i/N*grow; ctx.lineTo(X(k)+NX*maxW*.08,Y(k)+NY*maxW*.08); }
+  ctx.strokeStyle="rgba(255,80,70,.95)"; ctx.lineWidth=Math.max(2,U*.012); ctx.lineCap="round"; ctx.stroke();
+  // a few blood spots beside the cut
+  ctx.fillStyle="rgba(110,0,8,.95)";
+  S.spots.forEach(p=>{ if(p.k>grow) return; const sx=X(p.k)+NX*p.off*U, sy=Y(p.k)+NY*p.off*U+p.d*U*(age/SCAR_S), r=p.r*U;
+    ctx.beginPath(); ctx.arc(sx,sy,r,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(sx+NX*r*1.8,sy+NY*r*1.8,r*.4,0,Math.PI*2); ctx.fill(); });
+  ctx.restore();
+  view.slash=Math.max(0,view.slash-dt/SCAR_S); if(view.slash<=0) view.scar=null;
+}
 /* floating "+gold" numbers and the zone banner */
 function drawFloats(dt){ const F=view.floats||[]; ctx.save(); ctx.textAlign="center"; ctx.textBaseline="middle";
   for(let i=F.length-1;i>=0;i--){ const f=F[i]; f.t+=dt; if(f.t>1.6){ F.splice(i,1); continue; }
     const k=f.t/1.6; ctx.globalAlpha=1-k*k; ctx.font=`700 ${Math.round(Math.max(26,H*.08))}px Metamorphous, Georgia, serif`;
     ctx.fillStyle="#ffd04a"; ctx.strokeStyle="rgba(60,30,0,.9)"; ctx.lineWidth=5; const y=f.y-k*H*.18;
-    ctx.strokeText(f.text+" 💰",f.x,y); ctx.fillText(f.text+" 💰",f.x,y); }
+    const fs=Math.round(Math.max(26,H*.08)), tw=ctx.measureText(f.text).width, hasCoin=!!SPR.get("coin"), tx=hasCoin?f.x-fs*.6:f.x;
+    ctx.strokeText(f.text,tx,y); ctx.fillText(f.text,tx,y);
+    if(hasCoin) SPR.drawC(ctx,"coin",tx+tw/2+fs*.68,y,fs*1.1); }
   ctx.restore(); }
 function drawBanner(t){ const b=view.banner; if(!b) return; const e=(t-b.t)/1000; if(e>3.2){ view.banner=null; return; }
   const a=Math.min(1,e/.4)*Math.min(1,(3.2-e)/.6); ctx.save(); ctx.globalAlpha=Math.max(0,a); ctx.textAlign="center"; ctx.textBaseline="middle";
@@ -3168,6 +3455,7 @@ function mpCodeNew() {
   return s;
 }
 async function mpCreate() {
+  if (window.EnglishiaTeacher && !EnglishiaTeacher.canHost()) return;
   mpSay("");
   if (!mpConfigured()) { MP.view = "note"; MP.note = "Multiplayer not set up yet"; mpBuilt = ""; mpSync(); return; }
   await mpEnsure();
@@ -3458,7 +3746,7 @@ function mpHome(card) {
     el("h2", { text: "Multiplayer" }),
     el("p", {}, [mpHe("משחק מרובה משתתפים")]),
     el("p", { text: "The teacher opens a room. Students join on their phones, then everyone answers the same questions." }),
-    mpBtn("Create room", "חדר חדש", "go", mpCreate),
+    (function(){ const b = mpBtn("Create room", "חדר חדש", "go", mpCreate); b.setAttribute("data-teacher-host","1"); return b; })(),
     mpBtn("Join with a code", "הצטרפות", "go secondary", () => { MP.view = "join"; MP.codeDraft = MP.codeDraft || mpParam(); mpBuilt = ""; mpSync(); }),
     mpBtn("Back", "חזרה", "go secondary", mpClose),
     el("p", { id: "mpMsg", class: "mp-msg", "aria-live": "polite", text: MP.msg })
@@ -3717,6 +4005,41 @@ function mpBoot() {
   });
 }
 try { mpBoot(); } catch (e) {}
+</script>
+<script>/* 2.5 Duel: PeerJS comes from the shared Word Detective lib (one copy for every game). Relative to this folder: official ../word-detective/lib, demo ../../word-detective/lib */
+(function(){var s=document.createElement("script"),demo=/\/demo\//.test(location.pathname);window.__gmdPeer=new Promise(function(r){s.onload=r;s.onerror=r;setTimeout(r,8000);});s.src=(demo?"../../":"../")+"word-detective/lib/peerjs.min.js";document.head.appendChild(s);})();</script>
+<script src="duel-net.js?v=2.6.4"></script>
+<script src="duel.js?v=2.6.4"></script>
+
+<script>
+/* Silent freeze for the bug-report button: no pause overlay, so the screenshot is the game as it was. */
+(function(){
+  document.addEventListener("englishia-bugreport-pause", function(){
+    try {
+      if (typeof G === "undefined" || !G || G._brPause) return;
+      G._brPause = true;
+      G._brWasPaused = !!G.paused;
+      if (G.paused) return;
+      G.paused = true;
+      G.pauseLeft = G.deadline ? Math.max(0, G.deadline - performance.now()) : 0;
+      G.deadline = 0;
+      if (typeof hush === "function") hush();
+      if (typeof safeSuspend === "function") safeSuspend();
+    } catch (e) {}
+  });
+  document.addEventListener("englishia-bugreport-resume", function(){
+    try {
+      if (typeof G === "undefined" || !G || !G._brPause) return;
+      var stay = G._brWasPaused;
+      G._brPause = false;
+      if (stay) return;
+      G.paused = false;
+      if (G.pauseLeft > 0) { G.deadline = performance.now() + G.pauseLeft; G.lastTick = 99; }
+      G.pauseLeft = 0;
+      if (typeof safeResume === "function") safeResume();
+    } catch (e) {}
+  });
+})();
 </script>
 </body>
 </html>

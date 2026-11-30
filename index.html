@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Englishia</title>
 <script src="js/englishia-lang.js?v=1.0" data-mount=".topbar .bar-inner"></script>
-<meta name="description" content="Englishia — English games by Mr. Khoury for grades 10–12. משחקי אנגלית לכיתה.">
+<meta name="description" content="Englishia — English games platform by Mr. Khoury for grades 10–12. פלטפורמת משחקי אנגלית.">
 <meta name="theme-color" content="#14181f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -42,7 +42,7 @@
   </div>
 </header>
 <div class="home">
-  <p class="byline"><span>English games by Mr. Khoury</span><span class="dot" aria-hidden="true">·</span><span lang="he" dir="rtl">משחקי אנגלית לכיתה</span></p>
+  <p class="byline"><span>English games by Mr. Khoury</span><span class="dot" aria-hidden="true">·</span><span lang="he" dir="rtl">פלטפורמת משחקי אנגלית</span></p>
   <main id="main" class="shelf">
     <nav id="chips" class="chips" aria-label="Categories"></nav>
     <noscript>
@@ -53,7 +53,7 @@
     <p id="empty" class="empty" hidden></p>
   </main>
   <p class="tip">Tip: on iPhone, Add to Home Screen and Englishia opens full screen. <span lang="he" dir="rtl">באייפון: הוספה למסך הבית.</span></p>
-  <footer class="footer">Englishia · Amir Khoury · Version 1.3. Optional student accounts (username + password) save progress and scores across all games. <span lang="he" dir="rtl">חשבון אחד לכל המשחקים · אפשר לשחק גם בלי חשבון.</span></footer>
+  <footer class="footer">Englishia · Amir Khoury · Version 1.4. A student account (username + password) is needed to play, except when joining a class with a room code. Progress and scores are saved across all games. <span lang="he" dir="rtl">חשבון אחד לכל המשחקים · כדי לשחק צריך להתחבר, חוץ מהצטרפות עם קוד כיתה.</span></footer>
 </div>
 <script id="games-fallback" type="application/json">
 {
@@ -76,7 +76,10 @@
 </script>
 <script>window.HOME_CFG={mode:"official",games:"games.json",base:"",site:"",demoHref:"demo/"};</script>
 <script src="assets/home/home.js?v=1.3"></script>
-<script src="js/englishia-auth.js?v=12.9"></script>
+<script src="js/englishia-auth.js?v=12.10"></script>
 <script>EnglishiaAuth.init({ mount: ".topbar .bar-inner" }); if (window.mountEnglishiaDemoButton) mountEnglishiaDemoButton();</script>
+<script src="js/bug-report.js?v=1.5" data-game="englishia" data-version="1.4"></script>
+<script src="js/login-gate.js?v=1.1" data-game="englishia" data-mode="hub"></script>
+<script src="js/teacher-role.js?v=1.4.5.4" data-game="englishia"></script>
 </body>
 </html>

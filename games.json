@@ -39,9 +39,9 @@
     },
     {
       "id": "word-detective",
-      "title": "Word Detective (Demo)",
-      "subtitleHe": "בלש המילים (דמו)",
-      "description": "DEMO · Parts of speech, word forms, prefixes and tenses for grades 10–12. Practice by topic with hints and explanations, a V1·V2·V3 verb drill, a reference page, a 30-question Bagrut-style exam, a class competition with codes, and a live team game on the projector.",
+      "title": "Word Detective",
+      "subtitleHe": "בלש המילים",
+      "description": "Parts of speech, word forms, prefixes and tenses for grades 10–12. Practice by topic with hints and explanations, a V1·V2·V3 verb drill, a reference page, a 30-question Bagrut-style exam, a class competition with codes, and a live team game on the projector.",
       "category": "Grammar",
       "tags": [
         "Parts of speech",
@@ -59,7 +59,12 @@
       "subtitleHe": "מירוץ המילים",
       "description": "A live English quiz race for the whole class. The teacher opens a room (online, or on the projector with a big code and QR), students join from any device with a name and one of 8 runners, and every correct answer moves their runner up the track. Translation, vocabulary, grammar, missing-letter and listening questions, six difficulty levels, and a podium at the finish.",
       "category": "Quiz",
-      "tags": ["Multiplayer", "Words", "Grammar", "Projector"],
+      "tags": [
+        "Multiplayer",
+        "Words",
+        "Grammar",
+        "Projector"
+      ],
       "level": "בחירת גיל בהגדרות",
       "path": "games/word-race/",
       "thumbnail": "assets/thumbs/word-race.jpg"
