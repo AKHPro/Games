@@ -1,4 +1,4 @@
-/* Englishia teacher-role 1.3
+/* Englishia teacher-role 1.4
    Approved-teacher permissions (class/host mode, teacher page, אשר grants the role).
    Does not modify englishia-auth.js. Owner/managers always can host.
    Until Amir approves, a teacher registrant has regular player permissions only.
@@ -6,9 +6,13 @@
 */
 (function (global) {
   "use strict";
-  var VERSION = "1.3";
+  var VERSION = "1.4";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var TITLE = "מורה";
+  var PROTECTED_RANK_UIDS = {
+    "5CNeyJklksRhr6d7sAx5CDRDj5q1": true,
+    "ZMgnpF412hdOIy8IeqCGUWCAZZu2": true
+  };
   var state = {
     ready: false,
     uid: "",
@@ -136,7 +140,20 @@
       "#eng-tr-suggest button:hover,#eng-tr-suggest button.active{background:#fff3d6}" +
       ".eng-tr-request{display:inline-flex;align-items:center;gap:8px;margin:10px 0 0;padding:10px 16px;border:0;border-radius:14px;background:#ef8f1e;color:#fff;font:800 18px/1.2 inherit;cursor:pointer;box-shadow:0 3px 0 #a85d0b}" +
       ".eng-tr-request:disabled{opacity:.6;cursor:not-allowed;box-shadow:none}" +
-      ".eng-tr-req-status{margin:10px 0 0;font-size:18px;font-weight:700;color:#5b5348}";
+      ".eng-tr-req-status{margin:10px 0 0;font-size:18px;font-weight:700;color:#5b5348}" +
+      ".eng-tr-admin-teachers h3{font-size:22px;margin:16px 0 8px}" +
+      ".eng-tr-admin-status{display:inline-flex;align-items:center;gap:8px;font-weight:800;font-size:20px;line-height:1.3;margin:6px 0;padding:8px 14px;border-radius:999px}" +
+      ".eng-tr-admin-status.approved{background:#e5f7e3;color:#165d12;border:2px solid #7bc47b}" +
+      ".eng-tr-admin-status.pending{background:#fff3d6;color:#7a4b00;border:2px solid #f0c14b}" +
+      ".eng-tr-admin-status.none{background:#f3efe6;color:#5b5348;border:2px solid #d9c9a8}" +
+      ".eng-tr-admin-teachers .btn{display:inline-flex;align-items:center;gap:8px;font-size:18px;font-weight:800}" +
+      ".eng-tr-admin-teachers .btn svg{width:22px;height:22px;flex:none}" +
+      ".eng-tr-admin-err{color:#8a1c12;font-weight:700;font-size:18px;margin:8px 0 0}" +
+      "#eng-tr-co-suggest{position:absolute;right:0;left:0;top:100%;z-index:40;background:#fff;border:3px solid #d9c9a8;border-top:0;border-radius:0 0 14px 14px;max-height:280px;overflow:auto;margin:0;padding:0;list-style:none}" +
+      "#eng-tr-co-suggest li{margin:0}" +
+      "#eng-tr-co-suggest button{display:block;width:100%;text-align:right;background:none;border:0;padding:12px 14px;font:inherit;font-size:20px;font-weight:700;cursor:pointer}" +
+      "#eng-tr-co-suggest button:hover{background:#fff3d6}" +
+      "#eng-tr-co-suggest button:disabled{opacity:.55;cursor:default}";
     (document.head || document.documentElement).appendChild(s);
   }
 
@@ -407,6 +424,9 @@
   function grantTeacher(uid, name) {
     var m = mock();
     if (m) {
+      m.statusOf = m.statusOf || {};
+      m.statusOf[uid] = { approved: true, pending: false, rejected: false, name: String(name || "").slice(0, 20) };
+      if (m.approvedUids && m.approvedUids.indexOf(uid) === -1) m.approvedUids.push(uid);
       if (m.onGrant) m.onGrant({ uid: uid, name: name, title: TITLE });
       return setTeacherTitle(uid, true).then(function () { return { ok: true, mocked: true }; });
     }
@@ -439,6 +459,9 @@
   function revokeTeacher(uid, nameHint) {
     var m = mock();
     if (m) {
+      m.statusOf = m.statusOf || {};
+      m.statusOf[uid] = { approved: false, pending: false, rejected: false };
+      if (m.approvedUids) m.approvedUids = m.approvedUids.filter(function (id) { return id !== uid; });
       if (m.onRevoke) m.onRevoke({ uid: uid });
       return setTeacherTitle(uid, false).then(function () { return { ok: true, mocked: true }; });
     }
@@ -467,6 +490,7 @@
   }
 
   function setTeacherTitle(uid, on) {
+    if (PROTECTED_RANK_UIDS[uid]) return Promise.resolve({ skipped: true, protected: true });
     var A = authApi();
     if (!A || !A.admin || typeof A.admin.setRank !== "function" || typeof A.admin.getUser !== "function") {
       return Promise.resolve({ skipped: true });
@@ -484,6 +508,50 @@
   /* ---------- teacher page data APIs ---------- */
   function rosterRef(ctx, teacherUid) { return ctx.F.doc(ctx.db, "teacherRosters", teacherUid); }
   function myUid() { return (currentUser() && currentUser().uid) || state.uid; }
+
+  function isOwnerUser() {
+    var A = authApi();
+    if (!A) return false;
+    try { return !!(typeof A.isOwner === "function" ? A.isOwner() : A.isOwner); } catch (e) { return false; }
+  }
+  function isCoTeacherOf(g, uid) {
+    uid = uid || myUid();
+    return !!(g && (g.coTeacherUids || []).indexOf(uid) !== -1);
+  }
+  function isGroupOwner(g, uid) {
+    uid = uid || myUid();
+    return !!(g && (g.ownerUid === uid || isStaff()));
+  }
+  function canManageGroup(g, uid) {
+    return isGroupOwner(g, uid) || isCoTeacherOf(g, uid);
+  }
+  function errHeb(e) {
+    if (!e) return "הפעולה נכשלה.";
+    if (e.heb) return e.heb;
+    var code = e.code || "";
+    var msg = String(e.message || e || "");
+    var raw = (code + " " + msg).toLowerCase();
+    if (raw.indexOf("permission") !== -1 || raw.indexOf("insufficient") !== -1 || code === "permission-denied") {
+      return "אין הרשאה לבצע את הפעולה הזו. אם זו פעולה חדשה (למשל מורה שותף), ייתכן שצריך לעדכן את כללי השרת. (" + (code || "permission-denied") + ")";
+    }
+    if (raw.indexOf("not-found") !== -1) return "הפריט לא נמצא. (" + (code || "not-found") + ")";
+    if (raw.indexOf("unavailable") !== -1 || raw.indexOf("network") !== -1 || raw.indexOf("offline") !== -1) {
+      return "אין חיבור לשרת כרגע. נסו שוב. (" + (code || "network") + ")";
+    }
+    if (msg && msg.length < 160) return "הפעולה נכשלה: " + msg;
+    return "הפעולה נכשלה." + (code ? " (" + code + ")" : "");
+  }
+  function tagErr(e) {
+    if (e && e.heb) return e;
+    var heb = errHeb(e);
+    if (e && typeof e === "object") { try { e.heb = heb; return e; } catch (x) {} }
+    return { heb: heb, cause: e };
+  }
+  function isPermDenied(e) {
+    var raw = String((e && (e.code || e.message)) || e || "").toLowerCase();
+    return raw.indexOf("permission") !== -1 || raw.indexOf("insufficient") !== -1;
+  }
+
 
   function loadRoster(teacherUid) {
     teacherUid = teacherUid || myUid();
@@ -534,6 +602,10 @@
 
   function addStudent(studentUid, name, groupId) {
     var m = mock();
+    if (m && m.failAdd) {
+      var fe = { code: m.failAdd, message: m.failAdd === "permission-denied" ? "Missing or insufficient permissions." : String(m.failAdd) };
+      return Promise.reject(tagErr(fe));
+    }
     if (m && m.onAdd) { m.onAdd({ uid: studentUid, name: name, groupId: groupId }); return Promise.resolve(); }
     var teacherUid = myUid();
     return fb().then(function (ctx) {
@@ -553,7 +625,7 @@
           return F.getDoc(gref).then(function (g) {
             if (!g.exists()) throw { heb: "הקבוצה לא נמצאה." };
             var gd = g.data() || {};
-            if (gd.ownerUid !== teacherUid && !isStaff()) throw { heb: "אפשר לערוך רק קבוצה שלכם." };
+            if (!canManageGroup(gd, teacherUid)) throw { heb: "אפשר לערוך רק קבוצה שלכם או קבוצה שאתם מורים שותפים בה." };
             var mem = (gd.memberUids || []).slice();
             if (mem.indexOf(studentUid) === -1) mem.push(studentUid);
             batch.update(gref, { memberUids: mem, updatedAt: F.serverTimestamp() });
@@ -562,7 +634,7 @@
         }
         return batch.commit();
       });
-    });
+    }).catch(function (e) { return Promise.reject(tagErr(e)); });
   }
 
   function removeStudent(studentUid, groupIdOnly) {
@@ -583,30 +655,44 @@
       var batch = F.writeBatch(db);
       return Promise.all([
         F.getDoc(rosterRef(ctx, teacherUid)),
-        F.getDocs(F.query(F.collection(db, "teacherGroups"), F.where("ownerUid", "==", teacherUid)))
+        F.getDocs(F.query(F.collection(db, "teacherGroups"), F.where("ownerUid", "==", teacherUid))),
+        F.getDocs(F.query(F.collection(db, "teacherGroups"), F.where("coTeacherUids", "array-contains", teacherUid))).catch(function () { return { forEach: function () {} }; })
       ]).then(function (r) {
         var uids = (r[0] && r[0].exists && r[0].exists() && r[0].data().studentUids) ? r[0].data().studentUids.filter(function (id) { return id !== studentUid; }) : [];
         batch.set(rosterRef(ctx, teacherUid), { ownerUid: teacherUid, studentUids: uids, updatedAt: F.serverTimestamp() });
         batch.delete(F.doc(db, "studentTeachers", studentUid, "links", teacherUid));
-        if (r[1] && r[1].forEach) r[1].forEach(function (s) {
+        function bump(s) {
           var mem = ((s.data() || {}).memberUids || []).filter(function (id) { return id !== studentUid; });
           batch.update(s.ref, { memberUids: mem, updatedAt: F.serverTimestamp() });
-        });
+        }
+        if (r[1] && r[1].forEach) r[1].forEach(bump);
+        if (r[2] && r[2].forEach) r[2].forEach(bump);
         return batch.commit();
       });
-    });
+    }).catch(function (e) { return Promise.reject(tagErr(e)); });
   }
 
   function loadGroups(teacherUid) {
     teacherUid = teacherUid || myUid();
     var m = mock();
-    if (m && m.groups) return Promise.resolve(m.groups.slice());
+    if (m && m.groups) {
+      return Promise.resolve(m.groups.filter(function (g) {
+        return !teacherUid || g.ownerUid === teacherUid || (g.coTeacherUids || []).indexOf(teacherUid) !== -1 || !g.ownerUid;
+      }).slice());
+    }
     return fb().then(function (ctx) {
       if (!ctx) return [];
-      var F = ctx.F;
-      return F.getDocs(F.query(F.collection(ctx.db, "teacherGroups"), F.where("ownerUid", "==", teacherUid))).then(function (snap) {
-        var out = [];
-        snap.forEach(function (s) { var d = s.data() || {}; d.id = s.id; out.push(d); });
+      var F = ctx.F, col = F.collection(ctx.db, "teacherGroups");
+      function run(q) { return F.getDocs(q).catch(function () { return { forEach: function () {} }; }); }
+      return Promise.all([
+        run(F.query(col, F.where("ownerUid", "==", teacherUid))),
+        run(F.query(col, F.where("coTeacherUids", "array-contains", teacherUid)))
+      ]).then(function (rs) {
+        var map = {};
+        rs.forEach(function (snap) {
+          snap.forEach(function (s) { var d = s.data() || {}; d.id = s.id; map[s.id] = d; });
+        });
+        var out = Object.keys(map).map(function (k) { return map[k]; });
         out.sort(function (a, b) { return String(a.name || "").localeCompare(String(b.name || ""), "he"); });
         return out;
       });
@@ -622,14 +708,26 @@
     return fb().then(function (ctx) {
       var F = ctx.F;
       var ref = F.doc(F.collection(ctx.db, "teacherGroups"));
-      return F.setDoc(ref, {
+      var payload = {
         ownerUid: teacherUid,
         name: name,
         memberUids: [],
+        coTeacherUids: [],
         createdAt: F.serverTimestamp(),
         updatedAt: F.serverTimestamp()
-      }).then(function () { return { id: ref.id, name: name, memberUids: [], ownerUid: teacherUid }; });
-    });
+      };
+      return F.setDoc(ref, payload).catch(function (e) {
+        if (!isPermDenied(e)) return Promise.reject(e);
+        var fallback = {
+          ownerUid: teacherUid,
+          name: name,
+          memberUids: [],
+          createdAt: F.serverTimestamp(),
+          updatedAt: F.serverTimestamp()
+        };
+        return F.setDoc(ref, fallback);
+      }).then(function () { return { id: ref.id, name: name, memberUids: [], coTeacherUids: [], ownerUid: teacherUid }; });
+    }).catch(function (e) { return Promise.reject(tagErr(e)); });
   }
 
   function renameGroup(id, name) {
@@ -639,7 +737,7 @@
     if (!name) return Promise.reject({ heb: "כתבו שם לקבוצה." });
     return fb().then(function (ctx) {
       return ctx.F.updateDoc(ctx.F.doc(ctx.db, "teacherGroups", id), { name: name, updatedAt: ctx.F.serverTimestamp() });
-    });
+    }).catch(function (e) { return Promise.reject(tagErr(e)); });
   }
 
   function deleteGroup(id) {
@@ -647,7 +745,7 @@
     if (m && m.onDeleteGroup) { m.onDeleteGroup(id); return Promise.resolve(); }
     return fb().then(function (ctx) {
       return ctx.F.deleteDoc(ctx.F.doc(ctx.db, "teacherGroups", id));
-    });
+    }).catch(function (e) { return Promise.reject(tagErr(e)); });
   }
 
   function searchDirectory(q) {
@@ -692,61 +790,292 @@
   }
 
 
+  function listApprovedTeachers() {
+    var me = myUid();
+    var m = mock();
+    if (m && m.approvedTeachers) {
+      return Promise.resolve(m.approvedTeachers.filter(function (x) { return x.uid !== me; }).map(function (x) {
+        return { uid: x.uid, displayName: x.displayName || x.name || "", username: x.username || "" };
+      }));
+    }
+    return fb().then(function (ctx) {
+      if (!ctx) return [];
+      var F = ctx.F;
+      return F.getDocs(F.collection(ctx.db, "teachers")).then(function (snap) {
+        var docs = [];
+        snap.forEach(function (s) {
+          if (s.id === me) return;
+          docs.push({ uid: s.id, name: ((s.data() || {}).name) || "" });
+        });
+        return Promise.all(docs.map(function (te) {
+          return F.getDoc(F.doc(ctx.db, "userDirectory", te.uid)).catch(function () { return null; }).then(function (d) {
+            var dir = d && d.exists && d.exists() ? (d.data() || {}) : {};
+            return { uid: te.uid, displayName: dir.displayName || te.name || "", username: dir.username || "" };
+          });
+        }));
+      });
+    }).catch(function (e) { return Promise.reject(tagErr(e)); });
+  }
+
+  function addCoTeacher(groupId, teacherUid) {
+    var m = mock();
+    if (m && m.onAddCoTeacher) { m.onAddCoTeacher(groupId, teacherUid); return Promise.resolve(); }
+    if (!teacherUid || teacherUid === myUid()) return Promise.reject({ heb: "אי אפשר להוסיף את עצמכם כמורה שותף." });
+    return fb().then(function (ctx) {
+      if (!ctx) return Promise.reject({ heb: "אין חיבור לשרת." });
+      var F = ctx.F;
+      var gref = F.doc(ctx.db, "teacherGroups", groupId);
+      return Promise.all([
+        F.getDoc(gref),
+        F.getDoc(F.doc(ctx.db, "teachers", teacherUid))
+      ]).then(function (r) {
+        var g = r[0], te = r[1];
+        if (!g.exists()) throw { heb: "הקבוצה לא נמצאה." };
+        if (!(te && te.exists && te.exists())) throw { heb: "אפשר לבחור רק מורה מאושר." };
+        var gd = g.data() || {};
+        if (!isGroupOwner(gd)) throw { heb: "רק בעל הקבוצה יכול להוסיף מורה שותף." };
+        if (gd.ownerUid === teacherUid) throw { heb: "בעל הקבוצה כבר מורה בקבוצה הזו." };
+        var list = (gd.coTeacherUids || []).slice();
+        if (list.indexOf(teacherUid) !== -1) throw { heb: "המורה הזה כבר שותף בקבוצה." };
+        if (list.length >= 50) throw { heb: "הגענו למספר המרבי של מורים שותפים." };
+        list.push(teacherUid);
+        return F.updateDoc(gref, { coTeacherUids: list, updatedAt: F.serverTimestamp() });
+      });
+    }).catch(function (e) { return Promise.reject(tagErr(e)); });
+  }
+
+  function removeCoTeacher(groupId, teacherUid) {
+    var m = mock();
+    if (m && m.onRemoveCoTeacher) { m.onRemoveCoTeacher(groupId, teacherUid); return Promise.resolve(); }
+    return fb().then(function (ctx) {
+      if (!ctx) return Promise.reject({ heb: "אין חיבור לשרת." });
+      var F = ctx.F;
+      var gref = F.doc(ctx.db, "teacherGroups", groupId);
+      return F.getDoc(gref).then(function (g) {
+        if (!g.exists()) throw { heb: "הקבוצה לא נמצאה." };
+        var gd = g.data() || {};
+        if (!isGroupOwner(gd)) throw { heb: "רק בעל הקבוצה יכול להסיר מורה שותף." };
+        var list = (gd.coTeacherUids || []).filter(function (id) { return id !== teacherUid; });
+        return F.updateDoc(gref, { coTeacherUids: list, updatedAt: F.serverTimestamp() });
+      });
+    }).catch(function (e) { return Promise.reject(tagErr(e)); });
+  }
+
+  function loadTeacherStatus(uid) {
+    var m = mock();
+    if (m && m.statusOf && m.statusOf[uid]) return Promise.resolve(m.statusOf[uid]);
+    if (m && m.approvedUids && m.approvedUids.indexOf(uid) !== -1) {
+      return Promise.resolve({ approved: true, pending: false, rejected: false });
+    }
+    return fb().then(function (ctx) {
+      if (!ctx) return { approved: false, pending: false, rejected: false };
+      return Promise.all([
+        ctx.F.getDoc(ctx.F.doc(ctx.db, "teachers", uid)).catch(function () { return null; }),
+        ctx.F.getDoc(ctx.F.doc(ctx.db, "teacherRequests", uid)).catch(function () { return null; })
+      ]).then(function (r) {
+        var tdoc = r[0] && r[0].exists && r[0].exists();
+        var req = r[1] && r[1].exists && r[1].exists() ? (r[1].data() || {}) : {};
+        return {
+          approved: !!tdoc,
+          pending: !tdoc && req.status === "pending",
+          rejected: !tdoc && req.status === "rejected",
+          name: (tdoc && r[0].data() && r[0].data().name) || req.name || ""
+        };
+      });
+    });
+  }
+
+  function adminUserName(box) {
+    if (!box) return "";
+    var inp = box.querySelector("#u-name");
+    if (inp && String(inp.value || "").trim()) return String(inp.value).trim().slice(0, 20);
+    var h2 = box.querySelector("h2");
+    if (!h2) return "";
+    var s = "";
+    var nodes = h2.childNodes;
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].nodeType === 3) s += nodes[i].textContent || "";
+    }
+    return s.replace(/בודק/g, "").replace(/[^\u0590-\u05FFa-zA-Z0-9 .'-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 20);
+  }
+
+  function teacherBookSvg(size) {
+    size = size || 24;
+    return '<svg class="eng-rkico eng-tr-book" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5c3-1.4 6-1.4 9 .6v14c-3-2-6-2-9-.6z" fill="#74c0fc" stroke="#1c5d99" stroke-width="1.3" stroke-linejoin="round"/><path d="M21 5c-3-1.4-6-1.4-9 .6v14c3-2 6-2 9-.6z" fill="#a5d8ff" stroke="#1c5d99" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+  }
+  function labelLooksLikeTeacher(text) {
+    var t = String(text || "").replace(/\s+/g, " ").trim();
+    if (t === TITLE) return true;
+    if (t.indexOf(TITLE + " ") === 0 || t.indexOf(TITLE + "(") === 0 || t.indexOf(TITLE + "·") === 0) return true;
+    return false;
+  }
+  function hookRankDisplays() {
+    var A = authApi();
+    if (!A || !A.ranks || A.ranks._engTrBookHooked) return;
+    var R = A.ranks;
+    var origChip = R.chip;
+    if (typeof origChip === "function") {
+      R.chip = function (r, size) {
+        if (r && (r.customName || "").trim() === TITLE) {
+          r = Object.assign({}, r, { icon: "svg:book" });
+        }
+        return origChip.call(this, r, size);
+      };
+    }
+    A.ranks._engTrBookHooked = true;
+  }
+  function paintBookIcons(root) {
+    root = root || document;
+    if (!root.querySelectorAll) return;
+    function swap(el) {
+      if (el.getAttribute && el.getAttribute("data-eng-tr-book") === "1") return;
+      var svg = el.querySelector && el.querySelector("svg");
+      if (!svg) return;
+      var cls = (svg.getAttribute && svg.getAttribute("class")) || "";
+      if ((svg.classList && svg.classList.contains("eng-tr-book")) || cls.indexOf("eng-tr-book") !== -1) {
+        if (el.setAttribute) el.setAttribute("data-eng-tr-book", "1");
+        return;
+      }
+      if (el.setAttribute) el.setAttribute("data-eng-tr-book", "1");
+      var w = parseInt(svg.getAttribute("width"), 10) || 24;
+      var tmp = document.createElement("span");
+      tmp.innerHTML = teacherBookSvg(w);
+      if (tmp.firstChild) svg.parentNode.replaceChild(tmp.firstChild, svg);
+    }
+    var i, el, lab, list;
+    list = root.querySelectorAll(".eng-rank");
+    for (i = 0; i < list.length; i++) {
+      el = list[i];
+      lab = el.querySelector("span");
+      if (lab && labelLooksLikeTeacher(lab.textContent)) swap(el);
+    }
+    list = root.querySelectorAll(".rk");
+    for (i = 0; i < list.length; i++) {
+      el = list[i];
+      if (labelLooksLikeTeacher(el.textContent)) swap(el);
+    }
+    list = root.querySelectorAll(".eng-rankbar");
+    for (i = 0; i < list.length; i++) {
+      el = list[i];
+      lab = el.querySelector(".big");
+      if (lab && labelLooksLikeTeacher(lab.textContent)) swap(el);
+    }
+  }
+
   function paintAdminUser(box, uid) {
     if (!box || !uid) return;
-    loadTeachersOf(uid).then(function (list) {
-      var old = box.querySelector(".eng-tr-admin-teachers");
-      if (old) old.remove();
-      var sec = document.createElement("div");
-      sec.className = "sec eng-tr-admin-teachers";
+    Promise.all([loadTeachersOf(uid), loadTeacherStatus(uid)]).then(function (r) {
+      var list = r[0] || [];
+      var st = r[1] || {};
       var names = list.length ? list.map(function (x) { return escapeHtml(x.name || x.uid); }).join(", ") : "אין מורים משויכים";
-      sec.innerHTML = "<h3>המורים של התלמיד/ה</h3><p class=\"hint\">" + names + "</p>";
-      var back = box.querySelector("#u-back");
-      if (back && back.parentNode) back.parentNode.insertAdjacentElement("afterend", sec);
-      else box.insertBefore(sec, box.firstChild);
+      var statusLab = st.approved ? "מורה מאושר" : (st.pending ? "ממתין לאישור" : "לא מורה");
+      var statusCls = st.approved ? "approved" : (st.pending ? "pending" : "none");
+      var statusIc = st.approved ? "ok" : (st.pending ? "wait" : "users");
+      var html = "<h3>המורים של התלמיד/ה</h3><p class=\"hint\">" + names + "</p>";
+      html += "<h3>הרשאת מורה</h3>";
+      html += '<p class="eng-tr-admin-status ' + statusCls + '">' + svg(statusIc) + "<span>" + statusLab + "</span></p>";
+      if (isOwnerUser()) {
+        if (!st.approved) {
+          html += '<div class="row"><button type="button" class="btn main eng-tr-make">' + svg("users") + " הפוך למורה</button></div>";
+        } else {
+          html += '<div class="row"><button type="button" class="btn red eng-tr-revoke">' + svg("no") + " בטל מורה</button></div>";
+        }
+      }
+      var sec = box.querySelector(".eng-tr-admin-teachers");
+      if (!sec) {
+        sec = document.createElement("div");
+        sec.className = "sec eng-tr-admin-teachers";
+        var back = box.querySelector("#u-back");
+        var row = back && back.closest ? back.closest(".row") : null;
+        if (row && box.contains(row)) row.insertAdjacentElement("afterend", sec);
+        else if (back && box.contains(back)) back.insertAdjacentElement("afterend", sec);
+        else box.insertBefore(sec, box.firstChild);
+      }
+      if (sec._engTrHtml === html) return;
+      sec._engTrHtml = html;
+      sec.innerHTML = html;
+      var errEl = function (msg) {
+        var p = sec.querySelector(".eng-tr-admin-err");
+        if (!p) { p = document.createElement("p"); p.className = "eng-tr-admin-err"; p.setAttribute("role", "status"); sec.appendChild(p); }
+        p.textContent = msg || "";
+      };
+      var make = sec.querySelector(".eng-tr-make");
+      var rev = sec.querySelector(".eng-tr-revoke");
+      var name = adminUserName(box);
+      if (make) make.onclick = function () {
+        make.disabled = true;
+        errEl("");
+        grantTeacher(uid, name).then(function () {
+          sec._engTrHtml = "";
+          paintAdminUser(box, uid);
+          paintBookIcons(box);
+        }).catch(function (e) { make.disabled = false; errEl(errHeb(e)); });
+      };
+      if (rev) rev.onclick = function () {
+        if (!confirm("לבטל את הרשאת המורה של " + (name || "המשתמש") + "? התג «מורה» יוסר.")) return;
+        rev.disabled = true;
+        errEl("");
+        revokeTeacher(uid, name).then(function () {
+          sec._engTrHtml = "";
+          paintAdminUser(box, uid);
+        }).catch(function (e) { rev.disabled = false; errEl(errHeb(e)); });
+      };
     }).catch(function () {});
   }
 
+  function adminBoxUid(box) {
+    var uidInp = box.querySelector("[data-uid], #u-uid, #eng-a-uid");
+    var uid = (uidInp && (uidInp.getAttribute("data-uid") || uidInp.value || uidInp.textContent)) || box.getAttribute("data-uid") || "";
+    if (!uid) {
+      var m = (box.innerHTML || "").match(/data-user="([^"]+)"/);
+      if (m) uid = m[1];
+    }
+    return uid;
+  }
   function injectAdminTeachers() {
     var box = document.getElementById("tab-user");
-    if (!box || box.hasAttribute("data-eng-tr-bound")) return;
-    var obs = new MutationObserver(function () {
-      if (box.querySelector(".eng-tr-admin-teachers")) return;
-      var uidInp = box.querySelector("[data-uid], #u-uid, #eng-a-uid");
-      var uid = (uidInp && (uidInp.getAttribute("data-uid") || uidInp.value || uidInp.textContent)) || box.getAttribute("data-uid") || "";
-      /* try to parse from heading data */
-      if (!uid) {
-        var m = (box.innerHTML || "").match(/data-user="([^"]+)"/);
-        if (m) uid = m[1];
-      }
-      if (!uid) return;
-      loadTeachersOf(uid).then(function (list) {
-        if (box.querySelector(".eng-tr-admin-teachers")) return;
-        var sec = document.createElement("div");
-        sec.className = "sec eng-tr-admin-teachers";
-        var names = list.length ? list.map(function (t) { return escapeHtml(t.name || t.uid); }).join(", ") : "אין מורים משויכים";
-        sec.innerHTML = "<h3>המורים של התלמיד/ה</h3><p class=\"hint\">" + names + "</p>";
-        box.insertBefore(sec, box.firstChild);
+    if (!box) return;
+    if (!box.hasAttribute("data-eng-tr-bound")) {
+      var obs = new MutationObserver(function (muts) {
+        var outside = false;
+        for (var mi = 0; mi < muts.length; mi++) {
+          var tgt = muts[mi].target;
+          if (!(tgt && tgt.closest && tgt.closest(".eng-tr-admin-teachers"))) { outside = true; break; }
+        }
+        if (!outside) return;
+        var uid = adminBoxUid(box);
+        if (uid) paintAdminUser(box, uid);
       });
-    });
-    obs.observe(box, { childList: true, subtree: true });
-    box.setAttribute("data-eng-tr-bound", "1");
+      obs.observe(box, { childList: true, subtree: true });
+      box.setAttribute("data-eng-tr-bound", "1");
+    }
+    var uid = adminBoxUid(box);
+    if (uid) paintAdminUser(box, uid);
   }
 
   function start() {
     injectCss();
+    hookRankDisplays();
     applyHostClass();
+    paintBookIcons(document);
+    var obsTimer = 0;
     var obs = new MutationObserver(function (muts) {
       /* ignore mutations that happen only inside our own slot */
       var outside = false;
       for (var mi = 0; mi < muts.length; mi++) {
         var t = muts[mi].target;
-        if (!(t && t.closest && t.closest(".eng-tr-slot"))) { outside = true; break; }
+        if (!(t && t.closest && (t.closest(".eng-tr-slot") || t.closest(".eng-tr-admin-teachers")))) { outside = true; break; }
       }
       if (!outside) return;
-      applyHostGates(document);
-      paintMenuExtras();
-      injectAdminTeachers();
+      if (obsTimer) return;
+      obsTimer = setTimeout(function () {
+        obsTimer = 0;
+        applyHostGates(document);
+        paintMenuExtras();
+        hookRankDisplays();
+        paintBookIcons(document);
+        injectAdminTeachers();
+      }, 0);
     });
     if (document.body) obs.observe(document.body, { childList: true, subtree: true });
     else document.addEventListener("DOMContentLoaded", function () { obs.observe(document.body, { childList: true, subtree: true }); });
@@ -815,6 +1144,16 @@
     deleteGroup: deleteGroup,
     searchDirectory: searchDirectory,
     loadTeachersOf: loadTeachersOf,
+    listApprovedTeachers: listApprovedTeachers,
+    addCoTeacher: addCoTeacher,
+    removeCoTeacher: removeCoTeacher,
+    loadTeacherStatus: loadTeacherStatus,
+    canManageGroup: canManageGroup,
+    isGroupOwner: isGroupOwner,
+    isCoTeacherOf: isCoTeacherOf,
+    errHeb: errHeb,
+    paintBookIcons: paintBookIcons,
+    hookRankDisplays: hookRankDisplays,
     paintAdminUser: paintAdminUser,
     applyHostGates: applyHostGates,
     chipHtml: chipHtml,

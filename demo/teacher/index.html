@@ -31,6 +31,10 @@
   input[type=text]:focus,input[type=search]:focus{outline:none;border-color:var(--orange)}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .search-wrap{position:relative;margin:10px 0}
+  #eng-tr-co-suggest{position:absolute;right:0;left:0;top:100%;z-index:40;background:#fff;border:3px solid #d9c9a8;border-top:0;border-radius:0 0 14px 14px;max-height:280px;overflow:auto;margin:0;padding:0;list-style:none}
+  #g-coteachers-wrap{margin-top:22px}
+  #g-coteachers-wrap h3{margin:16px 0 6px}
+  #g-del.hidden,[data-owner-only].hidden{display:none}
   table{width:100%;border-collapse:collapse;font-size:20px}
   th,td{text-align:right;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
   th{font-size:16px;color:var(--muted)}
@@ -103,14 +107,23 @@
         <ul id="eng-tr-suggest" hidden></ul>
       </div>
       <div id="g-members">טוען…</div>
+      <div id="g-coteachers-wrap">
+        <h3>מורים שותפים</h3>
+        <p class="hint" id="g-co-hint">בחרו מורה מאושר מהרשימה. מוצגים רק שם התצוגה ושם המשתמש. הרשימה המלאה מופיעה מיד, וההקלדה מסננת אותה.</p>
+        <div id="g-coteachers"></div>
+        <div class="search-wrap" id="g-co-search-wrap">
+          <input type="search" id="g-co-search" maxlength="20" placeholder="סינון לפי שם או שם משתמש" autocomplete="off" aria-controls="eng-tr-co-suggest">
+          <ul id="eng-tr-co-suggest" hidden></ul>
+        </div>
+      </div>
     </section>
 
     <p id="msg" role="status"></p>
   </div>
 </main>
-<footer>Englishia · Amir Khoury · Demo version 1.0 · דף המורה. <span lang="he">גרסת ניסיון · ניהול תלמידים וקבוצות לימוד.</span></footer>
+<footer>Englishia · Amir Khoury · Demo version 1.4 · דף המורה. <span lang="he">גרסת ניסיון · ניהול תלמידים וקבוצות לימוד.</span></footer>
 <script src="../js/englishia-auth.js?v=12.9"></script>
-<script src="../js/teacher-role.js?v=1.3"></script>
-<script src="page.js?v=1.0"></script>
+<script src="../js/teacher-role.js?v=1.4"></script>
+<script src="page.js?v=1.4"></script>
 </body>
 </html>
