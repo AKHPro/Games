@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Englishia · Demo</title>
-<script src="js/englishia-lang.js?v=1.0" data-mount=".topbar .bar-inner"></script>
+<script src="js/englishia-lang.js?v=1.0" data-mount=".top .lang-slot"></script>
 <meta name="description" content="Englishia — English games platform by Mr. Khoury for grades 10–12. פלטפורמת משחקי אנגלית.">
-<meta name="theme-color" content="#14181f">
+<meta name="theme-color" content="#0d0b1f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,50 +15,91 @@
 <link rel="manifest" href="../manifest.json">
 <link rel="icon" href="../assets/icons/icon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="../assets/icons/icon-180.png">
-<link rel="stylesheet" href="../assets/home/home.css?v=1.3">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/home/home-v2.css?v=1.4.6">
+<link rel="preload" as="image" href="assets/home/art/grammar-maze-768.webp" type="image/webp">
 </head>
 <body>
-<a class="skip" href="#main">Skip to games</a>
-
-<header class="topbar">
-  <div class="bar-inner">
-    <a class="brand" href="./" aria-label="Englishia">
-      <svg class="logo" viewBox="0 0 48 48" aria-hidden="true">
-        <rect width="48" height="48" rx="14" fill="#ef8f1e"/>
-        <rect x="4" y="4" width="40" height="40" rx="11" fill="#1a120e"/>
-        <path d="M24 9c1.6 3.2 5 5 5 9.2a5 5 0 0 1-10 0C19 14 22.4 12.2 24 9z" fill="#ffb03a"/>
-        <path d="M24 14.2c.7 1.6 2 2.4 2 4.1a2 2 0 0 1-4 0c0-1.7 1.3-2.5 2-4.1z" fill="#fff6dc"/>
-        <rect x="22.3" y="27.5" width="3.4" height="9" rx="1.4" fill="#ef8f1e"/>
-      </svg>
-      <span>
-        <h1 class="wordmark">Englishia</h1>
-        <span class="brand-he" lang="he" dir="rtl">אינגלישיה</span>
-      </span>
-    </a>
-    <a class="hub-demo-btn hub-official-btn" href="../" title="חזרה לאתר הרשמי של אינגלישיה" lang="he" dir="rtl">
-      <svg class="hub-demo-ico" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="currentColor"/></svg>
-      <span>לאתר הרשמי</span>
-    </a>
-    <form class="search" id="searchForm" role="search">
-      <label class="sr-only" for="q">Search games</label>
-      <input id="q" type="search" placeholder="Search games" autocomplete="off" enterkeyhint="search">
-    </form>
+<div class="page">
+<a class="skip" href="#games">דילוג למשחקים · Skip to games</a>
+<div class="fx" aria-hidden="true"><div class="glow g1"></div><div class="glow g2"></div><div class="glow g3"></div></div>
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="./" aria-label="Englishia"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="#ef8f1e"/><rect x="4" y="4" width="40" height="40" rx="11" fill="#1a120e"/><path d="M24 9c1.6 3.2 5 5 5 9.2a5 5 0 0 1-10 0C19 14 22.4 12.2 24 9z" fill="#ffb03a"/><path d="M24 14.2c.7 1.6 2 2.4 2 4.1a2 2 0 0 1-4 0c0-1.7 1.3-2.5 2-4.1z" fill="#fff6dc"/><rect x="22.3" y="27.5" width="3.4" height="9" rx="1.4" fill="#ef8f1e"/></svg><span class="wm"><b lang="en" dir="ltr">Englishia</b><small>אינגלישיה</small></span></a>
+    <nav class="nav" aria-label="תפריט ראשי">
+      <a class="on" href="#games" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg><span>משחקים</span><em lang="en">Games</em></a>
+      <button type="button" data-leaderboard><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v4a4 4 0 0 1-8 0V4z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 12v4M8.5 20h7M10 20l.5-4h3l.5 4"/></svg><span>טבלת דירוג</span><em lang="en">Leaderboard</em></button>
+    </nav>
+    <div class="actions">
+      <a class="official" href="../" title="חזרה לאתר הרשמי של אינגלישיה"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>לאתר הרשמי</span></a>
+      <button type="button" class="icon-btn search-btn" id="searchBtn" aria-label="חיפוש · Search" aria-expanded="false" aria-controls="searchBar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg></button>
+      <span class="lang-slot"></span>
+      <span class="auth-slot"></span>
+      <span class="tr-spot" aria-hidden="true"></span>
+      <button type="button" class="icon-btn burger" id="menuBtn" aria-label="תפריט · Menu" aria-expanded="false" aria-controls="mmenu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="dot" id="menuDot" hidden></span></button>
+    </div>
   </div>
 </header>
-<div class="home">
-  <p class="byline"><span>English games by Mr. Khoury</span><span class="dot" aria-hidden="true">·</span><span lang="he" dir="rtl">פלטפורמת משחקי אנגלית</span></p>
-  <main id="main" class="shelf">
-    <nav id="chips" class="chips" aria-label="Categories"></nav>
-    <noscript>
-      <p><a href="games/grammar-maze/">Grammar Maze</a></p>
-    </noscript>
-    <p class="loading" id="loading">Loading games…</p>
-    <ul id="tiles" class="tiles"></ul>
-    <p id="empty" class="empty" hidden></p>
-  </main>
-  <p class="tip">Tip: on iPhone, Add to Home Screen and Englishia opens full screen. <span lang="he" dir="rtl">באייפון: הוספה למסך הבית.</span></p>
-  <footer class="footer">Englishia · Amir Khoury · Demo version 1.4.5.5. A student account (username + password) is needed to play, except when joining a class with a room code. Progress and scores are saved across all games. <span lang="he" dir="rtl">גרסת ניסיון · חשבון אחד לכל המשחקים · כדי לשחק צריך להתחבר, חוץ מהצטרפות עם קוד כיתה.</span></footer>
+<div class="searchbar" id="searchBar" hidden>
+  <form class="wrap" id="searchForm" role="search">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
+    <label class="sr-only" for="q">חיפוש משחקים · Search games</label>
+    <input id="q" type="search" placeholder="חיפוש משחקים · Search games" autocomplete="off" enterkeyhint="search">
+    <button type="button" class="close" id="searchClose" aria-label="סגירת החיפוש"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </form>
 </div>
+<div class="mmenu" id="mmenu" hidden>
+  <div class="bd" data-mclose></div>
+  <nav class="sheet" aria-label="תפריט">
+    <a href="#games" data-mclose><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg><span>משחקים</span><em lang="en">Games</em></a>
+    <button type="button" data-leaderboard data-mclose><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v4a4 4 0 0 1-8 0V4z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 12v4M8.5 20h7M10 20l.5-4h3l.5 4"/></svg><span>טבלת דירוג</span><em lang="en">Leaderboard</em></button>
+    <button type="button" data-search data-mclose><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg><span>חיפוש</span><em lang="en">Search</em></button>
+    <hr>
+    <button type="button" class="sub" id="mAccount" data-account data-mclose hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 20c.5-3.6 3.4-5.8 7.2-5.8s6.7 2.2 7.2 5.8"/></svg><span>החשבון, מורים וכלים</span></button>
+    <a class="sub" href="../" data-mclose><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>לאתר הרשמי</span></a>
+  </nav>
+</div>
+
+<section class="hero wrap" id="hero">
+  <div class="copy">
+    <p class="eyebrow"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.5l2.2 6.8 6.8 2.2-6.8 2.2L12 19.5l-2.2-6.8L3 10.5l6.8-2.2z"/></svg><span>משחקי אנגלית לכיתה</span><span class="dot"></span><span lang="en" dir="ltr">English games by Mr. Khoury</span></p>
+    <h1>לומדים אנגלית.<br><span class="grad">משחקים בגדול.</span></h1>
+    <p class="h1-en" lang="en" dir="ltr">Learn English. Play big.</p>
+    <p class="lead"><span id="leadHe">משחקים לדקדוק ולאוצר מילים, על המסך בכיתה ובאייפון.</span><span class="en" lang="en" dir="ltr" id="leadEn">Games for grammar and vocabulary, on the class screen and on iPhone.</span></p>
+    <div class="ctas">
+      <a class="btn primary" href="#games"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg><span>בואו נשחק</span><span class="sep"></span><span lang="en">Let’s play</span></a>
+      <button type="button" class="btn ghost" data-leaderboard><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v4a4 4 0 0 1-8 0V4z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 12v4M8.5 20h7M10 20l.5-4h3l.5 4"/></svg><span>טבלת דירוג</span><span class="sep"></span><span lang="en">Leaderboard</span></button>
+    </div>
+    <ul class="facts">
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8 20.5h8M12 16.5v4"/></svg><span>מוקרן בכיתה</span><em lang="en">Class screen</em></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.5 18.5h3"/></svg><span>באייפון</span><em lang="en">iPhone</em></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-3.6 3.2-5.8 6.5-5.8s6 2.2 6.5 5.8"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.6c2 .8 3.2 2.6 3.5 5.4"/></svg><span>משחקים יחד</span><em lang="en">Play together</em></li>
+    </ul>
+  </div>
+  <div class="visual" id="visual"></div>
+</section>
+
+<main id="games" class="wrap games">
+  <div class="sec-head">
+    <h2><span>כל המשחקים</span><em lang="en" dir="ltr">All games</em></h2>
+    <nav id="chips" class="chips" aria-label="קטגוריות · Categories"></nav>
+  </div>
+  <noscript><p><a href="games/grammar-maze/">Grammar Maze</a></p></noscript>
+  <p class="loading" id="loading">טוענים משחקים… · Loading games…</p>
+  <div id="tiles" class="grid"></div>
+  <p id="empty" class="empty" hidden></p>
+</main>
+
+<section class="wrap tip">
+  <div class="tip-in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/></svg><div><b>באייפון: הוספה למסך הבית, ואינגלישיה נפתחת במסך מלא.</b><span lang="en" dir="ltr">On iPhone: Add to Home Screen and Englishia opens full screen.</span></div></div>
+</section>
+<footer class="wrap foot">
+  <div class="brand small"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="#ef8f1e"/><rect x="4" y="4" width="40" height="40" rx="11" fill="#1a120e"/><path d="M24 9c1.6 3.2 5 5 5 9.2a5 5 0 0 1-10 0C19 14 22.4 12.2 24 9z" fill="#ffb03a"/><path d="M24 14.2c.7 1.6 2 2.4 2 4.1a2 2 0 0 1-4 0c0-1.7 1.3-2.5 2-4.1z" fill="#fff6dc"/><rect x="22.3" y="27.5" width="3.4" height="9" rx="1.4" fill="#ef8f1e"/></svg><span class="wm"><b lang="en" dir="ltr">Englishia</b><small>אינגלישיה</small></span></div>
+  <p>גרסת ניסיון · חשבון אחד לכל המשחקים · כדי לשחק צריך להתחבר, חוץ מהצטרפות עם קוד כיתה.<span lang="en" dir="ltr">Englishia · Amir Khoury · Demo version 1.4.6. A student account (username + password) is needed to play, except when joining a class with a room code. Progress and scores are saved across all games.</span><a class="ver" href="../">לאתר הרשמי של אינגלישיה</a></p>
+</footer>
+</div>
+<div class="pop" id="pop" hidden role="dialog" aria-modal="true" aria-labelledby="popTitle"><div class="bd" data-close></div><div class="box" id="popBox"></div></div>
 <script id="games-fallback" type="application/json">
 {
   "categories": ["Grammar", "Vocabulary", "Reading", "Quiz"],
@@ -79,11 +120,11 @@
 }
 </script>
 <script>window.HOME_CFG={mode:"preview",games:"games.json",base:"",site:"../",demoHref:"../"};</script>
-<script src="../assets/home/home.js?v=1.3"></script>
+<script src="assets/home/home-v2.js?v=1.4.6"></script>
 <script src="js/englishia-auth.js?v=12.10"></script>
-<script>EnglishiaAuth.init({ mount: ".topbar .bar-inner" });</script>
+<script>EnglishiaAuth.init({ mount: ".top .auth-slot" });</script>
 <!-- Absolute /demo/js path so /demo (no trailing slash) does not resolve to /js/bug-report.js (404). -->
-<script src="/demo/js/bug-report.js?v=1.5" data-game="englishia" data-version="1.4.5.5"></script>
+<script src="/demo/js/bug-report.js?v=1.5" data-game="englishia" data-version="1.4.6"></script>
 <script src="/demo/js/login-gate.js?v=1.1" data-game="englishia" data-mode="hub"></script>
 <script src="/demo/js/teacher-role.js?v=1.4.5.4" data-game="englishia"></script>
 </body>
