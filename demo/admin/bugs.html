@@ -29,6 +29,7 @@
   .msg.ok{background:#ddf5e1;color:#14532d}.msg.err{background:#ffe1dc;color:#8a1c12}
   .report{background:#fff;border:2px solid #eadcbf;border-radius:16px;padding:14px;margin:12px 0;display:grid;grid-template-columns:160px 1fr;gap:14px}
   .report.done{opacity:.72}
+  .report.focus{outline:3px solid #ef8f1e;box-shadow:0 0 0 4px #ffe0a3}
   .thumb{width:160px;height:120px;object-fit:contain;background:#1d1a16;border-radius:10px;cursor:zoom-in;display:block}
   .nothumb{width:160px;height:120px;background:#eee6d4;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#5b5348;font-size:16px;text-align:center}
   .meta{font-size:16px;color:#5b5348;margin:0 0 6px}
@@ -77,10 +78,11 @@
     <h2>כניסת מנהל</h2>
     <p class="hint" id="gate-msg">טוען…</p>
     <button class="btn main hidden" id="gate-login">התחברות</button>
+    <button class="btn main hidden" id="gate-retry">לנסות שוב</button>
   </div>
   <div id="app" class="hidden">
     <div class="card">
-      <p class="hint">רק בעל האתר רואה את הדיווחים ואת בקשות הרשמת המורים. התלמידים לא רואים דיווחים של אחרים.</p>
+      <p class="hint">רק בעל האתר והמנהלים רואים את הדיווחים ואת בקשות הרשמת המורים. התלמידים לא רואים דיווחים של אחרים.</p>
       <div class="chips" id="cats" role="tablist" aria-label="קטגוריה">
         <button type="button" class="chip" role="tab" data-cat="all" aria-pressed="true">הכל <span class="n" id="n-all">0</span></button>
         <button type="button" class="chip" role="tab" data-cat="bugs" aria-pressed="false">דיווחי באגים <span class="n" id="n-bugs">0</span></button>
@@ -160,7 +162,7 @@
 </script>
 <script src="../js/englishia-auth.js?v=12.9"></script>
 <script src="../js/bug-report.js?v=1.5"></script>
-<script src="../js/teacher-role.js?v=1.4.5.1"></script>
+<script src="../js/teacher-role.js?v=1.4.5.2"></script>
 <script>
 (function () {
   "use strict";
@@ -179,11 +181,12 @@
       return d.toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" }) + " (שעון ישראל)";
     } catch (e) { return ""; }
   }
-  function showGate(msg, login) {
+  function showGate(msg, login, retry) {
     $("gate").classList.remove("hidden");
     $("app").classList.add("hidden");
     $("gate-msg").textContent = msg;
     $("gate-login").classList.toggle("hidden", !login);
+    if ($("gate-retry")) $("gate-retry").classList.toggle("hidden", !retry);
   }
   function showApp() {
     $("gate").classList.add("hidden");
@@ -191,7 +194,7 @@
     var u = E.user;
     $("who").textContent = u ? (u.displayName || u.username || "") : "";
   }
-  function allowed() { return !!(E && E.isOwner); }
+  function allowed() { return !!(E && (E.isOwner || E.isAdmin)); }
   function isTeacher(r) {
     if (BR && typeof BR.isTeacherSignup === "function") return BR.isTeacherSignup(r);
     return !!(r && (r.type === "teacherSignup" || r.gameId === "teacher-signup"));
@@ -310,6 +313,17 @@
         + '<button class="btn sm" data-done="' + (done ? "0" : "1") + '">' + (done ? "החזרה לפתוח" : "סימון כטופל") + "</button></div>"
         + "</div></article>";
     }).join("");
+    focusReportFromUrl();
+  }
+  function focusReportFromUrl() {
+    var id = "";
+    try { id = new URLSearchParams(location.search).get("id") || ""; } catch (e) { id = ""; }
+    if (!id) return;
+    var art = null, all = document.querySelectorAll(".report[data-id]");
+    for (var i = 0; i < all.length; i++) if (all[i].getAttribute("data-id") === id) { art = all[i]; break; }
+    if (!art) return;
+    art.classList.add("focus");
+    try { art.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) { try { art.scrollIntoView(); } catch (e2) {} }
   }
   function load() {
     $("list").textContent = "טוען…";
@@ -382,18 +396,48 @@
     });
   });
   $("lightbox").addEventListener("click", function () { $("lightbox").hidden = true; $("lightbox").querySelector("img").removeAttribute("src"); });
-  $("gate-login").onclick = function () { E.openLogin(); };
+  $("gate-login").onclick = function () { if (E.openLogin) E.openLogin(); };
+  if ($("gate-retry")) $("gate-retry").onclick = function () {
+    gate.roleStartedAt = Date.now();
+    showGate("בודק הרשאות…", false, false);
+    if (E.retryRole) E.retryRole();
+    else gate();
+  };
+  var entered = false;
+  var ROLE_WAIT_MS = 4000;
+  function roleWaitTimedOut() {
+    return (Date.now() - (gate.roleStartedAt || (gate.roleStartedAt = Date.now()))) >= ROLE_WAIT_MS;
+  }
+  function enterApp() {
+    showApp();
+    if (!entered) { entered = true; load(); }
+  }
   function gate() {
     var u = E.user;
-    if (!u) { showGate("יש להתחבר עם חשבון בעל האתר.", true); return; }
-    if (E.roleState === "loading") { showGate("בודק הרשאות…", false); return; }
-    if (!allowed()) { showGate("העמוד הזה פתוח רק לבעל האתר. לחשבון " + (u.username || "הזה") + " אין גישה לדיווחי תקלות.", !E.isOwner && !E.isAdmin); return; }
-    showApp();
-    load();
+    var rs = (E && E.roleState) || "ok";
+    var restoring = !!(E && E.restoring) && !u && !roleWaitTimedOut();
+    if (!u && restoring) { showGate("מתחבר…", false, false); return; }
+    if (!u) { showGate("יש להתחבר עם חשבון בעל האתר או מנהל.", true, false); return; }
+    /* isOwner/isAdmin stay false until Auth finishes loadStaff(). If that read
+       hangs, roleState never leaves "loading" (and a stuck Auth.restoring also
+       reports roleState "loading"). Do not spin forever. */
+    if (allowed()) { enterApp(); return; }
+    if (rs === "loading" && !roleWaitTimedOut()) { showGate("בודק הרשאות…", false, false); return; }
+    if (rs === "loading" || rs === "error") {
+      showGate("לא הצלחתי לבדוק את הרשאות הניהול. בדקו את האינטרנט ולחצו \"לנסות שוב\".", false, true);
+      return;
+    }
+    showGate("העמוד הזה פתוח לבעל האתר ולמנהלים. לחשבון " + (u.username || "הזה") + " אין גישה לדיווחי תקלות.", true, false);
   }
   E.init({ mount: false });
-  E.ready().then(gate);
+  E.ready().then(gate, gate);
   E.onChange(gate);
+  var gatePoll = setInterval(function () {
+    if (!$("gate") || $("gate").classList.contains("hidden")) { clearInterval(gatePoll); return; }
+    gate();
+  }, 1000);
+  setTimeout(function () { gate(); }, ROLE_WAIT_MS);
+  setTimeout(function () { clearInterval(gatePoll); gate(); }, 20000);
 })();
 </script>
 </body>

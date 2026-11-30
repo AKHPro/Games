@@ -156,7 +156,7 @@
 </main>
 <script src="../js/englishia-auth.js?v=12.9"></script>
 <script src="../js/bug-report.js?v=1.5"></script>
-<script src="../js/teacher-role.js?v=1.4.5.1"></script>
+<script src="../js/teacher-role.js?v=1.4.5.2"></script>
 <script>
 (function () {
   "use strict";
@@ -200,20 +200,28 @@
   function gate() {
     var u = E.user;
     var rs = E.roleState || "ok";
-    var key = u ? u.uid + "|" + u.username + "|" + u.displayName + "|" + E.isAdmin + "|" + rs + "|" + JSON.stringify(E.perms) : "-" + (E.restoring ? "r" : "");
+    var waitMs = 4000;
+    var started = gate.restoreStartedAt || (gate.restoreStartedAt = Date.now());
+    var waited = Date.now() - started;
+    var restoring = !!(E.restoring) && !u && waited < waitMs;
+    var staffKnown = !!(E.isOwner || E.isAdmin);
+    var rolePending = (rs === "loading") && !staffKnown && waited < waitMs;
+    var key = u ? u.uid + "|" + u.username + "|" + u.displayName + "|" + E.isAdmin + "|" + E.isOwner + "|" + rs + "|" + rolePending + "|" + JSON.stringify(E.perms) : "-" + (restoring ? "r" : "out");
     if (key === gateKey) return;
     gateKey = key;
     $("gate-retry").classList.add("hidden");
-    if (!u && E.restoring) { $("gate-msg").textContent = "מתחבר…"; $("gate-login").classList.add("hidden"); $("app").classList.add("hidden"); $("gate").classList.remove("hidden"); return; }
-    if (u && rs === "loading" && !(E.isAdmin && E.can("view"))) { $("gate-msg").textContent = "בודק הרשאות ניהול…"; $("gate-login").classList.add("hidden"); $("app").classList.add("hidden"); $("gate").classList.remove("hidden"); return; }
-    if (u && rs === "error" && !E.isAdmin) { $("gate-msg").textContent = "לא הצלחתי לבדוק את הרשאות הניהול, כי אין כרגע חיבור לשרת. בדקו את האינטרנט ולחצו \"לנסות שוב\"."; $("gate-login").classList.add("hidden"); $("gate-retry").classList.remove("hidden"); $("app").classList.add("hidden"); $("gate").classList.remove("hidden"); return; }
+    if (!u && restoring) { $("gate-msg").textContent = "מתחבר…"; $("gate-login").classList.add("hidden"); $("app").classList.add("hidden"); $("gate").classList.remove("hidden"); return; }
+    if (u && rolePending) { $("gate-msg").textContent = "בודק הרשאות ניהול…"; $("gate-login").classList.add("hidden"); $("app").classList.add("hidden"); $("gate").classList.remove("hidden"); return; }
+    if (u && (rs === "loading" || rs === "error") && !staffKnown) { $("gate-msg").textContent = "לא הצלחתי לבדוק את הרשאות הניהול, כי אין כרגע חיבור לשרת. בדקו את האינטרנט ולחצו \"לנסות שוב\"."; $("gate-login").classList.add("hidden"); $("gate-retry").classList.remove("hidden"); $("app").classList.add("hidden"); $("gate").classList.remove("hidden"); return; }
     if (!u) { $("gate-msg").textContent = "צריך להתחבר עם חשבון מנהל."; $("gate-login").classList.remove("hidden"); $("app").classList.add("hidden"); $("gate").classList.remove("hidden"); return; }
-    if (!E.isAdmin) { $("gate-msg").textContent = "לחשבון " + (u.username || "הזה") + " אין הרשאות ניהול (החשבון אינו חשבון מנהל)."; $("gate-login").classList.add("hidden"); $("app").classList.add("hidden"); $("gate").classList.remove("hidden"); return; }
+    if (!staffKnown) { $("gate-msg").textContent = "לחשבון " + (u.username || "הזה") + " אין הרשאות ניהול (החשבון אינו חשבון מנהל)."; $("gate-login").classList.add("hidden"); $("app").classList.add("hidden"); $("gate").classList.remove("hidden"); return; }
     $("gate").classList.add("hidden"); $("app").classList.remove("hidden");
     $("who").innerHTML = "מחובר/ת: " + esc(u.displayName) + " " + (E.isOwner ? '<span class="tag">בעל האתר</span>' : '<span class="tag mgr">מנהל</span>');
-    var on = !!E.isOwner;
+    var owner = !!E.isOwner, admin = !!(E.isOwner || E.isAdmin);
+    var tabOn = { "bugs-tab": admin, "teachers-tab": owner };
     ["bugs-tab", "teachers-tab"].forEach(function (id) {
       var bt = $(id); if (!bt) return;
+      var on = !!tabOn[id];
       bt.hidden = !on; bt.classList.toggle("hidden", !on); bt.classList.toggle("show", on);
     });
     Array.prototype.forEach.call(document.querySelectorAll("[data-need]"), function (b) { b.classList.toggle("hidden", !E.can(b.getAttribute("data-need"))); });
@@ -228,9 +236,19 @@
     if (E.can("view")) { tab("users"); if (usersState !== "loading") loadUsers(); } else if (E.can("reports")) tab("reports"); else tab("audit");
   }
   $("gate-login").onclick = function () { E.openLogin(); };
-  $("gate-retry").onclick = function () { $("gate-msg").textContent = "בודק הרשאות ניהול…"; $("gate-retry").classList.add("hidden"); E.retryRole(); };
-  // safety net: never leave "טוען…" / "בודק…" on screen forever
-  setTimeout(function () { if (!E.user && !$("gate").classList.contains("hidden") && /טוען|מתחבר/.test($("gate-msg").textContent)) { gateKey = null; gate(); } }, 15000);
+  $("gate-retry").onclick = function () { gate.restoreStartedAt = Date.now(); gateKey = null; $("gate-msg").textContent = "בודק הרשאות ניהול…"; $("gate-retry").classList.add("hidden"); if (E.retryRole) E.retryRole(); else gate(); };
+  // safety net: Auth.restoring can stay true if onAuthStateChanged never fires
+  // (englishia-auth.js 20s timeout keeps restoring=true when a session hint exists).
+  // roleState also stays "loading" while restoring is true, or while loadStaff()
+  // (admins/managers docs) never settles. Keep polling while the gate is visible;
+  // do not stop just because a user object exists.
+  var gatePoll = setInterval(function () {
+    if (!$("gate") || $("gate").classList.contains("hidden")) { clearInterval(gatePoll); return; }
+    gateKey = null;
+    gate();
+  }, 1000);
+  setTimeout(function () { gateKey = null; gate(); }, 4000);
+  setTimeout(function () { clearInterval(gatePoll); gateKey = null; gate(); }, 20000);
 
   Array.prototype.forEach.call(document.querySelectorAll("[data-tab]"), function (b) {
     b.onclick = function () { tab(b.getAttribute("data-tab")); };

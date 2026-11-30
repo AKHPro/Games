@@ -6,7 +6,7 @@
 */
 (function (global) {
   "use strict";
-  var VERSION = "1.4.5.1";
+  var VERSION = "1.4.5.2";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var TITLE = "מורה";
   var PROTECTED_RANK_UIDS = {
@@ -1250,16 +1250,16 @@
   var LS_SOUND = "englishia-sound";
   var LS_TEXT = "englishia-text-size";
   var JOIN_ALPH = "ABCDEFGHJKLMNPQRTUVWXYZ23456789";
-  var notifState = { items: [], unread: 0, unsub: null, listening: false };
+  var notifState = { items: [], unread: 0, bugCount: 0, unsub: null, listening: false };
   var shellReady = false;
 
   function injectCss144() {
-    var s = document.getElementById("eng-teacher-role-css-151") || document.getElementById("eng-teacher-role-css-145") || document.getElementById("eng-teacher-role-css-144");
+    var s = document.getElementById("eng-teacher-role-css-152") || document.getElementById("eng-teacher-role-css-151") || document.getElementById("eng-teacher-role-css-145") || document.getElementById("eng-teacher-role-css-144");
     if (!s) {
       s = document.createElement("style");
       (document.head || document.documentElement).appendChild(s);
     }
-    s.id = "eng-teacher-role-css-151";
+    s.id = "eng-teacher-role-css-152";
     /* Self-contained drawer CSS (prefix #eng-tr-shell) so page styles cannot restyle the menu. */
     var FNT = "'Segoe UI','Noto Sans Hebrew',Arial,sans-serif";
     s.textContent =
@@ -1325,6 +1325,7 @@
       + "#eng-tr-shell #eng-tr-menu .eng-tr-item.eng-tr-logout{background:#8a1c12 !important;color:#fff !important;-webkit-text-fill-color:#fff !important;box-shadow:none !important}"
       + "#eng-tr-shell #eng-tr-menu .eng-tr-item.eng-tr-logout:hover{background:#6e1510 !important}"
       + "html.eng-tr-menu-ready .eng-menu{display:none !important;visibility:hidden !important}"
+      + "html.eng-tr-auth-open #eng-tr-shell #eng-tr-header,html.eng-tr-auth-open #eng-br-btn{display:none !important;visibility:hidden !important;pointer-events:none !important}"
       + "#eng-br-dlg{z-index:2147483645 !important}"
       + "#eng-br-toast{z-index:2147483646 !important}"
       + "html.eng-tr-menu-ready .topbar .bar-inner,html.eng-tr-menu-ready body > header{padding-right:max(12px,calc(var(--eng-tr-head-w, 220px) + 12px)) !important}"
@@ -1375,25 +1376,28 @@
     return String(n);
   }
 
-  function setUnreadBadges(n) {
+  function paintOneBadge(id, n) {
+    var node = document.getElementById(id);
+    if (!node) return;
     var text = formatNotifBadge(n);
-    notifState.unread = text ? Math.max(0, Math.floor(+n || 0)) : 0;
-    var ids = ["eng-tr-ham-badge", "eng-tr-notif-badge"];
-    for (var i = 0; i < ids.length; i++) {
-      var node = document.getElementById(ids[i]);
-      if (!node) continue;
-      if (!text) {
-        if (node.classList.contains("on") || node.textContent) {
-          node.hidden = true;
-          node.classList.remove("on");
-          node.textContent = "";
-        }
-      } else if (node.textContent !== text || !node.classList.contains("on")) {
-        node.hidden = false;
-        node.classList.add("on");
-        node.textContent = text;
+    if (!text) {
+      if (node.classList.contains("on") || node.textContent) {
+        node.hidden = true;
+        node.classList.remove("on");
+        node.textContent = "";
       }
+    } else if (node.textContent !== text || !node.classList.contains("on")) {
+      node.hidden = false;
+      node.classList.add("on");
+      node.textContent = text;
     }
+  }
+  function setUnreadBadges(n) {
+    var inbox = Math.max(0, Math.floor(n == null ? countUnread(notifState.items) : (+n || 0)));
+    notifState.unread = inbox;
+    paintOneBadge("eng-tr-notif-badge", inbox);
+    /* Distinct sources: inbox (no bugs) + open bug reports on «דיווחי תקלות». */
+    paintOneBadge("eng-tr-ham-badge", inbox + openBugsBadgeCount());
   }
 
   function myProfile() {
@@ -1428,6 +1432,13 @@
     return isStaff();
   }
   function canSeeOwnerAlerts() { return isOwnerUser(); }
+  /* The admin bugs list is for the owner, and for managers (isAdmin). */
+  function canSeeBugsList() {
+    if (isOwnerUser()) return true;
+    var A = authApi();
+    try { if (A && (typeof A.isAdmin === "function" ? A.isAdmin() : A.isAdmin)) return true; } catch (e) {}
+    return false;
+  }
 
   function applySettings() {
     var size = "normal";
@@ -1511,7 +1522,6 @@
   function paintUserChip() {
     var btn = document.getElementById("eng-tr-user");
     if (!btn) return;
-    if (isAuthRestoring() && !signedInUser()) return;
     var signed = signedInUser();
     var name;
     if (signed) {
@@ -1519,6 +1529,10 @@
       name = (p.displayName || p.username || "").trim() || "החשבון שלי";
       btn.setAttribute("data-mode", "profile");
       btn.setAttribute("aria-label", "הפרופיל שלי, " + name);
+    } else if (rawAuthRestoring() && !authRestoreTimedOut()) {
+      name = "מתחבר...";
+      btn.setAttribute("data-mode", "restoring");
+      btn.setAttribute("aria-label", "מתחבר...");
     } else {
       name = "התחברות";
       btn.setAttribute("data-mode", "login");
@@ -1597,7 +1611,8 @@
         + "<h2>תפריט</h2>"
         + menuBtn("profile", "profile", "הפרופיל שלי")
         + menuBtn("notifs", "bell", "התראות", '<span id="eng-tr-notif-badge" class="eng-br-count-badge" hidden></span>')
-        + menuBtn("bugs", "bug", "דיווח על תקלה", '<span id="eng-tr-bugs-badge" class="eng-br-count-badge" data-eng-br-badge hidden></span>')
+        + menuBtn("bugs-list", "bug", "דיווחי תקלות", '<span id="eng-tr-bugs-badge" class="eng-br-count-badge" data-eng-br-badge hidden></span>')
+        + menuBtn("bugs", "bug", "דיווח על תקלה")
         + menuBtn("teachers", "ask", "בקשות מורים", '<span id="eng-tr-teachers-badge" class="eng-br-count-badge" data-eng-tr-req-badge hidden></span>')
         + menuBtn("join", "join", "הצטרפות לקבוצת לימוד")
         + menuBtn("leaderboard", "trophy", "טבלת דירוג")
@@ -1642,6 +1657,7 @@
       "request-teacher": !!(signed && !canHost() && !state.staff && !state.approved),
       leaderboard: true,
       bugs: true,
+      "bugs-list": canSeeBugsList(),
       join: true,
       settings: true,
       profile: true,
@@ -1652,15 +1668,7 @@
       var act = items[i].getAttribute("data-act");
       if (act in map) items[i].hidden = !map[act];
     }
-    var bugsLab = document.querySelector("#eng-tr-menu [data-act=bugs] .eng-tr-item-badge-wrap");
-    if (bugsLab) {
-      var label = bugsLab.childNodes[0];
-      if (label && label.nodeType === 3) label.textContent = owner ? "דיווחי תקלות" : "דיווח על תקלה";
-    }
-    if (signed && !owner) {
-      var bb = document.getElementById("eng-tr-bugs-badge");
-      if (bb) { bb.hidden = true; bb.classList.remove("on"); bb.textContent = ""; }
-    }
+    /* «דיווחי תקלות» and «דיווח על תקלה» are separate items; do not relabel. */
   }
 
   function layerEl() { return document.getElementById("eng-tr-layer"); }
@@ -1695,9 +1703,49 @@
     setUnreadBadges(notifState.unread);
   }
 
+  function authModalIsOpen() {
+    var ov = document.querySelector(".eng-ov");
+    if (ov) {
+      var st = window.getComputedStyle ? getComputedStyle(ov) : ov.style;
+      if (!ov.hidden && (!st || (st.display !== "none" && st.visibility !== "hidden"))) return true;
+    }
+    var gate = document.getElementById("eng-login-gate");
+    if (gate && !gate.hidden) {
+      var gs = window.getComputedStyle ? getComputedStyle(gate) : gate.style;
+      if (!gs || (gs.display !== "none" && gs.visibility !== "hidden")) return true;
+    }
+    return false;
+  }
+  function syncAuthModalChrome() {
+    try {
+      document.documentElement.classList.toggle("eng-tr-auth-open", authModalIsOpen());
+    } catch (e) {}
+  }
+  if (!global.__engTrAuthOvHook) {
+    global.__engTrAuthOvHook = true;
+    var ovObs = new MutationObserver(function () { syncAuthModalChrome(); });
+    function watchOv() {
+      if (document.body) ovObs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class", "style"] });
+    }
+    if (document.body) watchOv();
+    else document.addEventListener("DOMContentLoaded", watchOv);
+    document.addEventListener("click", function (e) {
+      var t = e.target;
+      if (t && t.classList && t.classList.contains("eng-ov") && t === e.target) {
+        closeAuthModals();
+        syncAuthModalChrome();
+      }
+    }, true);
+  }
+
   function closeAuthModals() {
     var A = authApi();
     try { if (A && typeof A.close === "function") A.close(); } catch (e) {}
+    try {
+      var leftover = document.querySelector(".eng-ov");
+      if (leftover && leftover.parentNode) leftover.parentNode.removeChild(leftover);
+    } catch (e2) {}
+    syncAuthModalChrome();
   }
   function openPanel(name) {
     closeAuthModals();
@@ -1766,7 +1814,8 @@
     if (act === "rename") { ev.preventDefault(); clickProfileAction("name"); return; }
     if (act === "password") { ev.preventDefault(); clickProfileAction("pass"); return; }
     if (act === "logout") { ev.preventDefault(); doLogout(); return; }
-    if (act === "bugs") { ev.preventDefault(); openBugsTarget(); return; }
+    if (act === "bugs-list") { ev.preventDefault(); openBugsList(); return; }
+    if (act === "bugs") { ev.preventDefault(); openBugsDialog(); return; }
     if (act === "teachers") { ev.preventDefault(); openTeacherRequestsList(); return; }
     if (act === "request-teacher") {
       ev.preventDefault();
@@ -1781,7 +1830,7 @@
     }
     var openList = t.getAttribute("data-open-list");
     if (openList === "teachers") { ev.preventDefault(); openTeacherRequestsList(); return; }
-    if (openList === "bugs") { ev.preventDefault(); openBugsTarget(); return; }
+    if (openList === "bugs") { ev.preventDefault(); openBugsList(t.getAttribute("data-report-id") || ""); return; }
     var nact = t.getAttribute("data-nact");
     if (nact) {
       ev.preventDefault();
@@ -1942,8 +1991,6 @@
             + "</div>";
         } else if (it.type === "teacher_request") {
           html += '<div class="eng-tr-actions"><button type="button" class="eng-tr-ok" data-open-list="teachers">פתיחת בקשות המורים</button></div>';
-        } else if (it.type === "bug_report") {
-          html += '<div class="eng-tr-actions"><button type="button" class="eng-tr-ok" data-open-list="bugs">פתיחת דיווחי התקלות</button></div>';
         }
         html += "</div>";
       }
@@ -2381,12 +2428,22 @@
 
   function countUnread(items) {
     var n = 0;
-    for (var i = 0; i < (items || []).length; i++) if (items[i] && items[i].unread) n++;
+    for (var i = 0; i < (items || []).length; i++) {
+      var it = items[i];
+      if (it && it.unread && it.type !== "bug_report") n++;
+    }
     return n;
+  }
+  function openBugsBadgeCount() {
+    var BR = global.EnglishiaBugReport;
+    try {
+      if (BR && typeof BR.openBugCount === "function") return Math.max(0, Math.floor(+BR.openBugCount() || 0));
+    } catch (e) {}
+    return Math.max(0, Math.floor(+((notifState && notifState.bugCount) || 0)));
   }
 
   function applyNotifItems(items) {
-    items = items || [];
+    items = (items || []).filter(function (it) { return it && it.type !== "bug_report"; });
     var m = mock();
     if (m && m.requests) {
       items.forEach(function (it) {
@@ -2706,13 +2763,22 @@
   }
 
 
-  function adminBugsUrl(cat) {
-    var base = "/demo/admin/bugs.html";
+  function adminBugsUrl(cat, reportId) {
+    /* Relative to teacher-role.js (same folder layout as /demo/js/ → /demo/admin/).
+       Never hard-code /Games/ or a host-absolute /demo/ root. */
+    var base = "../admin/bugs.html";
     try {
-      var p = location.pathname || "";
-      if (p.indexOf("/demo/") !== -1) base = p.slice(0, p.indexOf("/demo/") + 6) + "admin/bugs.html";
+      var sel = document.querySelector("script[src*='teacher-role.js']");
+      if (sel && sel.src) base = new URL("../admin/bugs.html", sel.src.replace(/[#?].*$/, "")).href;
+      else if (location.pathname && location.pathname.indexOf("/admin/") !== -1) base = "bugs.html";
+      else if (location.pathname && location.pathname.indexOf("/demo/") !== -1) {
+        base = location.pathname.slice(0, location.pathname.indexOf("/demo/") + 6) + "admin/bugs.html";
+      }
     } catch (e) {}
-    return base + (cat ? ("?cat=" + encodeURIComponent(cat)) : "");
+    var q = [];
+    if (cat) q.push("cat=" + encodeURIComponent(cat));
+    if (reportId) q.push("id=" + encodeURIComponent(reportId));
+    return base + (q.length ? ("?" + q.join("&")) : "");
   }
   function openTeacherRequestsList() {
     closeLayer();
@@ -2746,14 +2812,22 @@
     s.onload = function () { wait(0); };
     (document.head || document.documentElement).appendChild(s);
   }
-  function openBugsTarget() {
+  function openBugsList(reportId) {
     closeLayer();
     closeAuthModals();
-    /* Always open the report dialog (never navigate, never click the FAB:
-       the FAB routes owners to the admin list). Load bug-report.js if missing. */
+    location.href = adminBugsUrl("bugs", reportId);
+  }
+  function openBugsDialog() {
+    closeLayer();
+    closeAuthModals();
     whenBugReportReady(function (BR) {
       try { BR.open(); } catch (e) {}
     });
+  }
+  function openBugsTarget() {
+    /* Kept as a compatibility alias. The menu uses openBugsList / openBugsDialog directly. */
+    if (canSeeBugsList()) openBugsList();
+    else openBugsDialog();
   }
   function openLeaderboardSafe() {
     var A = authApi();
@@ -2787,14 +2861,23 @@
   function hookCountBridge() {
     if (hookCountBridge._on) return;
     hookCountBridge._on = true;
-    document.addEventListener("eng-br-counts", function () { loadNotifications(true); });
+    function onCounts(payload) {
+      payload = payload || {};
+      if (payload.bugs != null) notifState.bugCount = Math.max(0, Math.floor(+payload.bugs || 0));
+      loadNotifications(true).then(function () { setUnreadBadges(countUnread(notifState.items)); });
+    }
+    document.addEventListener("eng-br-counts", function (ev) { onCounts(ev && ev.detail); });
     var BR = global.EnglishiaBugReport;
     if (BR && typeof BR.onCounts === "function") {
-      BR.onCounts(function () { loadNotifications(true); });
+      BR.onCounts(function (payload) { onCounts(payload); });
     }
     if (BR && typeof BR.refreshCount === "function") {
       try { BR.refreshCount(); } catch (e) {}
     }
+    try {
+      if (BR && typeof BR.openBugCount === "function") notifState.bugCount = Math.max(0, Math.floor(+BR.openBugCount() || 0));
+    } catch (e2) {}
+    setUnreadBadges(countUnread(notifState.items));
   }
   function derivedFromReports(list) {
     list = list || [];
@@ -2804,9 +2887,11 @@
       var open = r.status ? r.status === "open" : r.handled !== true;
       if (!open) continue;
       var teacher = r.type === "teacherSignup" || r.gameId === "teacher-signup";
+      /* Bug reports belong only under «דיווחי תקלות», never in the inbox. */
+      if (!teacher) continue;
       out.push({
-        id: (teacher ? "derived-teacher-" : "derived-bug-") + (r.id || i),
-        type: teacher ? "teacher_request" : "bug_report",
+        id: "derived-teacher-" + (r.id || i),
+        type: "teacher_request",
         groupId: "",
         groupName: teacher ? "" : String(r.description || r.gameId || "").slice(0, 80),
         requestId: r.id || "",
@@ -2838,19 +2923,32 @@
   function openNotifsFromProfile() { closeAuthModals(); ensureShell(); openNotifications(); }
 
 
-    function isAuthRestoring() {
+    var restoreStartedAt = Date.now();
+    var AUTH_FALLBACK_MS = 3500;
+    function rawAuthRestoring() {
       var A = authApi();
       try { return !!(A && A.restoring); } catch (e) { return false; }
     }
-    function afterAuthReady() {
-      if (isAuthRestoring()) return;
-      injectCss144();
-      ensureShell();
-      refreshMenuItems();
-      hookProfileJoin();
-      hookCountBridge();
-      try { document.documentElement.classList.add("eng-tr-menu-ready"); } catch (e) {}
-      paintUserChip();
+    function authRestoreTimedOut() {
+      return (Date.now() - restoreStartedAt) >= AUTH_FALLBACK_MS;
+    }
+    /* For UI: treat a stuck restore as finished so the old «מתחבר...» header is never left up. */
+    function isAuthRestoring() {
+      if (authRestoreTimedOut()) return false;
+      return rawAuthRestoring();
+    }
+    function afterAuthReady(force) {
+      try {
+        if (!force && isAuthRestoring()) return;
+        injectCss144();
+        ensureShell();
+        refreshMenuItems();
+        hookProfileJoin();
+        hookCountBridge();
+        try { document.documentElement.classList.add("eng-tr-menu-ready"); } catch (e) {}
+        paintUserChip();
+        syncAuthModalChrome();
+      } catch (e) { try { console.warn("englishia teacher-role ready", e); } catch (e2) {} }
     }
     function start() {
     injectCss();
@@ -2915,22 +3013,41 @@
     }, true);
     var A = authApi();
     function go() {
-      if (isAuthRestoring()) return;
-      afterAuthReady();
-      loadRole().then(function () {
-        afterAuthReady();
-        listenNotifications();
-      }, function () {
-        afterAuthReady();
-      });
+      try {
+        /* Always put the shared shell up. Never wait on teacher-role Firestore
+           reads, and never stay hidden just because Auth.restoring is stuck. */
+        afterAuthReady(true);
+        if (rawAuthRestoring() && !authRestoreTimedOut()) return;
+        loadRole().then(function () {
+          afterAuthReady(true);
+          try { listenNotifications(); } catch (e) {}
+        }, function () {
+          afterAuthReady(true);
+        }).catch(function (e) {
+          try { console.warn("englishia teacher-role role", e); } catch (e2) {}
+          afterAuthReady(true);
+        });
+      } catch (e) {
+        try { console.warn("englishia teacher-role go", e); } catch (e2) {}
+        try { afterAuthReady(true); } catch (e3) {}
+      }
     }
     if (A && typeof A.ready === "function") {
-      A.ready().then(go, go);
-      if (typeof A.onChange === "function") A.onChange(go);
+      try { A.ready().then(go, go); } catch (e) { go(); }
+      try { if (typeof A.onChange === "function") A.onChange(go); } catch (e2) {}
     } else {
       go();
     }
-    [50, 200, 600, 1200, 2000].forEach(function (ms) { setTimeout(function () { applyHostClass(); }, ms); });
+    [50, 200, 600, 1200, 2000, 3500, 6000, 10000].forEach(function (ms) {
+      setTimeout(function () { try { applyHostClass(); go(); } catch (e) {} }, ms);
+    });
+    if (!global.__engTrPageshow) {
+      global.__engTrPageshow = true;
+      window.addEventListener("pageshow", function () { try { go(); syncAuthModalChrome(); } catch (e) {} });
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden) try { go(); } catch (e) {}
+      });
+    }
   }
 
   var started = false;

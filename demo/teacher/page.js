@@ -1051,6 +1051,10 @@
     else decide();
     if (A.onChange) A.onChange(decide);
     if (T.onChange) T.onChange(function () { if ($("app") && !$("app").classList.contains("hidden")) return; decide(); });
+    setTimeout(function () {
+      var msg = $("gate-msg") && $("gate-msg").textContent;
+      if ($("app") && $("app").classList.contains("hidden") && /טוען|מתחבר/.test(msg || "")) decide();
+    }, 4000);
     return true;
   }
   if (!bootPage()) {
