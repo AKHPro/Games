@@ -6,7 +6,7 @@
 */
 (function (global) {
   "use strict";
-  var VERSION = "1.4.5";
+  var VERSION = "1.4.5.1";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var TITLE = "מורה";
   var PROTECTED_RANK_UIDS = {
@@ -1254,12 +1254,12 @@
   var shellReady = false;
 
   function injectCss144() {
-    var s = document.getElementById("eng-teacher-role-css-145") || document.getElementById("eng-teacher-role-css-144");
+    var s = document.getElementById("eng-teacher-role-css-151") || document.getElementById("eng-teacher-role-css-145") || document.getElementById("eng-teacher-role-css-144");
     if (!s) {
       s = document.createElement("style");
       (document.head || document.documentElement).appendChild(s);
     }
-    s.id = "eng-teacher-role-css-145";
+    s.id = "eng-teacher-role-css-151";
     /* Self-contained drawer CSS (prefix #eng-tr-shell) so page styles cannot restyle the menu. */
     var FNT = "'Segoe UI','Noto Sans Hebrew',Arial,sans-serif";
     s.textContent =
@@ -1268,8 +1268,24 @@
       + "#eng-tr-shell *,#eng-tr-shell *::before,#eng-tr-shell *::after{box-sizing:border-box !important;}"
       + "#eng-tr-shell button,#eng-tr-shell a,#eng-tr-shell input,#eng-tr-shell h2,#eng-tr-shell p,#eng-tr-shell span,#eng-tr-shell nav,#eng-tr-shell div{"
       + "font-family:" + FNT + " !important;letter-spacing:normal !important;text-transform:none !important;}"
-      + "#eng-tr-shell #eng-tr-ham{all:unset;position:fixed !important;top:max(10px,env(safe-area-inset-top,0px)) !important;right:max(10px,env(safe-area-inset-right,0px)) !important;left:auto !important;bottom:auto !important;"
-      + "z-index:2147484000 !important;width:48px !important;height:48px !important;min-width:48px !important;min-height:48px !important;"
+      + "#eng-tr-shell #eng-tr-header{all:unset;position:fixed !important;top:max(10px,env(safe-area-inset-top,0px)) !important;right:max(10px,env(safe-area-inset-right,0px)) !important;left:auto !important;bottom:auto !important;"
+      + "z-index:2147483500 !important;display:flex !important;flex-direction:row !important;align-items:center !important;gap:8px !important;"
+      + "direction:rtl !important;max-width:calc(100vw - 16px) !important;pointer-events:none !important;margin:0 !important;padding:0 !important;border:0 !important;background:transparent !important}"
+      + "#eng-tr-shell #eng-tr-header > *{pointer-events:auto !important}"
+      + "#eng-tr-shell #eng-tr-user{all:unset;position:relative !important;box-sizing:border-box !important;height:48px !important;min-height:48px !important;max-height:48px !important;"
+      + "max-width:min(240px,calc(100vw - 80px)) !important;padding:0 14px 0 12px !important;margin:0 !important;border:0 !important;border-radius:14px !important;cursor:pointer !important;"
+      + "background:rgba(28,22,18,.94) !important;color:#fff !important;-webkit-text-fill-color:#fff !important;"
+      + "box-shadow:0 2px 10px rgba(0,0,0,.35) !important;display:inline-flex !important;align-items:center !important;justify-content:flex-start !important;gap:8px !important;"
+      + "font:700 18px/1.2 " + FNT + " !important;letter-spacing:normal !important;text-transform:none !important;direction:rtl !important;text-align:right !important;"
+      + "overflow:hidden !important;white-space:nowrap !important;-webkit-tap-highlight-color:transparent !important;touch-action:manipulation !important;user-select:none !important;"
+      + "-webkit-appearance:none !important;appearance:none !important}"
+      + "#eng-tr-shell #eng-tr-user:hover,#eng-tr-shell #eng-tr-user:focus-visible{background:#1c1612 !important;outline:2px solid #ffd43b !important;outline-offset:2px !important}"
+      + "#eng-tr-shell #eng-tr-user .eng-tr-user-ico{flex:none !important;display:inline-flex !important;align-items:center !important;justify-content:center !important;width:24px !important;height:24px !important}"
+      + "#eng-tr-shell #eng-tr-user .eng-tr-user-ico svg,#eng-tr-shell #eng-tr-user .eng-tr-user-ico img{width:22px !important;height:22px !important;display:block !important;pointer-events:none !important}"
+      + "#eng-tr-shell #eng-tr-user .eng-tr-user-name{overflow:hidden !important;text-overflow:ellipsis !important;white-space:nowrap !important;min-width:0 !important;flex:1 1 auto !important;color:#fff !important;-webkit-text-fill-color:#fff !important;font:inherit !important}"
+      + "@media (max-width:430px){#eng-tr-shell #eng-tr-user{font:700 16px/1.2 " + FNT + " !important;padding:0 10px 0 8px !important;max-width:min(168px,calc(100vw - 80px)) !important}}"
+      + "#eng-tr-shell #eng-tr-ham{all:unset;position:relative !important;top:auto !important;right:auto !important;left:auto !important;bottom:auto !important;"
+      + "z-index:2 !important;width:48px !important;height:48px !important;min-width:48px !important;min-height:48px !important;"
       + "padding:0 !important;margin:0 !important;border:0 !important;border-radius:14px !important;cursor:pointer !important;"
       + "background:rgba(28,22,18,.94) !important;color:#fff !important;-webkit-text-fill-color:#fff !important;"
       + "box-shadow:0 2px 10px rgba(0,0,0,.35) !important;display:flex !important;align-items:center !important;justify-content:center !important;"
@@ -1286,7 +1302,7 @@
       + "#eng-tr-shell #eng-tr-ham .eng-br-count-badge.on,#eng-tr-shell #eng-tr-menu .eng-br-count-badge.on{display:inline-block !important}"
       + "#eng-tr-shell #eng-tr-menu .eng-tr-item-badge-wrap{position:relative !important;display:inline-flex !important;align-items:center !important;gap:10px !important;color:inherit !important;font:inherit !important}"
       + "#eng-tr-shell #eng-tr-menu .eng-br-count-badge{top:-8px !important;left:auto !important;right:-18px !important}"
-      + "#eng-tr-shell #eng-tr-layer{position:fixed !important;inset:0 !important;z-index:2147484100 !important;display:none !important;margin:0 !important;padding:0 !important}"
+      + "#eng-tr-shell #eng-tr-layer{position:fixed !important;inset:0 !important;z-index:2147483600 !important;display:none !important;margin:0 !important;padding:0 !important}"
       + "#eng-tr-shell #eng-tr-layer.open{display:block !important}"
       + "#eng-tr-shell #eng-tr-backdrop{position:absolute !important;inset:0 !important;background:rgba(8,8,10,.55) !important;margin:0 !important;border:0 !important}"
       + "#eng-tr-shell #eng-tr-menu{all:unset;position:absolute !important;top:0 !important;right:0 !important;bottom:0 !important;left:auto !important;"
@@ -1308,7 +1324,10 @@
       + "#eng-tr-shell #eng-tr-menu .eng-tr-item svg{width:26px !important;height:26px !important;flex:none !important;display:block !important;pointer-events:none !important}"
       + "#eng-tr-shell #eng-tr-menu .eng-tr-item.eng-tr-logout{background:#8a1c12 !important;color:#fff !important;-webkit-text-fill-color:#fff !important;box-shadow:none !important}"
       + "#eng-tr-shell #eng-tr-menu .eng-tr-item.eng-tr-logout:hover{background:#6e1510 !important}"
-      + "html.eng-tr-menu-ready .eng-menu,html.eng-tr-menu-ready #eng-br-btn,html.eng-tr-menu-ready #eng-br-root{display:none !important;visibility:hidden !important}"
+      + "html.eng-tr-menu-ready .eng-menu{display:none !important;visibility:hidden !important}"
+      + "#eng-br-dlg{z-index:2147483645 !important}"
+      + "#eng-br-toast{z-index:2147483646 !important}"
+      + "html.eng-tr-menu-ready .topbar .bar-inner,html.eng-tr-menu-ready body > header{padding-right:max(12px,calc(var(--eng-tr-head-w, 220px) + 12px)) !important}"
       + ".eng-box.eng-tr-profile-info .eng-row,[data-eng-profile-actions],"
       + ".eng-box.eng-tr-profile-info [data-eng='lb'],"
       + ".eng-box.eng-tr-profile-info [data-eng='name'],"
@@ -1471,6 +1490,90 @@
     return "/demo/admin/";
   }
 
+  function userRankOrProfileIcon(signed) {
+    if (signed) {
+      try {
+        var A = authApi();
+        var R = A && A.ranks;
+        var r = R && typeof R.mine === "function" ? R.mine() : null;
+        if (r && r.tier && typeof R.symbol === "function") {
+          var html = R.symbol(r.tier, r.level, 22, r.icon);
+          if (html) return html;
+        }
+        if (r && typeof R.chip === "function") {
+          var chip = R.chip(r, 22);
+          if (chip) return chip;
+        }
+      } catch (e) {}
+    }
+    return menuIco("profile");
+  }
+  function paintUserChip() {
+    var btn = document.getElementById("eng-tr-user");
+    if (!btn) return;
+    if (isAuthRestoring() && !signedInUser()) return;
+    var signed = signedInUser();
+    var name;
+    if (signed) {
+      var p = myProfile();
+      name = (p.displayName || p.username || "").trim() || "החשבון שלי";
+      btn.setAttribute("data-mode", "profile");
+      btn.setAttribute("aria-label", "הפרופיל שלי, " + name);
+    } else {
+      name = "התחברות";
+      btn.setAttribute("data-mode", "login");
+      btn.setAttribute("aria-label", "התחברות");
+    }
+    btn.innerHTML = '<span class="eng-tr-user-ico" aria-hidden="true">' + userRankOrProfileIcon(signed) + "</span>"
+      + '<span class="eng-tr-user-name">' + escapeHtml(name) + "</span>";
+    try { paintBookIcons(btn); } catch (e) {}
+    var wrap = document.getElementById("eng-tr-header");
+    if (wrap) {
+      var w = Math.ceil(wrap.getBoundingClientRect().width || 0);
+      if (w) {
+        try { document.documentElement.style.setProperty("--eng-tr-head-w", w + "px"); } catch (e) {}
+      }
+    }
+  }
+  function openUserFromHeader() {
+    closeLayer();
+    closeAuthModals();
+    var A = authApi();
+    if (signedInUser()) {
+      if (A && typeof A.openProfile === "function") A.openProfile();
+    } else if (A && typeof A.openLogin === "function") A.openLogin();
+  }
+  function ensureHeaderCluster(root) {
+    root = root || document.getElementById(SHELL_ID);
+    if (!root) return;
+    var ham = document.getElementById("eng-tr-ham");
+    if (!ham) return;
+    var wrap = document.getElementById("eng-tr-header");
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.id = "eng-tr-header";
+      ham.parentNode.insertBefore(wrap, ham);
+      wrap.appendChild(ham);
+    } else if (ham.parentNode !== wrap) {
+      wrap.insertBefore(ham, wrap.firstChild);
+    }
+    var user = document.getElementById("eng-tr-user");
+    if (!user) {
+      user = document.createElement("button");
+      user.type = "button";
+      user.id = "eng-tr-user";
+      user.setAttribute("aria-label", "התחברות");
+      wrap.appendChild(user);
+    } else if (user.parentNode !== wrap) {
+      wrap.appendChild(user);
+    }
+    /* ham first in RTL row = right edge; user chip sits to its left */
+    if (wrap.firstChild !== ham) wrap.insertBefore(ham, wrap.firstChild);
+    if (user.previousSibling !== ham) wrap.appendChild(user);
+    paintUserChip();
+  }
+
+
   function ensureShell() {
     injectCss144();
     applySettings();
@@ -1481,10 +1584,13 @@
       root.setAttribute("lang", "he");
       root.dir = "rtl";
       root.innerHTML =
-        '<button type="button" id="eng-tr-ham" aria-label="תפריט" aria-expanded="false" aria-haspopup="true">'
+        '<div id="eng-tr-header">'
+        + '<button type="button" id="eng-tr-ham" aria-label="תפריט" aria-expanded="false" aria-haspopup="true">'
         + hamSvg()
         + '<span id="eng-tr-ham-badge" class="eng-br-count-badge" hidden></span>'
         + "</button>"
+        + '<button type="button" id="eng-tr-user" aria-label="התחברות"></button>'
+        + "</div>"
         + '<div id="eng-tr-layer" hidden>'
         + '<div id="eng-tr-backdrop"></div>'
         + '<nav id="eng-tr-menu" aria-label="תפריט">'
@@ -1516,8 +1622,10 @@
         });
       }
     }
+    ensureHeaderCluster(root);
     refreshMenuItems();
     setUnreadBadges(notifState.unread);
+    paintUserChip();
     shellReady = true;
   }
 
@@ -1606,8 +1714,13 @@
   }
 
   function onShellClick(ev) {
-    var t = ev.target && ev.target.closest && ev.target.closest("[data-act], #eng-tr-ham, #eng-tr-backdrop, .eng-tr-close, [data-nact], [data-open-list], [data-set], [data-join-go]");
+    var t = ev.target && ev.target.closest && ev.target.closest("[data-act], #eng-tr-ham, #eng-tr-user, #eng-tr-backdrop, .eng-tr-close, [data-nact], [data-open-list], [data-set], [data-join-go]");
     if (!t) return;
+    if (t.id === "eng-tr-user") {
+      ev.preventDefault();
+      openUserFromHeader();
+      return;
+    }
     if (t.id === "eng-tr-ham") {
       ev.preventDefault();
       var layer = layerEl();
@@ -2605,11 +2718,42 @@
     closeLayer();
     location.href = adminBugsUrl("teachers");
   }
+  function bugReportSrc() {
+    var sel = document.querySelector("script[src*='bug-report.js']") || document.querySelector("script[src*='teacher-role.js']");
+    if (sel && sel.src) {
+      try { return new URL("bug-report.js", sel.src.replace(/[#?].*$/, "")).href; } catch (e) {}
+    }
+    try {
+      var p = location.pathname || "";
+      var i = p.indexOf("/demo/");
+      if (i !== -1) return p.slice(0, i + 6) + "js/bug-report.js";
+    } catch (e) {}
+    return "js/bug-report.js";
+  }
+  function whenBugReportReady(cb) {
+    var BR = global.EnglishiaBugReport;
+    if (BR && typeof BR.open === "function") { cb(BR); return; }
+    function wait(n) {
+      n = n || 0;
+      var B = global.EnglishiaBugReport;
+      if (B && typeof B.open === "function") { cb(B); return; }
+      if (n > 40) return;
+      setTimeout(function () { wait(n + 1); }, 50);
+    }
+    if (document.querySelector("script[src*='bug-report.js']")) { wait(0); return; }
+    var s = document.createElement("script");
+    s.src = bugReportSrc();
+    s.onload = function () { wait(0); };
+    (document.head || document.documentElement).appendChild(s);
+  }
   function openBugsTarget() {
     closeLayer();
-    if (isOwnerUser()) { location.href = adminBugsUrl("bugs"); return; }
-    var BR = global.EnglishiaBugReport;
-    if (BR && typeof BR.open === "function") BR.open();
+    closeAuthModals();
+    /* Always open the report dialog (never navigate, never click the FAB:
+       the FAB routes owners to the admin list). Load bug-report.js if missing. */
+    whenBugReportReady(function (BR) {
+      try { BR.open(); } catch (e) {}
+    });
   }
   function openLeaderboardSafe() {
     var A = authApi();
@@ -2706,6 +2850,7 @@
       hookProfileJoin();
       hookCountBridge();
       try { document.documentElement.classList.add("eng-tr-menu-ready"); } catch (e) {}
+      paintUserChip();
     }
     function start() {
     injectCss();
@@ -2738,6 +2883,10 @@
     });
     if (document.body) obs.observe(document.body, { childList: true, subtree: true });
     else document.addEventListener("DOMContentLoaded", function () { obs.observe(document.body, { childList: true, subtree: true }); });
+    if (!global.__engTrUserResize) {
+      global.__engTrUserResize = true;
+      window.addEventListener("resize", function () { try { paintUserChip(); } catch (e) {} });
+    }
     document.addEventListener("click", function (ev) {
       var req = ev.target && ev.target.closest && ev.target.closest(".eng-tr-request");
       if (req) {
@@ -3039,6 +3188,7 @@
     setUnreadBadges: setUnreadBadges,
     errHeb: errHeb,
     paintBookIcons: paintBookIcons,
+    paintUserChip: paintUserChip,
     hookRankDisplays: hookRankDisplays,
     paintAdminUser: paintAdminUser,
     applyHostGates: applyHostGates,
