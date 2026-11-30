@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>מילה קווסט – המסע הגדול בעקבות המילים</title>
 <script src="../js/englishia-lang.js?v=1.0"></script>
-<script src="../js/bug-report.js?v=1.5" data-game="mila-quest" data-version="12.4.4"></script>
+<script src="../js/bug-report.js?v=1.5" data-game="mila-quest" data-version="12.4.5"></script>
 <script src="../js/login-gate.js?v=1.1" data-game="mila-quest"></script>
 <script src="../js/teacher-role.js?v=1.4.7" data-game="mila-quest"></script>
 <link rel="icon" href="data:,">
@@ -323,6 +323,31 @@ html.portrait .track-bar{bottom:max(12px,env(safe-area-inset-bottom))}
 #s-title .eng-menu{display:none!important}
 body[data-ui="hud"] #mq-account,body[data-ui="s-load"] #mq-account{display:none}
 body.set-open #mq-account{display:flex}
+/* v12.4.5: when the shared teacher-role shell (name pill + hamburger) is present,
+   hide this game's own account button on every screen (title, settings, shop,
+   developer panel, in-level). It used to sit at the same top-right corner and
+   show through behind «Amir ★». The shell already has a flex row with a gap. */
+html.mq-tr-shell #mq-account,
+html.mq-tr-shell body.set-open #mq-account,
+html.mq-tr-shell body[data-ui="hud"] #mq-account,
+html.mq-tr-shell body[data-ui="s-load"] #mq-account,
+html.mq-tr-shell body.shop-open #mq-account,
+body:has(#eng-tr-shell) #mq-account,
+body:has(#eng-tr-shell).set-open #mq-account {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+html.mq-tr-shell #eng-tr-shell #eng-tr-header,
+body:has(#eng-tr-shell) #eng-tr-shell #eng-tr-header {
+  gap: 10px !important;
+}
+html.mq-tr-shell #dev-panel,
+body:has(#eng-tr-shell) #dev-panel {
+  padding-top: calc(max(14px, env(safe-area-inset-top, 0px)) + 70px);
+  align-items: flex-start;
+}
+
 html.short #mq-account-btn,html.portrait #mq-account-btn{font-size:16px;padding:7px 12px}
 html.short #s-settings,html.portrait #s-settings{padding-top:62px}
 html.short .map-top{padding-right:calc(env(safe-area-inset-right) + 180px)}
@@ -608,6 +633,23 @@ html.short .shop-desc{display:none}
   </button>
   <div id="mq-account-menu" class="mq-account-menu hidden" hidden role="menu" aria-label="תפריט חשבון"></div>
 </div>
+
+<script>
+/* v12.4.5: mark when the shared header shell is on the page so CSS can hide
+   #mq-account in every UI state, including the developer panel. */
+(function () {
+  function sync() {
+    var on = !!document.getElementById("eng-tr-shell");
+    document.documentElement.classList.toggle("mq-tr-shell", on);
+  }
+  sync();
+  try {
+    new MutationObserver(sync).observe(document.documentElement, { childList: true, subtree: true });
+  } catch (e) {}
+  [0, 50, 200, 600, 1200, 2500].forEach(function (ms) { setTimeout(sync, ms); });
+})();
+</script>
+
 <div class="ui">
 
   <section id="s-load" class="center">
@@ -802,7 +844,7 @@ html.short .shop-desc{display:none}
 <div id="mq-credit" style="position:fixed;left:0;right:0;bottom:4px;text-align:center;font:600 12px/1.2 system-ui,sans-serif;color:rgba(255,255,255,.75);text-shadow:0 1px 2px rgba(0,0,0,.6);pointer-events:none;z-index:3;direction:ltr"></div>
 <script>
 (function(){var demo=/\/demo\//.test(location.pathname);
-var V="12.4.4";var el=document.getElementById("mq-credit");
+var V="12.4.5";var el=document.getElementById("mq-credit");
 var l1=document.createElement("div");l1.textContent="\u00A9 2026 Amir \u00B7 Englishia \u00B7 All rights reserved \u00B7 "+(demo?"Demo version "+V:"Version "+V);
 var l2=document.createElement("div");l2.dir="rtl";l2.textContent="\u00A9 2026 \u05D0\u05DE\u05D9\u05E8 \u00B7 \u05D0\u05D9\u05E0\u05D2\u05DC\u05D9\u05E9\u05D9\u05D4 \u00B7 \u05DB\u05DC \u05D4\u05D6\u05DB\u05D5\u05D9\u05D5\u05EA \u05E9\u05DE\u05D5\u05E8\u05D5\u05EA \u00B7 "+(demo?"\u05D2\u05E8\u05E1\u05EA \u05D3\u05DE\u05D5 "+V:"\u05D2\u05E8\u05E1\u05D4 "+V);
 el.appendChild(l1);el.appendChild(l2);})();
