@@ -1,4 +1,4 @@
-/* Englishia teacher-role 1.2
+/* Englishia teacher-role 1.3
    Approved-teacher permissions (class/host mode, teacher page, אשר grants the role).
    Does not modify englishia-auth.js. Owner/managers always can host.
    Until Amir approves, a teacher registrant has regular player permissions only.
@@ -6,7 +6,7 @@
 */
 (function (global) {
   "use strict";
-  var VERSION = "1.2";
+  var VERSION = "1.3";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var TITLE = "מורה";
   var state = {
@@ -265,7 +265,14 @@
           state.myTeachers.map(function (t) { return "<li>" + escapeHtml(t.name || t.uid) + "</li>"; }).join("") +
           "</ul></div>";
       }
-      hold.innerHTML = html + (canHost() && !box.querySelector("a.eng-tr-link") ? link : (canHost() ? link : "")) + extra;
+      /* 1.3: write only when the content changes. Rewriting innerHTML on every
+         body mutation re-triggered this observer forever and froze the page
+         as soon as the profile / admin box opened. */
+      var next = html + (canHost() ? link : "") + extra;
+      if (hold._engTrHtml !== next) {
+        hold._engTrHtml = next;
+        hold.innerHTML = next;
+      }
     }
     for (var i = 0; i < boxes.length; i++) put(boxes[i], true);
   }
@@ -730,6 +737,13 @@
     injectCss();
     applyHostClass();
     var obs = new MutationObserver(function (muts) {
+      /* ignore mutations that happen only inside our own slot */
+      var outside = false;
+      for (var mi = 0; mi < muts.length; mi++) {
+        var t = muts[mi].target;
+        if (!(t && t.closest && t.closest(".eng-tr-slot"))) { outside = true; break; }
+      }
+      if (!outside) return;
       applyHostGates(document);
       paintMenuExtras();
       injectAdminTeachers();
