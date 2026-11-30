@@ -1,4 +1,4 @@
-/* Englishia teacher-role 1.4
+/* Englishia teacher-role 1.4.1
    Approved-teacher permissions (class/host mode, teacher page, אשר grants the role).
    Does not modify englishia-auth.js. Owner/managers always can host.
    Until Amir approves, a teacher registrant has regular player permissions only.
@@ -6,7 +6,7 @@
 */
 (function (global) {
   "use strict";
-  var VERSION = "1.4";
+  var VERSION = "1.4.1";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var TITLE = "מורה";
   var PROTECTED_RANK_UIDS = {
@@ -776,6 +776,29 @@
     });
   }
 
+  function listDirectory() {
+    var m = mock();
+    function strip(s) {
+      return { uid: s.uid, displayName: s.displayName || s.name || "", username: s.username || "" };
+    }
+    if (m && m.directory) return Promise.resolve(m.directory.map(strip));
+    if (m && m.search) return Promise.resolve((m.search("") || []).map(strip));
+    return fb().then(function (ctx) {
+      if (!ctx) return [];
+      return ctx.F.getDocs(ctx.F.collection(ctx.db, "userDirectory")).then(function (snap) {
+        var out = [];
+        snap.forEach(function (s) {
+          var d = s.data() || {};
+          out.push({ uid: s.id, displayName: d.displayName || "", username: d.username || "" });
+        });
+        out.sort(function (a, b) {
+          return String(a.displayName || a.username || "").localeCompare(String(b.displayName || b.username || ""), "he");
+        });
+        return out;
+      });
+    }).catch(function (e) { return Promise.reject(tagErr(e)); });
+  }
+
   function loadTeachersOf(studentUid) {
     var m = mock();
     if (m && m.teachersOf) return Promise.resolve(m.teachersOf(studentUid) || []);
@@ -1143,6 +1166,7 @@
     renameGroup: renameGroup,
     deleteGroup: deleteGroup,
     searchDirectory: searchDirectory,
+    listDirectory: listDirectory,
     loadTeachersOf: loadTeachersOf,
     listApprovedTeachers: listApprovedTeachers,
     addCoTeacher: addCoTeacher,

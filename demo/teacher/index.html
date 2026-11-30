@@ -31,6 +31,10 @@
   input[type=text]:focus,input[type=search]:focus{outline:none;border-color:var(--orange)}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .search-wrap{position:relative;margin:10px 0}
+  #g-student-list{max-height:360px;overflow:auto;border:3px solid var(--line);border-radius:14px;background:#fff;margin-top:8px}
+  #g-student-list .list-card{margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0}
+  #g-student-list .list-card:last-child{border-bottom:0}
+  #g-student-list .in-group{color:var(--ok);font-weight:800;font-size:18px}
   #eng-tr-co-suggest{position:absolute;right:0;left:0;top:100%;z-index:40;background:#fff;border:3px solid #d9c9a8;border-top:0;border-radius:0 0 14px 14px;max-height:280px;overflow:auto;margin:0;padding:0;list-style:none}
   #g-coteachers-wrap{margin-top:22px}
   #g-coteachers-wrap h3{margin:16px 0 6px}
@@ -101,10 +105,10 @@
         </div>
       </div>
       <h3>הוספת תלמיד/ה</h3>
-      <p class="hint">הקלידו לפחות שני תווים. מוצגים רק שם התצוגה ושם המשתמש.</p>
-      <div class="search-wrap">
-        <input type="search" id="g-search" maxlength="20" placeholder="חיפוש לפי שם או שם משתמש" autocomplete="off" aria-autocomplete="list" aria-controls="eng-tr-suggest">
-        <ul id="eng-tr-suggest" hidden></ul>
+      <p class="hint" id="g-search-hint">הרשימה המלאה מופיעה מיד, וההקלדה מסננת אותה. מוצגים רק שם התצוגה ושם המשתמש.</p>
+      <div class="search-wrap" id="g-search-wrap">
+        <input type="search" id="g-search" maxlength="20" placeholder="סינון לפי שם או שם משתמש" autocomplete="off" aria-controls="g-student-list">
+        <div id="g-student-list" role="list"></div>
       </div>
       <div id="g-members">טוען…</div>
       <div id="g-coteachers-wrap">
@@ -121,9 +125,9 @@
     <p id="msg" role="status"></p>
   </div>
 </main>
-<footer>Englishia · Amir Khoury · Demo version 1.4 · דף המורה. <span lang="he">גרסת ניסיון · ניהול תלמידים וקבוצות לימוד.</span></footer>
+<footer>Englishia · Amir Khoury · Demo version 1.4.1 · דף המורה. <span lang="he">גרסת ניסיון · ניהול תלמידים וקבוצות לימוד.</span></footer>
 <script src="../js/englishia-auth.js?v=12.9"></script>
-<script src="../js/teacher-role.js?v=1.4"></script>
-<script src="page.js?v=1.4"></script>
+<script src="../js/teacher-role.js?v=1.4.1"></script>
+<script src="page.js?v=1.4.1"></script>
 </body>
 </html>
