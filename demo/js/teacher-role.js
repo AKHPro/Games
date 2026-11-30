@@ -6,7 +6,7 @@
 */
 (function (global) {
   "use strict";
-  var VERSION = "1.4.4";
+  var VERSION = "1.4.4.1";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var TITLE = "מורה";
   var PROTECTED_RANK_UIDS = {
@@ -2301,26 +2301,39 @@
   function openNotifsFromProfile() { ensureShell(); openNotifications(); }
 
 
+    function isAuthRestoring() {
+      var A = authApi();
+      try { return !!(A && A.restoring); } catch (e) { return false; }
+    }
+    function afterAuthReady() {
+      if (isAuthRestoring()) return;
+      injectCss144();
+      ensureShell();
+      refreshMenuItems();
+      hookProfileJoin();
+    }
     function start() {
     injectCss();
-    injectCss144();
-    ensureShell();
-    hookProfileJoin();
     hookRankDisplays();
     applyHostClass();
     paintBookIcons(document);
     var obsTimer = 0;
     var obs = new MutationObserver(function (muts) {
+      /* Do not touch the DOM while Auth is still restoring the session
+         (the header button shows «מתחבר...»). 1.4.4 injected the hamburger
+         immediately and could fight renderMenus on iPhone. */
+      if (isAuthRestoring()) return;
       /* ignore mutations that happen only inside our own slot */
       var outside = false;
       for (var mi = 0; mi < muts.length; mi++) {
         var t = muts[mi].target;
-        if (!(t && t.closest && (t.closest(".eng-tr-slot") || t.closest(".eng-tr-admin-teachers") || t.closest("#eng-tr-shell") || t.id === "eng-tr-shell" || t.closest("#eng-tr-profile-join")))) { outside = true; break; }
+        if (!(t && t.closest && (t.closest(".eng-tr-slot") || t.closest(".eng-tr-admin-teachers") || t.closest("#eng-tr-shell") || t.id === "eng-tr-shell" || t.closest("#eng-tr-profile-join") || t.closest("#eng-br-root") || t.closest("#eng-login-gate")))) { outside = true; break; }
       }
       if (!outside) return;
       if (obsTimer) return;
       obsTimer = setTimeout(function () {
         obsTimer = 0;
+        if (isAuthRestoring()) return;
         applyHostGates(document);
         paintMenuExtras();
         hookRankDisplays();
@@ -2358,14 +2371,13 @@
     }, true);
     var A = authApi();
     function go() {
+      if (isAuthRestoring()) return;
+      afterAuthReady();
       loadRole().then(function () {
-        ensureShell();
-        refreshMenuItems();
-        hookProfileJoin();
+        afterAuthReady();
         listenNotifications();
       }, function () {
-        ensureShell();
-        refreshMenuItems();
+        afterAuthReady();
       });
     }
     if (A && typeof A.ready === "function") {
@@ -2378,7 +2390,7 @@
   }
 
   var started = false;
-  function boot() { if (started) return; started = true; start(); }
+  function boot() { if (started) return; started = true; try { start(); } catch (e) { console.warn("englishia teacher-role", e); } }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 
