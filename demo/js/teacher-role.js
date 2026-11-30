@@ -6,7 +6,7 @@
 */
 (function (global) {
   "use strict";
-  var VERSION = "1.4.5.2";
+  var VERSION = "1.4.5.3";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var TITLE = "מורה";
   var PROTECTED_RANK_UIDS = {
@@ -359,8 +359,68 @@
     });
   }
 
+  /* Firestore in this file talks to the same "englishia" app as Auth, but it
+     used the raw SDK: no timeout, no retry, no connection kick. Auth only
+     guards its own getDoc/getDocs. On iPhone Safari the long-polling channel
+     can drop and a single setDoc/getDoc then fails with code "unavailable"
+     ("אין חיבור לשרת כרגע. נסו שוב. (unavailable)"). That is what «הפוך למורה»
+     hit: setDoc(teachers/{uid}) + getDoc/setDoc(teacherRequests/{uid}), not a
+     Cloud Function and not a rules denial (those come back as permission-denied). */
+  var fbCache = null, fbLoading = null, fsKickAt = 0;
+  var FS_READ_MS = 9000, FS_WRITE_MS = 12000, FS_TRIES = 3;
+  function fsNetErr(e) {
+    var c = e && e.code;
+    return c === "unavailable" || c === "deadline-exceeded" || c === "timeout" || c === "aborted" ||
+      /offline|network|timed? ?out|unavailable/i.test((e && e.message) || "");
+  }
+  function fsKickNetwork(rawF, db) {
+    if (Date.now() - fsKickAt < 4000) return Promise.resolve();
+    fsKickAt = Date.now();
+    try { console.warn("englishia teacher-role: restarting the Firestore connection"); } catch (e) {}
+    if (!rawF || !db || typeof rawF.disableNetwork !== "function") return Promise.resolve();
+    return rawF.disableNetwork(db).then(function () { return rawF.enableNetwork(db); }).catch(function () {});
+  }
+  function guardFs(rawF, db) {
+    if (!rawF || rawF.__engTrGuarded) return rawF;
+    function guarded(fn, ms) {
+      return function () {
+        var args = arguments, left = FS_TRIES;
+        function attempt() {
+          var timer;
+          var p = fn.apply(rawF, args);
+          if (!p || typeof p.then !== "function") return p;
+          var t = new Promise(function (_, rej) { timer = setTimeout(function () { rej({ code: "timeout", message: "timeout" }); }, ms); });
+          return Promise.race([p, t]).then(function (v) { clearTimeout(timer); return v; }, function (e) {
+            clearTimeout(timer);
+            if (!fsNetErr(e)) throw e;
+            if (--left <= 0) throw e;
+            return fsKickNetwork(rawF, db)
+              .then(function () { return new Promise(function (r) { setTimeout(r, 600 * (FS_TRIES - left)); }); })
+              .then(attempt);
+          });
+        }
+        return attempt();
+      };
+    }
+    var G = Object.assign({}, rawF);
+    G.getDoc = guarded(rawF.getDoc, FS_READ_MS);
+    G.getDocs = guarded(rawF.getDocs, FS_READ_MS);
+    if (rawF.setDoc) G.setDoc = guarded(rawF.setDoc, FS_WRITE_MS);
+    if (rawF.updateDoc) G.updateDoc = guarded(rawF.updateDoc, FS_WRITE_MS);
+    if (rawF.deleteDoc) G.deleteDoc = guarded(rawF.deleteDoc, FS_WRITE_MS);
+    G.__engTrGuarded = true;
+    return G;
+  }
   function fb() {
-    return import(FB_SDK + "firebase-app.js").then(function (appM) {
+    if (typeof global.__ENG_TR_FB_STUB === "function") {
+      return Promise.resolve(global.__ENG_TR_FB_STUB()).then(function (ctx) {
+        if (ctx && ctx.F) ctx.F = guardFs(ctx.F, ctx.db || {});
+        return ctx;
+      });
+    }
+    if (fbCache) return Promise.resolve(fbCache);
+    if (fbLoading) return fbLoading;
+    fbLoading = import(FB_SDK + "firebase-app.js").then(function (appM) {
       return import(FB_SDK + "firebase-firestore.js").then(function (F) {
         var app = null;
         try { app = appM.getApp("englishia"); } catch (e) { app = null; }
@@ -371,9 +431,18 @@
         if (!app) return null;
         var db;
         try { db = F.initializeFirestore(app, { experimentalForceLongPolling: true }); } catch (e2) { db = F.getFirestore(app); }
-        return { F: F, db: db, app: app };
+        var ctx = { F: guardFs(F, db), db: db, app: app };
+        fbCache = ctx;
+        return ctx;
       });
+    }).then(function (ctx) {
+      if (!ctx) fbLoading = null;
+      return ctx;
+    }, function (e) {
+      fbLoading = null;
+      throw e;
     });
+    return fbLoading;
   }
 
   function loadRole() {
@@ -504,23 +573,27 @@
       var F = ctx.F, db = ctx.db, A = authApi();
       var me = (A && A.user && A.user.uid) || "";
       var reqRef = F.doc(db, "teacherRequests", uid);
-      var writes = [
-        F.setDoc(F.doc(db, "teachers", uid), {
-          name: String(name || "").slice(0, 20),
-          grantedBy: me,
-          grantedAt: F.serverTimestamp()
-        })
-      ];
+      var teacherRef = F.doc(db, "teachers", uid);
+      var teacherPayload = {
+        name: String(name || "").slice(0, 20),
+        grantedBy: me,
+        grantedAt: F.serverTimestamp()
+      };
+      /* Read first, then write both docs. Each call is retried by guardFs.
+         Previously setDoc(teachers) was started before getDoc resolved, so a
+         dropped channel on the read still surfaced as a full failure. */
       return F.getDoc(reqRef).then(function (s) {
         var prev = (s && s.exists && s.exists()) ? (s.data() || {}) : {};
-        writes.push(F.setDoc(reqRef, {
-          status: "approved",
-          requestedAt: prev.requestedAt || F.serverTimestamp(),
-          name: prev.name || String(name || "").slice(0, 20),
-          decidedAt: F.serverTimestamp(),
-          decidedBy: me
-        }, { merge: true }));
-        return Promise.all(writes);
+        return Promise.all([
+          F.setDoc(teacherRef, teacherPayload),
+          F.setDoc(reqRef, {
+            status: "approved",
+            requestedAt: prev.requestedAt || F.serverTimestamp(),
+            name: prev.name || String(name || "").slice(0, 20),
+            decidedAt: F.serverTimestamp(),
+            decidedBy: me
+          }, { merge: true })
+        ]);
       }).then(function () { return setTeacherTitle(uid, true); }).then(function () { return { ok: true }; });
     });
   }
@@ -3275,6 +3348,8 @@
     listAllGroups: listAllGroups,
     listStudentActivity: listStudentActivity,
     canOpenAdmin: canOpenAdmin,
+    grantTeacher: grantTeacher,
+    revokeTeacher: revokeTeacher,
     isOwnerUser: isOwnerUser,
     fmtWhen: fmtWhen,
     toReportEntries: toReportEntries,
