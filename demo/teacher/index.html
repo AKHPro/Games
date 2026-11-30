@@ -69,6 +69,19 @@
   @media (max-width: 719px) {
     .stu-table-wrap{display:none}
   }
+
+  #g-code-wrap{margin:8px 0 16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+  #g-code{font:800 28px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.16em;background:#fff3d6;border-radius:12px;padding:8px 12px}
+  #tab-reports{font-size:24px;line-height:1.55}
+  #tab-reports h2{font-size:32px}
+  #tab-reports .rep-list{display:flex;flex-direction:column;gap:10px;margin:12px 0}
+  #tab-reports .rep-card{border:2px solid var(--line);border-radius:16px;padding:14px 16px;background:#fff;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+  #tab-reports .rep-card b{font-size:26px}
+  #report-view{margin-top:16px;font-size:22px}
+  #report-view table{font-size:20px;width:100%;border-collapse:collapse}
+  #report-view th,#report-view td{text-align:right;padding:8px;border-bottom:1px solid var(--line)}
+  .eng-tr-short{margin-top:6px;font-size:16px;color:var(--muted);line-height:1.4}
+  header{padding-right:max(80px, env(safe-area-inset-right, 0px))}
   footer{text-align:center;color:var(--muted);font-size:16px;padding:8px 16px 24px}
 </style>
 </head>
@@ -95,6 +108,7 @@
     <div class="tabs" role="tablist">
       <button type="button" id="tab-students-btn" aria-selected="true" role="tab">התלמידים שלי <span class="n" id="n-students">0</span></button>
       <button type="button" id="tab-groups-btn" aria-selected="false" role="tab">קבוצות לימוד <span class="n" id="n-groups">0</span></button>
+      <button type="button" id="tab-reports-btn" aria-selected="false" role="tab">דוחות ביצועים</button>
     </div>
 
     <section class="card" id="tab-students">
@@ -115,17 +129,33 @@
       <div id="groups">טוען…</div>
     </section>
 
+        <section class="card hidden" id="tab-reports">
+      <h2>דוחות ביצועים</h2>
+      <p class="hint">מוצגים רק תלמידים שאושרו כחברים בקבוצות שלכם. המסך מתאים גם להקרנה.</p>
+      <div class="rep-list" id="report-list">טוען…</div>
+      <div class="row">
+        <button type="button" class="btn sec" id="report-print">הדפסה</button>
+        <button type="button" class="btn sec hidden" id="report-back">חזרה לרשימה</button>
+      </div>
+      <div id="report-view"></div>
+    </section>
+
     <section class="card hidden" id="tab-group">
       <div class="row"><button type="button" class="btn sec" id="g-back">חזרה לקבוצות</button></div>
       <div class="group-head">
         <h2 id="g-title">קבוצה</h2>
+        <div id="g-code-wrap">
+          <span>קוד הצטרפות:</span>
+          <span id="g-code" class="eng-tr-code">—</span>
+          <button type="button" class="btn sec" id="g-code-copy">העתקה</button>
+        </div>
         <div class="row">
           <button type="button" class="btn sec" id="g-rename">שינוי שם</button>
           <button type="button" class="btn bad" id="g-del">מחיקת הקבוצה</button>
         </div>
       </div>
       <h3>הוספת תלמיד/ה</h3>
-      <p class="hint" id="g-search-hint">הרשימה המלאה מופיעה מיד, וההקלדה מסננת אותה. מוצגים רק שם התצוגה ושם המשתמש.</p>
+      <p class="hint" id="g-search-hint">הזמנה לקבוצה — התלמיד/ה יופיע/ו ברשימה רק אחרי אישור. הרשימה המלאה מופיעה מיד, וההקלדה מסננת אותה. מוצגים רק שם התצוגה ושם המשתמש.</p>
       <div class="search-wrap" id="g-search-wrap">
         <input type="search" id="g-search" maxlength="20" placeholder="סינון לפי שם או שם משתמש" autocomplete="off" aria-controls="g-student-list">
         <div id="g-student-list" role="list"></div>
@@ -145,9 +175,9 @@
     <p id="msg" role="status"></p>
   </div>
 </main>
-<footer>Englishia · Amir Khoury · Demo version 1.4.3 · דף המורה. <span lang="he">גרסת ניסיון · ניהול תלמידים וקבוצות לימוד.</span></footer>
+<footer>Englishia · Amir Khoury · Demo version 1.4.4 · דף המורה. <span lang="he">גרסת ניסיון · ניהול תלמידים וקבוצות לימוד.</span></footer>
 <script src="../js/englishia-auth.js?v=12.9"></script>
-<script src="../js/teacher-role.js?v=1.4.3"></script>
-<script src="page.js?v=1.4.3"></script>
+<script src="../js/teacher-role.js?v=1.4.4"></script>
+<script src="page.js?v=1.4.4"></script>
 </body>
 </html>

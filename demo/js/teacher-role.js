@@ -6,7 +6,7 @@
 */
 (function (global) {
   "use strict";
-  var VERSION = "1.4.3";
+  var VERSION = "1.4.4";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var TITLE = "מורה";
   var PROTECTED_RANK_UIDS = {
@@ -708,25 +708,41 @@
     return fb().then(function (ctx) {
       var F = ctx.F;
       var ref = F.doc(F.collection(ctx.db, "teacherGroups"));
+      var code = genJoinCode();
       var payload = {
         ownerUid: teacherUid,
         name: name,
         memberUids: [],
         coTeacherUids: [],
+        joinCode: code,
         createdAt: F.serverTimestamp(),
         updatedAt: F.serverTimestamp()
       };
-      return F.setDoc(ref, payload).catch(function (e) {
+      return F.setDoc(ref, payload).then(function () {
+        return writeJoinCodeDoc(ctx, code, { id: ref.id, name: name, ownerUid: teacherUid, coTeacherUids: [] }).catch(function () { return null; });
+      }).catch(function (e) {
         if (!isPermDenied(e)) return Promise.reject(e);
-        var fallback = {
+        code = "";
+        var mid = {
           ownerUid: teacherUid,
           name: name,
           memberUids: [],
+          coTeacherUids: [],
           createdAt: F.serverTimestamp(),
           updatedAt: F.serverTimestamp()
         };
-        return F.setDoc(ref, fallback);
-      }).then(function () { return { id: ref.id, name: name, memberUids: [], coTeacherUids: [], ownerUid: teacherUid }; });
+        return F.setDoc(ref, mid).catch(function (e2) {
+          if (!isPermDenied(e2)) return Promise.reject(e2);
+          var fallback = {
+            ownerUid: teacherUid,
+            name: name,
+            memberUids: [],
+            createdAt: F.serverTimestamp(),
+            updatedAt: F.serverTimestamp()
+          };
+          return F.setDoc(ref, fallback);
+        });
+      }).then(function () { return { id: ref.id, name: name, memberUids: [], coTeacherUids: [], ownerUid: teacherUid, joinCode: code }; });
     }).catch(function (e) { return Promise.reject(tagErr(e)); });
   }
 
@@ -1137,8 +1153,1159 @@
     if (uid) paintAdminUser(box, uid);
   }
 
-  function start() {
+  /* ---------- 1.4.4: hamburger, notifications, join codes, reports ---------- */
+  var SHELL_ID = "eng-tr-shell";
+  var LS_SOUND = "englishia-sound";
+  var LS_TEXT = "englishia-text-size";
+  var JOIN_ALPH = "ABCDEFGHJKLMNPQRTUVWXYZ23456789";
+  var notifState = { items: [], unread: 0, unsub: null, listening: false };
+  var shellReady = false;
+
+  function injectCss144() {
+    if (document.getElementById("eng-teacher-role-css-144")) return;
+    var s = document.createElement("style");
+    s.id = "eng-teacher-role-css-144";
+    s.textContent =
+      "#eng-tr-ham{position:fixed;top:max(10px,env(safe-area-inset-top,0px));right:max(10px,env(safe-area-inset-right,0px));z-index:2147481500;"
+      + "width:48px;height:48px;padding:0;margin:0;border:0;border-radius:14px;cursor:pointer;"
+      + "background:rgba(28,22,18,.94);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35);"
+      + "display:flex;align-items:center;justify-content:center;overflow:visible !important;"
+      + "-webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none}"
+      + "#eng-tr-ham:hover,#eng-tr-ham:focus-visible{background:#1c1612;outline:2px solid #ffd43b;outline-offset:2px}"
+      + "#eng-tr-ham svg{width:28px;height:28px;display:block;pointer-events:none}"
+      + "#eng-tr-ham .eng-br-count-badge,#eng-tr-menu .eng-br-count-badge{"
+      + "position:absolute;top:-6px;left:-6px;right:auto;z-index:2;"
+      + "min-width:22px;height:22px;padding:0 6px;border-radius:11px;"
+      + "background:#ff3b30;color:#fff;-webkit-text-fill-color:#fff;"
+      + "font:700 12px/18px -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;"
+      + "text-align:center;border:2px solid #1c1612;box-sizing:border-box;"
+      + "pointer-events:none;display:none}"
+      + "#eng-tr-ham .eng-br-count-badge.on,#eng-tr-menu .eng-br-count-badge.on{display:inline-block}"
+      + "#eng-tr-menu .eng-tr-item-badge-wrap{position:relative;display:inline-flex;align-items:center;gap:10px}"
+      + "#eng-tr-menu .eng-br-count-badge{top:-8px;left:auto;right:-18px}"
+      + "#eng-tr-layer{position:fixed;inset:0;z-index:2147481600;display:none}"
+      + "#eng-tr-layer.open{display:block}"
+      + "#eng-tr-backdrop{position:absolute;inset:0;background:rgba(8,8,10,.55)}"
+      + "#eng-tr-menu{position:absolute;top:0;right:0;bottom:0;width:min(360px,100%);background:#fffaf0;color:#1d1a16;"
+      + "direction:rtl;font:700 22px/1.35 'Segoe UI','Noto Sans Hebrew',Arial,sans-serif;"
+      + "padding:max(16px,env(safe-area-inset-top,0px)) 16px max(16px,env(safe-area-inset-bottom,0px));"
+      + "box-shadow:-8px 0 24px rgba(0,0,0,.2);overflow:auto;display:flex;flex-direction:column;gap:8px}"
+      + "#eng-tr-menu h2{margin:8px 0 12px;font-size:26px}"
+      + "#eng-tr-menu .eng-tr-item,#eng-tr-menu a.eng-tr-item{display:flex;align-items:center;justify-content:flex-start;"
+      + "min-height:52px;padding:12px 16px;border:0;border-radius:14px;background:#fff;color:#1d1a16;"
+      + "font:800 20px/1.3 inherit;text-decoration:none;cursor:pointer;text-align:right;width:100%;box-sizing:border-box;"
+      + "box-shadow:inset 0 0 0 2px #e6d8be}"
+      + "#eng-tr-menu .eng-tr-item:hover,#eng-tr-menu a.eng-tr-item:hover{background:#fff3d6}"
+      + "#eng-tr-menu .eng-tr-item[hidden],#eng-tr-menu a.eng-tr-item[hidden]{display:none !important}"
+      + ".eng-tr-modal{position:absolute;inset:0;display:none;align-items:center;justify-content:center;"
+      + "padding:max(12px,env(safe-area-inset-top,0px)) 12px max(12px,env(safe-area-inset-bottom,0px));direction:rtl}"
+      + ".eng-tr-modal.open{display:flex}"
+      + ".eng-tr-card{background:#fffaf0;color:#1d1a16;width:min(560px,100%);max-height:100%;overflow:auto;"
+      + "border-radius:20px;padding:18px 16px 20px;box-shadow:0 12px 40px rgba(0,0,0,.25);"
+      + "font:20px/1.45 'Segoe UI','Noto Sans Hebrew',Arial,sans-serif}"
+      + ".eng-tr-card h2{margin:0 0 12px;font-size:26px}"
+      + ".eng-tr-card .eng-tr-close{min-height:48px;padding:10px 16px;border:0;border-radius:14px;background:#1d1a16;color:#fff;font:800 18px inherit;cursor:pointer}"
+      + ".eng-tr-card input[type=text],.eng-tr-card input[type=tel]{width:100%;box-sizing:border-box;min-height:52px;padding:10px 14px;border:3px solid #d9c9a8;border-radius:14px;font:800 22px inherit;text-align:center;letter-spacing:.12em}"
+      + ".eng-tr-card .eng-tr-go{min-height:52px;width:100%;margin:10px 0;border:0;border-radius:14px;background:#ef8f1e;color:#fff;font:800 22px inherit;cursor:pointer;box-shadow:0 3px 0 #a85d0b}"
+      + ".eng-tr-card .eng-tr-go:disabled{opacity:.6;cursor:not-allowed;box-shadow:none}"
+      + ".eng-tr-nitem{border:2px solid #e6d8be;border-radius:16px;padding:12px 14px;margin:10px 0;background:#fff}"
+      + ".eng-tr-nitem .who{font-weight:800;font-size:22px}"
+      + ".eng-tr-nitem .meta{color:#5b5348;font-size:16px;margin-top:4px}"
+      + ".eng-tr-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}"
+      + ".eng-tr-actions button{flex:1;min-height:48px;border:0;border-radius:14px;font:800 18px inherit;cursor:pointer}"
+      + ".eng-tr-ok{background:#165d12;color:#fff}"
+      + ".eng-tr-no{background:#8a1c12;color:#fff}"
+      + ".eng-tr-set row,.eng-tr-set .row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0;min-height:52px}"
+      + ".eng-tr-set button.opt{min-height:48px;padding:8px 14px;border:2px solid #d9c9a8;border-radius:12px;background:#fff;font:800 18px inherit;cursor:pointer}"
+      + ".eng-tr-set button.opt.on{background:#1d1a16;color:#fff;border-color:#1d1a16}"
+      + ".topbar .bar-inner,body>header{padding-right:max(80px,env(safe-area-inset-right,0px))}"
+      + "html.eng-text-large{font-size:120%}"
+      + "html.eng-text-xl{font-size:140%}"
+      + ".eng-tr-err{color:#8a1c12;font-weight:700;margin:8px 0}"
+      + ".eng-tr-okmsg{color:#165d12;font-weight:700;margin:8px 0}"
+      + ".eng-tr-short{margin-top:6px;font-size:16px;color:#5b5348;line-height:1.4}"
+      + ".eng-tr-code{font:800 28px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.16em;background:#fff3d6;border-radius:12px;padding:8px 12px;display:inline-block}";
+    (document.head || document.documentElement).appendChild(s);
+  }
+
+  function formatNotifBadge(n) {
+    n = Math.max(0, Math.floor(+n || 0));
+    if (n <= 0) return "";
+    if (n > 99) return "99+";
+    return String(n);
+  }
+
+  function setUnreadBadges(n) {
+    var text = formatNotifBadge(n);
+    notifState.unread = text ? Math.max(0, Math.floor(+n || 0)) : 0;
+    var ids = ["eng-tr-ham-badge", "eng-tr-notif-badge"];
+    for (var i = 0; i < ids.length; i++) {
+      var node = document.getElementById(ids[i]);
+      if (!node) continue;
+      if (!text) {
+        if (node.classList.contains("on") || node.textContent) {
+          node.hidden = true;
+          node.classList.remove("on");
+          node.textContent = "";
+        }
+      } else if (node.textContent !== text || !node.classList.contains("on")) {
+        node.hidden = false;
+        node.classList.add("on");
+        node.textContent = text;
+      }
+    }
+  }
+
+  function myProfile() {
+    var A = authApi();
+    var u = null;
+    try { u = A && (typeof A.user === "function" ? A.user() : A.user); } catch (e) { u = null; }
+    if (!u) return { uid: myUid(), displayName: "", username: "" };
+    return {
+      uid: u.uid || myUid(),
+      displayName: String(u.displayName || u.name || "").slice(0, 20),
+      username: String(u.username || "").slice(0, 15)
+    };
+  }
+
+  function signedInUser() {
+    var uid = myUid();
+    return !!(uid && uid !== "anon");
+  }
+
+  function isOwnerUser() {
+    var A = authApi();
+    try { if (A && A.isOwner) return true; } catch (e) {}
+    try { if (A && typeof A.isAdmin === "boolean" && A.isAdmin) return true; } catch (e) {}
+    return isStaff();
+  }
+
+  function applySettings() {
+    var size = "normal";
+    var sound = true;
+    try { size = localStorage.getItem(LS_TEXT) || "normal"; } catch (e) {}
+    try { sound = localStorage.getItem(LS_SOUND) !== "off"; } catch (e) {}
+    document.documentElement.classList.toggle("eng-text-large", size === "large");
+    document.documentElement.classList.toggle("eng-text-xl", size === "xl");
+    document.documentElement.classList.toggle("eng-sound-off", !sound);
+    window.__ENG_SOUND_OFF = !sound;
+    try { if (window.Howler && Howler.mute) Howler.mute(!sound); } catch (e) {}
+    try {
+      var media = document.querySelectorAll("audio, video");
+      for (var i = 0; i < media.length; i++) media[i].muted = !sound;
+    } catch (e) {}
+  }
+
+  function setTextSize(size) {
+    try { localStorage.setItem(LS_TEXT, size); } catch (e) {}
+    applySettings();
+    paintSettings();
+  }
+
+  function setSoundOn(on) {
+    try { localStorage.setItem(LS_SOUND, on ? "on" : "off"); } catch (e) {}
+    applySettings();
+    paintSettings();
+  }
+
+  function hamSvg() {
+    return '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+  }
+
+  function teacherHref() {
+    try { return teacherPageHref(); } catch (e) { return "/demo/teacher/"; }
+  }
+
+  function adminHref() {
+    return "/demo/admin/";
+  }
+
+  function ensureShell() {
+    injectCss144();
+    applySettings();
+    var root = document.getElementById(SHELL_ID);
+    if (!root) {
+      root = document.createElement("div");
+      root.id = SHELL_ID;
+      root.setAttribute("lang", "he");
+      root.dir = "rtl";
+      root.innerHTML =
+        '<button type="button" id="eng-tr-ham" aria-label="תפריט" aria-expanded="false" aria-haspopup="true">'
+        + hamSvg()
+        + '<span id="eng-tr-ham-badge" class="eng-br-count-badge" hidden></span>'
+        + "</button>"
+        + '<div id="eng-tr-layer" hidden>'
+        + '<div id="eng-tr-backdrop"></div>'
+        + '<nav id="eng-tr-menu" aria-label="תפריט">'
+        + "<h2>תפריט</h2>"
+        + '<button type="button" class="eng-tr-item" data-act="profile">הפרופיל שלי</button>'
+        + '<button type="button" class="eng-tr-item" data-act="notifs"><span class="eng-tr-item-badge-wrap">התראות<span id="eng-tr-notif-badge" class="eng-br-count-badge" hidden></span></span></button>'
+        + '<button type="button" class="eng-tr-item" data-act="join">הצטרפות לקבוצת לימוד</button>'
+        + '<button type="button" class="eng-tr-item" data-act="settings">הגדרות</button>'
+        + '<a class="eng-tr-item" data-act="teacher" data-teacher-host href="' + teacherHref() + '">דף המורה</a>'
+        + '<a class="eng-tr-item" data-act="admin" href="' + adminHref() + '">ניהול</a>'
+        + "</nav>"
+        + '<div class="eng-tr-modal" id="eng-tr-panel-notifs"><div class="eng-tr-card" id="eng-tr-notifs-card"></div></div>'
+        + '<div class="eng-tr-modal" id="eng-tr-panel-join"><div class="eng-tr-card" id="eng-tr-join-card"></div></div>'
+        + '<div class="eng-tr-modal" id="eng-tr-panel-settings"><div class="eng-tr-card" id="eng-tr-settings-card"></div></div>'
+        + "</div>";
+      (document.body || document.documentElement).appendChild(root);
+      if (!root._engBound) {
+        root._engBound = true;
+        root.addEventListener("click", onShellClick);
+        document.addEventListener("keydown", function (ev) {
+          if (ev.key === "Escape") closeLayer();
+        });
+      }
+    }
+    refreshMenuItems();
+    setUnreadBadges(notifState.unread);
+    shellReady = true;
+  }
+
+  function refreshMenuItems() {
+    var teacher = document.querySelector("#eng-tr-menu [data-act=teacher]");
+    var admin = document.querySelector("#eng-tr-menu [data-act=admin]");
+    if (teacher) teacher.hidden = !canHost();
+    if (admin) admin.hidden = !isOwnerUser();
+  }
+
+  function layerEl() { return document.getElementById("eng-tr-layer"); }
+
+  function closeLayer() {
+    var layer = layerEl();
+    if (!layer) return;
+    layer.classList.remove("open");
+    layer.hidden = true;
+    var ham = document.getElementById("eng-tr-ham");
+    if (ham) ham.setAttribute("aria-expanded", "false");
+    var mods = layer.querySelectorAll(".eng-tr-modal");
+    for (var i = 0; i < mods.length; i++) mods[i].classList.remove("open");
+    var menu = document.getElementById("eng-tr-menu");
+    if (menu) menu.style.display = "";
+  }
+
+  function openMenu() {
+    ensureShell();
+    refreshMenuItems();
+    var layer = layerEl();
+    if (!layer) return;
+    layer.hidden = false;
+    layer.classList.add("open");
+    var ham = document.getElementById("eng-tr-ham");
+    if (ham) ham.setAttribute("aria-expanded", "true");
+    var menu = document.getElementById("eng-tr-menu");
+    if (menu) menu.style.display = "";
+    var mods = layer.querySelectorAll(".eng-tr-modal");
+    for (var i = 0; i < mods.length; i++) mods[i].classList.remove("open");
+    setUnreadBadges(notifState.unread);
+  }
+
+  function openPanel(name) {
+    var layer = layerEl();
+    if (!layer) return;
+    layer.hidden = false;
+    layer.classList.add("open");
+    var menu = document.getElementById("eng-tr-menu");
+    if (menu) menu.style.display = "none";
+    var mods = layer.querySelectorAll(".eng-tr-modal");
+    for (var i = 0; i < mods.length; i++) {
+      mods[i].classList.toggle("open", mods[i].id === "eng-tr-panel-" + name);
+    }
+  }
+
+  function onShellClick(ev) {
+    var t = ev.target && ev.target.closest && ev.target.closest("[data-act], #eng-tr-ham, #eng-tr-backdrop, .eng-tr-close, [data-nact], [data-set], [data-join-go]");
+    if (!t) return;
+    if (t.id === "eng-tr-ham") {
+      ev.preventDefault();
+      var layer = layerEl();
+      if (layer && layer.classList.contains("open") && document.getElementById("eng-tr-menu") && document.getElementById("eng-tr-menu").style.display !== "none") closeLayer();
+      else openMenu();
+      return;
+    }
+    if (t.id === "eng-tr-backdrop" || t.classList.contains("eng-tr-close")) {
+      ev.preventDefault();
+      closeLayer();
+      return;
+    }
+    var act = t.getAttribute("data-act");
+    if (act === "profile") {
+      ev.preventDefault();
+      closeLayer();
+      var A = authApi();
+      if (A && typeof A.openProfile === "function") A.openProfile();
+      else if (A && typeof A.openLogin === "function") A.openLogin();
+      return;
+    }
+    if (act === "notifs") {
+      ev.preventDefault();
+      openNotifications();
+      return;
+    }
+    if (act === "join") {
+      ev.preventDefault();
+      openJoin();
+      return;
+    }
+    if (act === "settings") {
+      ev.preventDefault();
+      openSettings();
+      return;
+    }
+    var nact = t.getAttribute("data-nact");
+    if (nact) {
+      ev.preventDefault();
+      var rid = t.getAttribute("data-rid");
+      var ok = nact === "ok";
+      t.disabled = true;
+      decideRequest(rid, ok).then(function () {
+        return loadNotifications(true).then(function () { paintNotifications(); });
+      }).catch(function (err) {
+        t.disabled = false;
+        alert((err && (err.heb || err.message)) || "הפעולה נכשלה.");
+      });
+      return;
+    }
+    var set = t.getAttribute("data-set");
+    if (set === "sound-on") { ev.preventDefault(); setSoundOn(true); return; }
+    if (set === "sound-off") { ev.preventDefault(); setSoundOn(false); return; }
+    if (set === "text-normal") { ev.preventDefault(); setTextSize("normal"); return; }
+    if (set === "text-large") { ev.preventDefault(); setTextSize("large"); return; }
+    if (set === "text-xl") { ev.preventDefault(); setTextSize("xl"); return; }
+    if (t.hasAttribute("data-join-go")) {
+      ev.preventDefault();
+      submitJoin();
+    }
+  }
+
+  function openSettings() {
+    openPanel("settings");
+    paintSettings();
+  }
+
+  function paintSettings() {
+    var card = document.getElementById("eng-tr-settings-card");
+    if (!card) return;
+    var size = "normal";
+    var sound = true;
+    try { size = localStorage.getItem(LS_TEXT) || "normal"; } catch (e) {}
+    try { sound = localStorage.getItem(LS_SOUND) !== "off"; } catch (e) {}
+    card.innerHTML =
+      "הגדרות".replace(/^/, "<h2>") + "</h2>"
+      + '<div class="eng-tr-set">'
+      + '<div class="row"><span>צלילים</span><span>'
+      + '<button type="button" class="opt' + (sound ? " on" : "") + '" data-set="sound-on">פועל</button> '
+      + '<button type="button" class="opt' + (!sound ? " on" : "") + '" data-set="sound-off">כבוי</button>'
+      + "</span></div>"
+      + '<div class="row"><span>גודל טקסט</span><span>'
+      + '<button type="button" class="opt' + (size === "normal" ? " on" : "") + '" data-set="text-normal">רגיל</button> '
+      + '<button type="button" class="opt' + (size === "large" ? " on" : "") + '" data-set="text-large">גדול</button> '
+      + '<button type="button" class="opt' + (size === "xl" ? " on" : "") + '" data-set="text-xl">גדול מאוד</button>'
+      + "</span></div></div>"
+      + '<p class="meta" style="color:#5b5348">ההגדרות נשמרות במכשיר זה.</p>'
+      + '<button type="button" class="eng-tr-close">סגירה</button>';
+  }
+
+  function openJoin() {
+    openPanel("join");
+    var card = document.getElementById("eng-tr-join-card");
+    if (!card) return;
+    if (!signedInUser()) {
+      card.innerHTML = "<h2>הצטרפות לקבוצת לימוד</h2><p>כדי להצטרף לקבוצה צריך להתחבר.</p><button type='button' class='eng-tr-close'>סגירה</button>";
+      return;
+    }
+    card.innerHTML =
+      "<h2>הצטרפות לקבוצת לימוד</h2>"
+      + "<p>כתבו את קוד הקבוצה שקיבלתם מהמורה. ההצטרפות ממתינה לאישור המורה.</p>"
+      + '<input type="text" id="eng-tr-join-code" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="קוד הקבוצה" aria-label="קוד הקבוצה">'
+      + '<button type="button" class="eng-tr-go" data-join-go>שליחת בקשה</button>'
+      + '<p class="eng-tr-err" id="eng-tr-join-err" hidden></p>'
+      + '<p class="eng-tr-okmsg" id="eng-tr-join-ok" hidden></p>'
+      + '<button type="button" class="eng-tr-close">סגירה</button>';
+  }
+
+  function submitJoin() {
+    var input = document.getElementById("eng-tr-join-code");
+    var err = document.getElementById("eng-tr-join-err");
+    var ok = document.getElementById("eng-tr-join-ok");
+    var btn = document.querySelector("[data-join-go]");
+    var code = input ? String(input.value || "").trim().toUpperCase() : "";
+    if (err) { err.hidden = true; err.textContent = ""; }
+    if (ok) { ok.hidden = true; ok.textContent = ""; }
+    if (!code) {
+      if (err) { err.hidden = false; err.textContent = "כתבו את קוד הקבוצה."; }
+      return;
+    }
+    if (btn) btn.disabled = true;
+    requestJoin(code).then(function (res) {
+      if (btn) btn.disabled = false;
+      if (ok) { ok.hidden = false; ok.textContent = "הבקשה נשלחה אל המורה של «" + (res && res.groupName || "הקבוצה") + "». ממתינים לאישור."; }
+    }).catch(function (e) {
+      if (btn) btn.disabled = false;
+      if (err) { err.hidden = false; err.textContent = (e && (e.heb || e.message)) || "השליחה נכשלה."; }
+    });
+  }
+
+  function openNotifications() {
+    openPanel("notifs");
+    paintNotifications();
+    markNotificationsRead().then(function () {
+      return loadNotifications(true);
+    }).then(function () { paintNotifications(); }).catch(function () {});
+  }
+
+  function notifTitle(it) {
+    var typ = it && it.type;
+    if (typ === "join_request") return "בקשת הצטרפות";
+    if (typ === "join_invite") return "הזמנה לקבוצה";
+    if (typ === "join_approved") return "אושרה ההצטרפות";
+    if (typ === "join_declined") return "הבקשה נדחתה";
+    if (typ === "invite_accepted") return "ההזמנה אושרה";
+    if (typ === "invite_declined") return "ההזמנה נדחתה";
+    return "התראה";
+  }
+
+  function notifBody(it) {
+    var name = (it && (it.studentName || it.fromName)) || "תלמיד";
+    var g = (it && it.groupName) || "קבוצה";
+    var typ = it && it.type;
+    if (typ === "join_request") return name + " מבקש/ת להצטרף לקבוצה «" + g + "».";
+    if (typ === "join_invite") return "הוזמנתם להצטרף לקבוצה «" + g + "».";
+    if (typ === "join_approved") return "אושרה ההצטרפות שלכם לקבוצה «" + g + "».";
+    if (typ === "join_declined") return "הבקשה להצטרף לקבוצה «" + g + "» נדחתה.";
+    if (typ === "invite_accepted") return name + " אישר/ה את ההזמנה לקבוצה «" + g + "».";
+    if (typ === "invite_declined") return name + " דחה/דחתה את ההזמנה לקבוצה «" + g + "».";
+    return "";
+  }
+
+  function canActOn(it) {
+    if (!it) return false;
+    if (it.requestStatus && it.requestStatus !== "pending") return false;
+    if (it.type === "join_request" && canHost()) return true;
+    if (it.type === "join_invite" && it.studentUid === myUid()) return true;
+    return false;
+  }
+
+  function paintNotifications() {
+    var card = document.getElementById("eng-tr-notifs-card");
+    if (!card) return;
+    var items = notifState.items || [];
+    var html = "<h2>התראות</h2>";
+    if (!signedInUser()) {
+      html += "<p>כדי לראות התראות צריך להתחבר.</p>";
+    } else if (!items.length) {
+      html += "<p>אין התראות כרגע.</p>";
+    } else {
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        html += '<div class="eng-tr-nitem">';
+        html += '<div class="who"></div>';
+        html += '<div class="body"></div>';
+        if (canActOn(it)) {
+          html += '<div class="eng-tr-actions">'
+            + '<button type="button" class="eng-tr-ok" data-nact="ok" data-rid="' + escapeAttr(it.requestId || it.id) + '">אישור</button>'
+            + '<button type="button" class="eng-tr-no" data-nact="no" data-rid="' + escapeAttr(it.requestId || it.id) + '">דחייה</button>'
+            + "</div>";
+        }
+        html += "</div>";
+      }
+    }
+    html += '<button type="button" class="eng-tr-close">סגירה</button>';
+    card.innerHTML = html;
+    var nodes = card.querySelectorAll(".eng-tr-nitem");
+    for (var j = 0; j < nodes.length; j++) {
+      var it2 = items[j];
+      if (!it2) continue;
+      nodes[j].querySelector(".who").textContent = notifTitle(it2);
+      nodes[j].querySelector(".body").textContent = notifBody(it2);
+    }
+  }
+
+  function escapeAttr(s) {
+    return String(s || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  }
+
+  function genJoinCode() {
+    var out = "";
+    var buf = new Uint8Array(6);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf);
+    else for (var i = 0; i < 6; i++) buf[i] = Math.floor(Math.random() * 256);
+    for (var j = 0; j < 6; j++) out += JOIN_ALPH.charAt(buf[j] % JOIN_ALPH.length);
+    return out;
+  }
+
+  function staffUidsOf(group) {
+    var u = [];
+    if (group && group.ownerUid) u.push(group.ownerUid);
+    var co = (group && group.coTeacherUids) || [];
+    for (var i = 0; i < co.length; i++) if (co[i] && u.indexOf(co[i]) < 0) u.push(co[i]);
+    return u;
+  }
+
+  function writeJoinCodeDoc(ctx, code, group) {
+    var F = ctx.F;
+    var ref = F.doc(ctx.db, "joinCodes", code);
+    var payload = {
+      groupId: group.id,
+      name: group.name || "",
+      ownerUid: group.ownerUid,
+      teacherUids: staffUidsOf(group),
+      createdAt: F.serverTimestamp()
+    };
+    return F.setDoc(ref, payload);
+  }
+
+  function ensureJoinCode(group) {
+    var m = mock();
+    if (m && m.onEnsureJoinCode) return Promise.resolve(m.onEnsureJoinCode(group));
+    if (group && group.joinCode) return Promise.resolve(group.joinCode);
+    var code = genJoinCode();
+    var tries = 0;
+    function attempt() {
+      tries += 1;
+      return fb().then(function (ctx) {
+        var F = ctx.F;
+        var cref = F.doc(ctx.db, "joinCodes", code);
+        return F.getDoc(cref).then(function (snap) {
+          if (snap && snap.exists && snap.exists() && tries < 6) {
+            code = genJoinCode();
+            return attempt();
+          }
+          return writeJoinCodeDoc(ctx, code, group).then(function () {
+            var gref = F.doc(ctx.db, "teacherGroups", group.id);
+            return F.updateDoc(gref, { joinCode: code, updatedAt: F.serverTimestamp() }).catch(function (e) {
+              if (!isPermDenied(e)) return Promise.reject(e);
+              return null;
+            });
+          }).then(function () {
+            group.joinCode = code;
+            return code;
+          });
+        });
+      });
+    }
+    return attempt().catch(function (e) { return Promise.reject(tagErr(e)); });
+  }
+
+  function lookupJoinCode(code) {
+    code = String(code || "").trim().toUpperCase();
+    var m = mock();
+    if (m && m.joinCodes && Object.prototype.hasOwnProperty.call(m.joinCodes, code)) {
+      var hit = m.joinCodes[code];
+      if (!hit) return Promise.reject({ heb: "קוד לא נמצא." });
+      return Promise.resolve(hit);
+    }
+    return fb().then(function (ctx) {
+      var F = ctx.F;
+      return F.getDoc(F.doc(ctx.db, "joinCodes", code)).then(function (snap) {
+        if (!snap || !snap.exists || !snap.exists()) return Promise.reject({ heb: "קוד לא נמצא." });
+        var d = snap.data() || {};
+        d.code = code;
+        return d;
+      });
+    }).catch(function (e) { return Promise.reject(tagErr(e, { heb: "קוד לא נמצא." })); });
+  }
+
+  function requestIdFor(kind, groupId, studentUid) {
+    return String(kind) + "_" + String(groupId) + "_" + String(studentUid);
+  }
+
+  function writeNotification(ctx, uid, payload) {
+    var F = ctx.F;
+    var ref = F.doc(F.collection(ctx.db, "notifications", uid, "items"));
+    var data = {
+      type: payload.type,
+      groupId: payload.groupId || "",
+      groupName: String(payload.groupName || "").slice(0, 40),
+      requestId: payload.requestId || "",
+      fromUid: payload.fromUid || myUid(),
+      fromName: String(payload.fromName || "").slice(0, 20),
+      studentUid: payload.studentUid || "",
+      studentName: String(payload.studentName || "").slice(0, 20),
+      unread: true,
+      createdAt: F.serverTimestamp()
+    };
+    return F.setDoc(ref, data);
+  }
+
+  function mockPushNotif(uid, payload) {
+    var m = mock();
+    if (!m) return;
+    m.notifications = m.notifications || {};
+    m.notifications[uid] = m.notifications[uid] || [];
+    var it = {
+      id: "n" + Date.now() + Math.random().toString(16).slice(2),
+      type: payload.type,
+      groupId: payload.groupId || "",
+      groupName: payload.groupName || "",
+      requestId: payload.requestId || "",
+      fromUid: payload.fromUid || myUid(),
+      fromName: payload.fromName || "",
+      studentUid: payload.studentUid || "",
+      studentName: payload.studentName || "",
+      unread: true,
+      createdAt: Date.now(),
+      requestStatus: "pending"
+    };
+    m.notifications[uid].unshift(it);
+  }
+
+  function requestJoin(code) {
+    var m = mock();
+    var me = myProfile();
+    if (!me.uid || me.uid === "anon") return Promise.reject({ heb: "צריך להתחבר כדי להצטרף." });
+    if (m && m.onRequestJoin) return Promise.resolve(m.onRequestJoin(code));
+    return lookupJoinCode(code).then(function (info) {
+      var rid = requestIdFor("join", info.groupId, me.uid);
+      var teachers = info.teacherUids && info.teacherUids.length ? info.teacherUids : (info.ownerUid ? [info.ownerUid] : []);
+      var req = {
+        kind: "join",
+        groupId: info.groupId,
+        groupName: info.name || info.groupName || "",
+        studentUid: me.uid,
+        studentName: me.displayName,
+        studentUsername: me.username,
+        fromUid: me.uid,
+        teacherUids: teachers,
+        status: "pending"
+      };
+      if (m) {
+        m.requests = m.requests || {};
+        m.requests[rid] = req;
+        for (var i = 0; i < teachers.length; i++) {
+          mockPushNotif(teachers[i], {
+            type: "join_request",
+            groupId: req.groupId,
+            groupName: req.groupName,
+            requestId: rid,
+            fromUid: me.uid,
+            fromName: me.displayName,
+            studentUid: me.uid,
+            studentName: me.displayName
+          });
+        }
+        return { requestId: rid, groupName: req.groupName };
+      }
+      return fb().then(function (ctx) {
+        var F = ctx.F;
+        var payload = Object.assign({}, req, { createdAt: F.serverTimestamp() });
+        return F.setDoc(F.doc(ctx.db, "groupJoinRequests", rid), payload).then(function () {
+          var writes = teachers.map(function (tuid) {
+            return writeNotification(ctx, tuid, {
+              type: "join_request",
+              groupId: req.groupId,
+              groupName: req.groupName,
+              requestId: rid,
+              fromUid: me.uid,
+              fromName: me.displayName,
+              studentUid: me.uid,
+              studentName: me.displayName
+            });
+          });
+          return Promise.all(writes);
+        }).then(function () { return { requestId: rid, groupName: req.groupName }; });
+      });
+    }).catch(function (e) { return Promise.reject(tagErr(e)); });
+  }
+
+  function inviteStudent(groupId, studentUid, name, username) {
+    var m = mock();
+    var me = myProfile();
+    name = String(name || "").slice(0, 20);
+    username = String(username || "").slice(0, 15);
+    if (m && m.onInviteStudent) return Promise.resolve(m.onInviteStudent(groupId, studentUid, name, username));
+    return loadGroups().then(function (groups) {
+      var group = null;
+      for (var i = 0; i < (groups || []).length; i++) if (groups[i].id === groupId) group = groups[i];
+      if (!group) return Promise.reject({ heb: "הקבוצה לא נמצאה." });
+      if (!canManageGroup(group)) return Promise.reject({ heb: "אין הרשאה להזמין לקבוצה זו." });
+      var rid = requestIdFor("invite", groupId, studentUid);
+      var teachers = staffUidsOf(group);
+      var req = {
+        kind: "invite",
+        groupId: groupId,
+        groupName: group.name || "",
+        studentUid: studentUid,
+        studentName: name,
+        studentUsername: username,
+        fromUid: me.uid,
+        teacherUids: teachers,
+        status: "pending"
+      };
+      if (m) {
+        m.requests = m.requests || {};
+        m.requests[rid] = req;
+        mockPushNotif(studentUid, {
+          type: "join_invite",
+          groupId: groupId,
+          groupName: req.groupName,
+          requestId: rid,
+          fromUid: me.uid,
+          fromName: me.displayName,
+          studentUid: studentUid,
+          studentName: name
+        });
+        return { requestId: rid };
+      }
+      return fb().then(function (ctx) {
+        var F = ctx.F;
+        var payload = Object.assign({}, req, { createdAt: F.serverTimestamp() });
+        return F.setDoc(F.doc(ctx.db, "groupJoinRequests", rid), payload).then(function () {
+          return writeNotification(ctx, studentUid, {
+            type: "join_invite",
+            groupId: groupId,
+            groupName: req.groupName,
+            requestId: rid,
+            fromUid: me.uid,
+            fromName: me.displayName,
+            studentUid: studentUid,
+            studentName: name
+          });
+        }).then(function () { return { requestId: rid }; });
+      });
+    }).catch(function (e) { return Promise.reject(tagErr(e)); });
+  }
+
+  function getRequest(rid) {
+    var m = mock();
+    if (m && m.requests && m.requests[rid]) return Promise.resolve(Object.assign({ id: rid }, m.requests[rid]));
+    if (m) return Promise.reject({ heb: "הבקשה לא נמצאה." });
+    return fb().then(function (ctx) {
+      var F = ctx.F;
+      return F.getDoc(F.doc(ctx.db, "groupJoinRequests", rid)).then(function (snap) {
+        if (!snap || !snap.exists || !snap.exists()) return Promise.reject({ heb: "הבקשה לא נמצאה." });
+        var d = snap.data() || {};
+        d.id = rid;
+        return d;
+      });
+    });
+  }
+
+  function addMemberToGroup(groupId, studentUid) {
+    var m = mock();
+    if (m) {
+      m.groups = (m.groups || []).map(function (g) {
+        if (g.id !== groupId) return g;
+        var mem = (g.memberUids || []).slice();
+        if (mem.indexOf(studentUid) < 0) mem.push(studentUid);
+        return Object.assign({}, g, { memberUids: mem });
+      });
+      return Promise.resolve();
+    }
+    return fb().then(function (ctx) {
+      var F = ctx.F;
+      var ref = F.doc(ctx.db, "teacherGroups", groupId);
+      var patch = { updatedAt: F.serverTimestamp() };
+      if (F.arrayUnion) patch.memberUids = F.arrayUnion(studentUid);
+      return F.updateDoc(ref, patch);
+    });
+  }
+
+  function createLinkSafe(studentUid, teacherUid, name, groupId) {
+    return fb().then(function (ctx) {
+      var F = ctx.F;
+      var ref = F.doc(ctx.db, "studentTeachers", studentUid, "links", teacherUid);
+      var payload = { name: name || "", addedAt: F.serverTimestamp(), groupId: groupId };
+      return F.setDoc(ref, payload).catch(function (e) {
+        if (!isPermDenied(e)) return Promise.reject(e);
+        return F.setDoc(ref, { name: name || "", addedAt: F.serverTimestamp() }).catch(function () { return null; });
+      });
+    }).catch(function () { return null; });
+  }
+
+  function decideRequest(rid, approved) {
+    var m = mock();
+    var me = myProfile();
+    var status = approved ? "approved" : "declined";
+    if (m && m.onDecideRequest) return Promise.resolve(m.onDecideRequest(rid, approved));
+    return getRequest(rid).then(function (req) {
+      if (req.status && req.status !== "pending") return Promise.reject({ heb: "הבקשה כבר טופלה." });
+      if (m) {
+        req.status = status;
+        req.decidedBy = me.uid;
+        m.requests[rid] = req;
+        if (approved) {
+          return addMemberToGroup(req.groupId, req.studentUid).then(function () {
+            notifyOutcomeMock(req, true);
+          });
+        }
+        notifyOutcomeMock(req, false);
+        return;
+      }
+      return fb().then(function (ctx) {
+        var F = ctx.F;
+        var ref = F.doc(ctx.db, "groupJoinRequests", rid);
+        return F.updateDoc(ref, {
+          status: status,
+          decidedAt: F.serverTimestamp(),
+          decidedBy: me.uid
+        }).then(function () {
+          if (!approved) return notifyOutcomeLive(ctx, req, false);
+          var after = Promise.resolve();
+          if (req.kind === "join" || req.kind === "invite") {
+            after = addMemberToGroup(req.groupId, req.studentUid).then(function () {
+              var teachers = req.teacherUids || [];
+              var writes = [];
+              if (req.kind === "join") {
+                for (var i = 0; i < teachers.length; i++) {
+                  writes.push(createLinkSafe(req.studentUid, teachers[i], req.studentName, req.groupId));
+                }
+              }
+              return Promise.all(writes);
+            });
+          }
+          return after.then(function () { return notifyOutcomeLive(ctx, req, true); });
+        });
+      });
+    }).then(function () {
+      return loadNotifications(true);
+    }).catch(function (e) { return Promise.reject(tagErr(e)); });
+  }
+
+  function notifyOutcomeMock(req, approved) {
+    var me = myProfile();
+    if (req.kind === "join") {
+      mockPushNotif(req.studentUid, {
+        type: approved ? "join_approved" : "join_declined",
+        groupId: req.groupId,
+        groupName: req.groupName,
+        requestId: req.id || requestIdFor("join", req.groupId, req.studentUid),
+        fromUid: me.uid,
+        fromName: me.displayName,
+        studentUid: req.studentUid,
+        studentName: req.studentName
+      });
+    } else {
+      var teachers = req.teacherUids || [];
+      for (var i = 0; i < teachers.length; i++) {
+        mockPushNotif(teachers[i], {
+          type: approved ? "invite_accepted" : "invite_declined",
+          groupId: req.groupId,
+          groupName: req.groupName,
+          requestId: req.id || requestIdFor("invite", req.groupId, req.studentUid),
+          fromUid: me.uid,
+          fromName: me.displayName,
+          studentUid: req.studentUid,
+          studentName: req.studentName
+        });
+      }
+    }
+  }
+
+  function notifyOutcomeLive(ctx, req, approved) {
+    var me = myProfile();
+    var writes = [];
+    if (req.kind === "join") {
+      writes.push(writeNotification(ctx, req.studentUid, {
+        type: approved ? "join_approved" : "join_declined",
+        groupId: req.groupId,
+        groupName: req.groupName,
+        requestId: req.id,
+        fromUid: me.uid,
+        fromName: me.displayName,
+        studentUid: req.studentUid,
+        studentName: req.studentName
+      }));
+    } else {
+      var teachers = req.teacherUids || [];
+      for (var i = 0; i < teachers.length; i++) {
+        writes.push(writeNotification(ctx, teachers[i], {
+          type: approved ? "invite_accepted" : "invite_declined",
+          groupId: req.groupId,
+          groupName: req.groupName,
+          requestId: req.id,
+          fromUid: me.uid,
+          fromName: me.displayName,
+          studentUid: req.studentUid,
+          studentName: req.studentName
+        }));
+      }
+    }
+    return Promise.all(writes);
+  }
+
+  function mapNotifDoc(id, d) {
+    return {
+      id: id,
+      type: d.type,
+      groupId: d.groupId,
+      groupName: d.groupName,
+      requestId: d.requestId,
+      fromUid: d.fromUid,
+      fromName: d.fromName,
+      studentUid: d.studentUid,
+      studentName: d.studentName,
+      unread: d.unread !== false,
+      createdAt: d.createdAt,
+      requestStatus: d.requestStatus
+    };
+  }
+
+  function countUnread(items) {
+    var n = 0;
+    for (var i = 0; i < (items || []).length; i++) if (items[i] && items[i].unread) n++;
+    return n;
+  }
+
+  function applyNotifItems(items) {
+    items = items || [];
+    var m = mock();
+    if (m && m.requests) {
+      items.forEach(function (it) {
+        var req = it && it.requestId && m.requests[it.requestId];
+        if (req && req.status) it.requestStatus = req.status;
+      });
+    }
+    notifState.items = items;
+    setUnreadBadges(countUnread(notifState.items));
+    var panel = document.getElementById("eng-tr-panel-notifs");
+    if (panel && panel.classList.contains("open")) paintNotifications();
+    return notifState.items;
+  }
+
+  function loadNotifications(force) {
+    var m = mock();
+    var uid = myUid();
+    if (!uid || uid === "anon") {
+      applyNotifItems([]);
+      return Promise.resolve([]);
+    }
+    if (m) {
+      var list = (m.notifications && m.notifications[uid]) ? m.notifications[uid].slice() : [];
+      applyNotifItems(list);
+      return Promise.resolve(list);
+    }
+    return fb().then(function (ctx) {
+      var F = ctx.F;
+      var col = F.collection(ctx.db, "notifications", uid, "items");
+      return F.getDocs(col).then(function (snap) {
+        var items = [];
+        snap.forEach(function (doc) { items.push(mapNotifDoc(doc.id, doc.data() || {})); });
+        items.sort(function (a, b) {
+          var ta = a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : +a.createdAt || 0;
+          var tb = b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : +b.createdAt || 0;
+          return tb - ta;
+        });
+        applyNotifItems(items);
+        return items;
+      });
+    }).catch(function () {
+      return notifState.items || [];
+    });
+  }
+
+  function listenNotifications() {
+    if (notifState.unsub) {
+      try { notifState.unsub(); } catch (e) {}
+      notifState.unsub = null;
+    }
+    var m = mock();
+    var uid = myUid();
+    if (!uid || uid === "anon") {
+      applyNotifItems([]);
+      return Promise.resolve([]);
+    }
+    if (m) return loadNotifications(true);
+    return fb().then(function (ctx) {
+      var F = ctx.F;
+      if (typeof F.onSnapshot !== "function") return loadNotifications(true);
+      var col = F.collection(ctx.db, "notifications", uid, "items");
+      notifState.unsub = F.onSnapshot(col, function (snap) {
+        var items = [];
+        snap.forEach(function (doc) { items.push(mapNotifDoc(doc.id, doc.data() || {})); });
+        items.sort(function (a, b) {
+          var ta = a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : +a.createdAt || 0;
+          var tb = b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : +b.createdAt || 0;
+          return tb - ta;
+        });
+        applyNotifItems(items);
+      }, function () { loadNotifications(true); });
+    }).catch(function () { return loadNotifications(true); });
+  }
+
+  function markNotificationsRead() {
+    var items = notifState.items || [];
+    var unread = items.filter(function (it) { return it && it.unread; });
+    if (!unread.length) {
+      setUnreadBadges(0);
+      return Promise.resolve();
+    }
+    var m = mock();
+    if (m) {
+      for (var i = 0; i < items.length; i++) items[i].unread = false;
+      applyNotifItems(items);
+      return Promise.resolve();
+    }
+    var uid = myUid();
+    return fb().then(function (ctx) {
+      var F = ctx.F;
+      var writes = unread.map(function (it) {
+        return F.updateDoc(F.doc(ctx.db, "notifications", uid, "items", it.id), { unread: false });
+      });
+      return Promise.all(writes);
+    }).catch(function () { return null; });
+  }
+
+  function studentIdsInMyGroups(groups) {
+    var set = {};
+    (groups || []).forEach(function (g) {
+      if (!canManageGroup(g)) return;
+      (g.memberUids || []).forEach(function (u) { if (u) set[u] = true; });
+    });
+    return Object.keys(set);
+  }
+
+  function loadAnswersFor(uid) {
+    var m = mock();
+    if (m && m.answers && Object.prototype.hasOwnProperty.call(m.answers, uid)) {
+      return Promise.resolve(m.answers[uid] || []);
+    }
+    return fb().then(function (ctx) {
+      var F = ctx.F;
+      return F.getDocs(F.collection(ctx.db, "answers", uid, "agames")).then(function (snap) {
+        var out = [];
+        snap.forEach(function (d) {
+          var data = d.data() || {};
+          data.id = d.id;
+          out.push(data);
+        });
+        return out;
+      });
+    }).catch(function (e) { return Promise.reject(tagErr(e)); });
+  }
+
+  function allowedStudent(uid, groups) {
+    var allowed = studentIdsInMyGroups(groups);
+    return allowed.indexOf(uid) >= 0;
+  }
+
+  function loadStudentReport(uid) {
+    return loadGroups().then(function (groups) {
+      if (!allowedStudent(uid, groups)) return Promise.reject({ heb: "אין הרשאה לצפות בדוח של תלמיד זה." });
+      return loadAnswersFor(uid);
+    });
+  }
+
+  function shortReportFromAnswers(games) {
+    games = games || [];
+    if (!games.length) return "עוד אין דוח ביצועים.";
+    var n = 0, c = 0, hard = [];
+    for (var i = 0; i < games.length; i++) {
+      var g = games[i];
+      n += +g.n || 0;
+      c += +g.c || 0;
+      var items = g.items || {};
+      var keys = Object.keys(items);
+      for (var k = 0; k < keys.length; k++) {
+        var it = items[keys[k]] || {};
+        var in_ = +it.n || 0, ic = +it.c || 0;
+        if (in_ >= 2 && ic / in_ < 0.5) hard.push((it.q || keys[k]) + "");
+      }
+    }
+    var acc = n ? Math.round((c / n) * 100) : 0;
+    var line = "דיוק " + acc + "% · " + n + " שאלות";
+    if (hard.length) line += " · מתקשה ב: " + hard.slice(0, 3).join(", ");
+    return line;
+  }
+
+  function analyzeStudent(uid, games) {
+    var A = authApi();
+    var reports = A && A.reports;
+    if (reports && typeof reports.analyze === "function") {
+      try { return reports.analyze(games); } catch (e) {}
+    }
+    return { uid: uid, games: games || [], short: shortReportFromAnswers(games) };
+  }
+
+  function reportHtmlFor(uid, games, name) {
+    var A = authApi();
+    var reports = A && A.reports;
+    if (reports && typeof reports.html === "function") {
+      try { return reports.html(games, { name: name || uid }); } catch (e) {}
+    }
+    if (A && A.admin && typeof A.admin.classHTML === "function") {
+      try { return A.admin.classHTML([{ uid: uid, name: name, games: games }]); } catch (e) {}
+    }
+    var short = shortReportFromAnswers(games);
+    var html = '<section dir="rtl" lang="he" style="font-size:22px;line-height:1.5"><h2>' + escapeAttr(name || "תלמיד") + "</h2><p>" + escapeAttr(short) + "</p>";
+    (games || []).forEach(function (g) {
+      html += "<h3>" + escapeAttr(g.nm || g.g || g.id || "משחק") + "</h3>";
+      html += "<p>נקודות נכונות: " + (+g.c || 0) + " מתוך " + (+g.n || 0) + "</p>";
+    });
+    return html + "</section>";
+  }
+
+  function classReportHtml(rows) {
+    var A = authApi();
+    if (A && A.admin && typeof A.admin.classHTML === "function") {
+      try { return A.admin.classHTML(rows); } catch (e) {}
+    }
+    var html = '<section dir="rtl" lang="he" style="font-size:22px;line-height:1.5"><h2>דוחות ביצועים</h2>';
+    (rows || []).forEach(function (r) {
+      html += "<h3>" + escapeAttr(r.name || r.uid) + "</h3><p>" + escapeAttr(shortReportFromAnswers(r.games || r.agames)) + "</p>";
+    });
+    return html + "</section>";
+  }
+
+  function ensureGroupLinks(groups) {
+    var m = mock();
+    if (m) return Promise.resolve();
+    var me = myUid();
+    var writes = [];
+    (groups || []).forEach(function (g) {
+      if (!canManageGroup(g)) return;
+      (g.memberUids || []).forEach(function (sid) {
+        writes.push(createLinkSafe(sid, me, "", g.id));
+      });
+    });
+    return Promise.all(writes).catch(function () { return null; });
+  }
+
+
+  function injectProfileJoin() {
+    var box = document.querySelector(".eng-box");
+    if (!box) return;
+    if (box.querySelector("#eng-tr-profile-join")) return;
+    if (!(box.querySelector('[data-eng="name"]') && box.querySelector('[data-eng="out"]'))) return;
+    var slot = document.createElement("div");
+    slot.id = "eng-tr-profile-join";
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "eng-btn";
+    b.textContent = "הצטרפות לקבוצת לימוד";
+    b.addEventListener("click", function () { openJoinFromProfile(); });
+    slot.appendChild(b);
+    var row = box.querySelector(".eng-row");
+    if (row && row.parentNode) row.parentNode.insertBefore(slot, row);
+    else box.appendChild(slot);
+  }
+
+  function hookProfileJoin() {
+    var A = authApi();
+    if (A && typeof A.openProfile === "function" && !A.openProfile._engTrJoin) {
+      var orig = A.openProfile;
+      var wrapped = function () {
+        var ret = orig.apply(this, arguments);
+        setTimeout(injectProfileJoin, 0);
+        setTimeout(injectProfileJoin, 50);
+        return ret;
+      };
+      wrapped._engTrJoin = true;
+      A.openProfile = wrapped;
+    }
+    injectProfileJoin();
+  }
+
+  function openJoinFromProfile() { ensureShell(); openJoin(); }
+  function openNotifsFromProfile() { ensureShell(); openNotifications(); }
+
+
+    function start() {
     injectCss();
+    injectCss144();
+    ensureShell();
+    hookProfileJoin();
     hookRankDisplays();
     applyHostClass();
     paintBookIcons(document);
@@ -1148,7 +2315,7 @@
       var outside = false;
       for (var mi = 0; mi < muts.length; mi++) {
         var t = muts[mi].target;
-        if (!(t && t.closest && (t.closest(".eng-tr-slot") || t.closest(".eng-tr-admin-teachers")))) { outside = true; break; }
+        if (!(t && t.closest && (t.closest(".eng-tr-slot") || t.closest(".eng-tr-admin-teachers") || t.closest("#eng-tr-shell") || t.id === "eng-tr-shell" || t.closest("#eng-tr-profile-join")))) { outside = true; break; }
       }
       if (!outside) return;
       if (obsTimer) return;
@@ -1190,7 +2357,17 @@
       }
     }, true);
     var A = authApi();
-    function go() { loadRole(); }
+    function go() {
+      loadRole().then(function () {
+        ensureShell();
+        refreshMenuItems();
+        hookProfileJoin();
+        listenNotifications();
+      }, function () {
+        ensureShell();
+        refreshMenuItems();
+      });
+    }
     if (A && typeof A.ready === "function") {
       A.ready().then(go, go);
       if (typeof A.onChange === "function") A.onChange(go);
@@ -1238,6 +2415,30 @@
     canManageGroup: canManageGroup,
     isGroupOwner: isGroupOwner,
     isCoTeacherOf: isCoTeacherOf,
+    studentIdsInMyGroups: studentIdsInMyGroups,
+    loadAnswersFor: loadAnswersFor,
+    loadStudentReport: loadStudentReport,
+    shortReportFromAnswers: shortReportFromAnswers,
+    reportHtmlFor: reportHtmlFor,
+    classReportHtml: classReportHtml,
+    analyzeStudent: analyzeStudent,
+    ensureGroupLinks: ensureGroupLinks,
+    ensureJoinCode: ensureJoinCode,
+    lookupJoinCode: lookupJoinCode,
+    requestJoin: requestJoin,
+    inviteStudent: inviteStudent,
+    decideRequest: decideRequest,
+    getRequest: getRequest,
+    loadNotifications: loadNotifications,
+    listenNotifications: listenNotifications,
+    markNotificationsRead: markNotificationsRead,
+    unreadCount: function () { return notifState.unread; },
+    openMenu: openMenu,
+    openJoin: openJoinFromProfile,
+    openNotifications: openNotifsFromProfile,
+    openSettings: function () { ensureShell(); openSettings(); },
+    applySettings: applySettings,
+    setUnreadBadges: setUnreadBadges,
     errHeb: errHeb,
     paintBookIcons: paintBookIcons,
     hookRankDisplays: hookRankDisplays,

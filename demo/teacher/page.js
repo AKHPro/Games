@@ -28,8 +28,11 @@
     $("tab-students").classList.toggle("hidden", name !== "students");
     $("tab-groups").classList.toggle("hidden", name !== "groups");
     $("tab-group").classList.toggle("hidden", name !== "group");
+    if ($("tab-reports")) $("tab-reports").classList.toggle("hidden", name !== "reports" && name !== "report");
     $("tab-students-btn").setAttribute("aria-selected", name === "students" ? "true" : "false");
     $("tab-groups-btn").setAttribute("aria-selected", (name === "groups" || name === "group") ? "true" : "false");
+    if ($("tab-reports-btn")) $("tab-reports-btn").setAttribute("aria-selected", (name === "reports" || name === "report") ? "true" : "false");
+    if (name === "reports") renderReports();
   }
   function groupsOf(uid) {
     return groups.filter(function (g) {
@@ -341,6 +344,7 @@
     currentGroup = groups.filter(function (g) { return g.id === id; })[0];
     if (!currentGroup) return;
     $("g-title").textContent = currentGroup.name;
+    paintJoinCode(currentGroup);
     if ($("g-search")) { $("g-search").value = ""; studentFilter = ""; }
     if ($("g-co-search")) { $("g-co-search").value = ""; coFilter = ""; }
     var del = $("g-del");
@@ -372,6 +376,11 @@
       card.innerHTML = "<div><b></b><div class='muted'></div></div>";
       card.querySelector("b").textContent = s.displayName || s.username || uid;
       card.querySelector(".muted").textContent = (s.username || "") + " · " + (s.customName || s.rankLabel || ("ניקוד " + (s.total || 0)));
+      var short = document.createElement("div");
+      short.className = "eng-tr-short";
+      short.setAttribute("data-short", uid);
+      short.textContent = "טוען דוח קצר…";
+      card.querySelector("div").appendChild(short);
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "btn bad";
@@ -387,6 +396,7 @@
         }).catch(function (e) { fail(e, "ההוצאה נכשלה."); });
       };
     });
+    fillShortReports(ids);
   }
   function refresh() {
     return Promise.all([T.loadRoster(), T.loadGroups()]).then(function (r) {
@@ -425,8 +435,119 @@
       });
     });
   }
+  function paintJoinCode(group) {
+    var el = $("g-code");
+    if (!el) return;
+    if (group && group.joinCode) { el.textContent = group.joinCode; return; }
+    el.textContent = "…";
+    if (group && T && T.ensureJoinCode) {
+      T.ensureJoinCode(group).then(function (code) {
+        if ($("g-code") && currentGroup && currentGroup.id === group.id) {
+          $("g-code").textContent = code || "—";
+        }
+      }).catch(function () { if ($("g-code")) $("g-code").textContent = "—"; });
+    } else {
+      el.textContent = "—";
+    }
+  }
+  function fillShortReports(uids) {
+    if (!T || !T.loadAnswersFor) return;
+    (uids || []).forEach(function (uid) {
+      T.loadAnswersFor(uid).then(function (games) {
+        var el = document.querySelector('[data-short="' + uid + '"]');
+        if (!el) return;
+        el.textContent = T.shortReportFromAnswers ? T.shortReportFromAnswers(games) : "";
+      }).catch(function () {
+        var el = document.querySelector('[data-short="' + uid + '"]');
+        if (el) el.textContent = "אין דוח להצגה עדיין.";
+      });
+    });
+  }
+  function reportRows() {
+    var ids = (T && T.studentIdsInMyGroups) ? T.studentIdsInMyGroups(groups) : [];
+    return ids.map(function (uid) { return cardsByUid[uid] || { uid: uid }; });
+  }
+  function renderReports() {
+    var box = $("report-list");
+    var view = $("report-view");
+    if (view) view.innerHTML = "";
+    if ($("report-back")) $("report-back").classList.add("hidden");
+    if (!box) return;
+    if (T && T.ensureGroupLinks) T.ensureGroupLinks(groups).catch(function () {});
+    var rows = reportRows();
+    if (!rows.length) {
+      box.textContent = "אין תלמידים מאושרים בקבוצות שלכם עדיין.";
+      return;
+    }
+    box.innerHTML = "";
+    rows.forEach(function (s) {
+      var card = document.createElement("div");
+      card.className = "rep-card";
+      card.innerHTML = "<div><b></b><div class='muted'></div><div class='eng-tr-short' data-rshort></div></div>";
+      card.querySelector("b").textContent = s.displayName || s.username || s.uid;
+      card.querySelector(".muted").textContent = s.username || "";
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn";
+      btn.textContent = "צפייה בדוח";
+      btn.onclick = function () { openStudentReport(s.uid); };
+      card.appendChild(btn);
+      box.appendChild(card);
+      if (T && T.loadAnswersFor) {
+        T.loadAnswersFor(s.uid).then(function (games) {
+          var el = card.querySelector("[data-rshort]");
+          if (el) el.textContent = T.shortReportFromAnswers(games);
+        }).catch(function () {});
+      }
+    });
+  }
+  function openStudentReport(uid) {
+    var s = cardsByUid[uid] || { uid: uid };
+    var view = $("report-view");
+    var list = $("report-list");
+    if (!view) return;
+    view.innerHTML = "טוען…";
+    if (list) list.classList.add("hidden");
+    if ($("report-back")) $("report-back").classList.remove("hidden");
+    var load = T.loadStudentReport ? T.loadStudentReport(uid) : T.loadAnswersFor(uid);
+    load.then(function (games) {
+      view.innerHTML = T.reportHtmlFor(uid, games, s.displayName || s.username || uid);
+    }).catch(function (e) {
+      view.textContent = (e && (e.heb || e.message)) || "טעינת הדוח נכשלה.";
+    });
+  }
   $("tab-students-btn").onclick = function () { showTab("students"); };
   $("tab-groups-btn").onclick = function () { showTab("groups"); };
+  if ($("tab-reports-btn")) $("tab-reports-btn").onclick = function () { showTab("reports"); };
+  if ($("report-back")) $("report-back").onclick = function () {
+    if ($("report-view")) $("report-view").innerHTML = "";
+    if ($("report-list")) $("report-list").classList.remove("hidden");
+    $("report-back").classList.add("hidden");
+  };
+  if ($("report-print")) $("report-print").onclick = function () {
+    var A = window.EnglishiaAuth;
+    if (A && A.reports && A.reports.print) {
+      var rows = reportRows();
+      Promise.all(rows.map(function (s) {
+        return T.loadAnswersFor(s.uid).then(function (games) { return { uid: s.uid, name: s.displayName || s.username || s.uid, games: games }; });
+      })).then(function (data) {
+        var html = T.classReportHtml(data);
+        A.reports.print(html);
+      }).catch(function (e) { fail(e, "ההדפסה נכשלה."); });
+      return;
+    }
+    window.print();
+  };
+  if ($("g-code-copy")) $("g-code-copy").onclick = function () {
+    var code = $("g-code") && $("g-code").textContent;
+    if (!code || code === "—" || code === "…") return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).then(function () { say("הקוד הועתק.", true); }).catch(function () { say("העתיקו את הקוד: " + code, true); });
+    } else {
+      say("העתיקו את הקוד: " + code, true);
+    }
+  };
+
   $("g-back").onclick = function () { currentGroup = null; showTab("groups"); };
   $("add-group").onclick = function () {
     var name = $("new-group").value;
@@ -497,7 +618,7 @@
         btn.type = "button";
         btn.className = "btn ok";
         btn.setAttribute("data-add", s.uid);
-        btn.textContent = "הוספה";
+        btn.textContent = "הזמנה";
         card.appendChild(btn);
       }
       box.appendChild(card);
@@ -508,9 +629,9 @@
         var uid = b.getAttribute("data-add");
         var s = directory.filter(function (x) { return x.uid === uid; })[0] || {};
         b.disabled = true;
-        T.addStudent(uid, s.displayName || "", currentGroup.id).then(refresh).then(function () {
-          openGroup(currentGroup.id); say("התלמיד/ה נוסף/ה לקבוצה.", true);
-        }).catch(function (e) { b.disabled = false; fail(e, "ההוספה נכשלה."); });
+        T.inviteStudent(currentGroup.id, uid, s.displayName || "", s.username || "").then(function () {
+          openGroup(currentGroup.id); say("ההזמנה נשלחה. התלמיד/ה יופיע/ו בקבוצה רק אחרי אישור.", true);
+        }).catch(function (e) { b.disabled = false; fail(e, "שליחת ההזמנה נכשלה."); });
       };
     });
   }
@@ -531,7 +652,11 @@
     $("gate").classList.add("hidden");
     $("app").classList.remove("hidden");
     $("who").textContent = (user && (user.displayName || user.username)) || "מורה";
-    Promise.all([refresh(), loadDirectory()]).catch(function (e) { fail(e, "טעינת הרשימה נכשלה."); });
+    Promise.all([refresh(), loadDirectory()]).then(function () {
+      var q = "";
+      try { q = (location.search.match(/[?&]tab=([^&]+)/) || [])[1] || ""; } catch (e) {}
+      if (q === "reports" || q === "report") showTab("reports");
+    }).catch(function (e) { fail(e, "טעינת הרשימה נכשלה."); });
   }
   function showGate(msg, login) {
     $("gate").classList.remove("hidden");
