@@ -1,4 +1,4 @@
-/* Englishia teacher-role 1.4.2
+/* Englishia teacher-role 1.4.3
    Approved-teacher permissions (class/host mode, teacher page, אשר grants the role).
    Does not modify englishia-auth.js. Owner/managers always can host.
    Until Amir approves, a teacher registrant has regular player permissions only.
@@ -6,7 +6,7 @@
 */
 (function (global) {
   "use strict";
-  var VERSION = "1.4.2";
+  var VERSION = "1.4.3";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var TITLE = "מורה";
   var PROTECTED_RANK_UIDS = {
@@ -830,6 +830,36 @@
     }).catch(function (e) { return Promise.reject(tagErr(e)); });
   }
 
+  function listApprovedTeacherUids() {
+    var m = mock();
+    if (m && m.teacherUids) return Promise.resolve(m.teacherUids.slice());
+    if (m && m.approvedTeachers) return Promise.resolve(m.approvedTeachers.map(function (x) { return x.uid; }));
+    return fb().then(function (ctx) {
+      if (!ctx) return [];
+      return ctx.F.getDocs(ctx.F.collection(ctx.db, "teachers")).then(function (snap) {
+        var out = [];
+        snap.forEach(function (s) { out.push(s.id); });
+        return out;
+      });
+    }).catch(function () { return []; });
+  }
+
+  function listManagerUids() {
+    var m = mock();
+    if (m && m.managerUids) return Promise.resolve(m.managerUids.slice());
+    var me = myUid();
+    var mine = [];
+    if (isStaff() && me) mine.push(me);
+    return fb().then(function (ctx) {
+      if (!ctx) return mine;
+      return ctx.F.getDocs(ctx.F.collection(ctx.db, "managers")).then(function (snap) {
+        var out = mine.slice();
+        snap.forEach(function (s) { if (out.indexOf(s.id) === -1) out.push(s.id); });
+        return out;
+      });
+    }).catch(function () { return mine; });
+  }
+
   function loadTeachersOf(studentUid) {
     var m = mock();
     if (m && m.teachersOf) return Promise.resolve(m.teachersOf(studentUid) || []);
@@ -1198,6 +1228,8 @@
     deleteGroup: deleteGroup,
     searchDirectory: searchDirectory,
     listDirectory: listDirectory,
+    listApprovedTeacherUids: listApprovedTeacherUids,
+    listManagerUids: listManagerUids,
     loadTeachersOf: loadTeachersOf,
     listApprovedTeachers: listApprovedTeachers,
     addCoTeacher: addCoTeacher,

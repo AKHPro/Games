@@ -50,6 +50,25 @@
   #msg{min-height:1.3em;font-weight:700;margin:8px 0}
   #msg.ok{color:var(--ok)} #msg.bad{color:var(--bad)}
   .group-head{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  .filter-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+  .filter-chips button{font:inherit;font-weight:800;font-size:17px;border:3px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:8px 14px;cursor:pointer;line-height:1.2}
+  .filter-chips button[aria-pressed="true"]{background:#1d1a16;color:#fffaf0;border-color:#1d1a16}
+  .stu-card{border:2px solid var(--line);border-radius:16px;padding:12px 14px;margin:8px 0;background:#fff}
+  .stu-card .stu-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+  .stu-card .stu-meta{margin-top:6px;font-size:17px;color:var(--muted);line-height:1.45}
+  .stu-card .stu-meta div{margin-top:2px}
+  .stu-card .role{display:inline-block;font-weight:800;color:var(--ink)}
+  .stu-card .role.teacher{color:#165d12}
+  .stu-card .role.manager{color:#1f6feb}
+  @media (min-width: 720px) {
+    .stu-table{width:100%;border-collapse:collapse;font-size:20px}
+    .stu-table th,.stu-table td{text-align:right;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+    .stu-table th{font-size:16px;color:var(--muted)}
+    .stu-cards{display:none}
+  }
+  @media (max-width: 719px) {
+    .stu-table-wrap{display:none}
+  }
   footer{text-align:center;color:var(--muted);font-size:16px;padding:8px 16px 24px}
 </style>
 </head>
@@ -80,7 +99,8 @@
 
     <section class="card" id="tab-students">
       <h2>התלמידים שלי</h2>
-      <p class="hint">הדירוג והניקוד מתוך הנתונים הקיימים באינגלישיה. אפשר להוציא תלמיד מהקבוצה שלכם (זה לא מוחק את החשבון שלו).</p>
+      <p class="hint">הדירוג והניקוד מתוך הנתונים הקיימים באינגלישיה. אפשר לסנן לפי קבוצה. כשמוצגות כל הקבוצות, רואים גם באיזו קבוצה כל תלמיד ומה התפקיד (מורה, מנהל או תלמיד). הוצאה מהרשימה לא מוחקת את החשבון.</p>
+      <div class="filter-chips" id="group-filter" role="group" aria-label="סינון לפי קבוצה"></div>
       <div id="students">טוען…</div>
     </section>
 
@@ -125,9 +145,9 @@
     <p id="msg" role="status"></p>
   </div>
 </main>
-<footer>Englishia · Amir Khoury · Demo version 1.4.2 · דף המורה. <span lang="he">גרסת ניסיון · ניהול תלמידים וקבוצות לימוד.</span></footer>
+<footer>Englishia · Amir Khoury · Demo version 1.4.3 · דף המורה. <span lang="he">גרסת ניסיון · ניהול תלמידים וקבוצות לימוד.</span></footer>
 <script src="../js/englishia-auth.js?v=12.9"></script>
-<script src="../js/teacher-role.js?v=1.4.2"></script>
-<script src="page.js?v=1.4.2"></script>
+<script src="../js/teacher-role.js?v=1.4.3"></script>
+<script src="page.js?v=1.4.3"></script>
 </body>
 </html>

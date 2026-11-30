@@ -9,6 +9,9 @@
   var coFilter = "";
   var directory = [];
   var studentFilter = "";
+  var groupFilter = "all";
+  var teacherUids = {};
+  var managerUids = {};
 
   function say(t, ok) { var m = $("msg"); m.textContent = t || ""; m.className = ok ? "ok" : (t ? "bad" : ""); }
   function fail(e, fallback) { say((T && T.errHeb && T.errHeb(e)) || (e && e.heb) || fallback); }
@@ -28,38 +31,172 @@
     $("tab-students-btn").setAttribute("aria-selected", name === "students" ? "true" : "false");
     $("tab-groups-btn").setAttribute("aria-selected", (name === "groups" || name === "group") ? "true" : "false");
   }
-  function studentRow(s) {
-    var el = document.createElement("tr");
-    el.innerHTML = "<td><b></b></td><td class='muted'></td><td></td><td></td>";
-    el.querySelector("b").textContent = s.displayName || s.username || s.uid;
-    el.querySelector(".muted").textContent = s.username || "";
-    el.children[2].textContent = (s.customName || s.rankLabel || ("ניקוד " + (s.total || 0))) + " · " + String(s.total || 0);
-    var btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "btn bad";
-    btn.setAttribute("data-rem", s.uid);
-    btn.textContent = "הוצאה מהקבוצה";
-    el.children[3].appendChild(btn);
-    return el;
+  function groupsOf(uid) {
+    return groups.filter(function (g) {
+      return (g.memberUids || []).indexOf(uid) !== -1 || (g.coTeacherUids || []).indexOf(uid) !== -1;
+    });
   }
-  function renderStudents() {
-    $("n-students").textContent = String(roster.length);
-    var box = $("students");
-    if (!roster.length) {
-      box.innerHTML = "<p class='hint'>עוד לא נוספו תלמידים. פתחו קבוצת לימוד והוסיפו תלמידים מהחיפוש.</p>";
-      return;
+  function roleOf(uid) {
+    if (managerUids[uid]) return { key: "manager", label: "מנהל" };
+    if (teacherUids[uid]) return { key: "teacher", label: "מורה" };
+    return { key: "student", label: "תלמיד" };
+  }
+  function rankLine(s) {
+    return (s.customName || s.rankLabel || ("ניקוד " + (s.total || 0))) + " · " + String(s.total || 0);
+  }
+  function visibleRoster() {
+    if (groupFilter === "all" || !groupFilter) return roster.slice();
+    var g = groups.filter(function (x) { return x.id === groupFilter; })[0];
+    if (!g) return [];
+    var ids = (g.memberUids || []).slice();
+    (g.coTeacherUids || []).forEach(function (id) { if (ids.indexOf(id) === -1) ids.push(id); });
+    return ids.map(function (uid) { return cardsByUid[uid] || { uid: uid }; });
+  }
+  function renderGroupFilter() {
+    var box = $("group-filter");
+    if (!box) return;
+    box.innerHTML = "";
+    function addChip(id, label) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("aria-pressed", groupFilter === id ? "true" : "false");
+      b.setAttribute("data-filter", id);
+      b.textContent = label;
+      b.onclick = function () { groupFilter = id; renderGroupFilter(); renderStudents(); };
+      box.appendChild(b);
     }
-    box.innerHTML = "<table><thead><tr><th>שם</th><th>שם משתמש</th><th>דירוג / ניקוד</th><th></th></tr></thead><tbody></tbody></table>";
-    var tb = box.querySelector("tbody");
-    roster.forEach(function (s) { tb.appendChild(studentRow(s)); });
+    addChip("all", "כל הקבוצות");
+    groups.forEach(function (g) { addChip(g.id, g.name); });
+    if (groupFilter !== "all" && !groups.filter(function (g) { return g.id === groupFilter; }).length) {
+      groupFilter = "all";
+      box.querySelector('[data-filter="all"]').setAttribute("aria-pressed", "true");
+    }
+  }
+  function bindRemove(box) {
     box.querySelectorAll("[data-rem]").forEach(function (b) {
       b.onclick = function () {
         var uid = b.getAttribute("data-rem");
         var s = cardsByUid[uid] || {};
-        if (!confirm("להוציא את " + (s.displayName || s.username || "התלמיד/ה") + " מהתלמידים שלכם?")) return;
-        T.removeStudent(uid).then(refresh).then(function () { say("התלמיד/ה הוצא/ה מהקבוצה.", true); }).catch(function (e) { fail(e, "ההוצאה נכשלה."); });
+        var onlyGroup = groupFilter !== "all" ? groupFilter : "";
+        var who = s.displayName || s.username || "התלמיד/ה";
+        var msg = onlyGroup
+          ? "להוציא את " + who + " מהקבוצה הזו?"
+          : "להוציא את " + who + " מהתלמידים שלכם?";
+        if (!confirm(msg)) return;
+        T.removeStudent(uid, onlyGroup || undefined).then(refresh).then(function () {
+          say(onlyGroup ? "הוצא/ה מהקבוצה." : "התלמיד/ה הוצא/ה מהרשימה.", true);
+        }).catch(function (e) { fail(e, "ההוצאה נכשלה."); });
       };
     });
+  }
+  function removeBtn(uid) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn bad";
+    btn.setAttribute("data-rem", uid);
+    btn.textContent = groupFilter !== "all" ? "הוצאה מהקבוצה" : "הוצאה מהתלמידים";
+    return btn;
+  }
+  function studentRow(s) {
+    var el = document.createElement("tr");
+    var role = roleOf(s.uid);
+    var gnames = groupsOf(s.uid).map(function (g) { return g.name; }).join(", ") || "אין קבוצה";
+    el.innerHTML = "<td><b></b></td><td class='muted'></td><td></td><td></td><td></td><td></td>";
+    el.querySelector("b").textContent = s.displayName || s.username || s.uid;
+    el.querySelector(".muted").textContent = s.username || "";
+    el.children[2].textContent = rankLine(s);
+    el.children[3].textContent = gnames;
+    var roleEl = document.createElement("span");
+    roleEl.className = "role " + role.key;
+    roleEl.textContent = role.label;
+    el.children[4].appendChild(roleEl);
+    el.children[5].appendChild(removeBtn(s.uid));
+    return el;
+  }
+  function studentCard(s) {
+    var role = roleOf(s.uid);
+    var gs = groupsOf(s.uid);
+    var card = document.createElement("div");
+    card.className = "stu-card";
+    var top = document.createElement("div");
+    top.className = "stu-top";
+    var who = document.createElement("div");
+    var b = document.createElement("b");
+    b.textContent = s.displayName || s.username || s.uid;
+    var un = document.createElement("div");
+    un.className = "muted";
+    un.textContent = s.username || "";
+    who.appendChild(b);
+    who.appendChild(un);
+    top.appendChild(who);
+    top.appendChild(removeBtn(s.uid));
+    var meta = document.createElement("div");
+    meta.className = "stu-meta";
+    var r = document.createElement("div");
+    r.textContent = rankLine(s);
+    var g = document.createElement("div");
+    g.textContent = "קבוצה: " + (gs.map(function (x) { return x.name; }).join(", ") || "אין קבוצה");
+    var ro = document.createElement("div");
+    ro.appendChild(document.createTextNode("תפקיד: "));
+    var sp = document.createElement("span");
+    sp.className = "role " + role.key;
+    sp.textContent = role.label;
+    ro.appendChild(sp);
+    meta.appendChild(r);
+    if (groupFilter === "all") {
+      meta.appendChild(g);
+      meta.appendChild(ro);
+    } else {
+      meta.appendChild(ro);
+    }
+    card.appendChild(top);
+    card.appendChild(meta);
+    return card;
+  }
+  function renderStudents() {
+    var list = visibleRoster();
+    $("n-students").textContent = String(list.length);
+    var box = $("students");
+    if (!roster.length && groupFilter === "all") {
+      box.innerHTML = "<p class='hint'>עוד לא נוספו תלמידים. פתחו קבוצת לימוד והוסיפו תלמידים מהחיפוש.</p>";
+      return;
+    }
+    if (!list.length) {
+      box.innerHTML = "<p class='hint'>אין תלמידים בסינון הזה.</p>";
+      return;
+    }
+    box.innerHTML = "";
+    var tableWrap = document.createElement("div");
+    tableWrap.className = "stu-table-wrap";
+    var showDetails = groupFilter === "all";
+    var head = showDetails
+      ? "<th>שם</th><th>שם משתמש</th><th>דירוג / ניקוד</th><th>קבוצה</th><th>תפקיד</th><th></th>"
+      : "<th>שם</th><th>שם משתמש</th><th>דירוג / ניקוד</th><th>תפקיד</th><th></th>";
+    tableWrap.innerHTML = "<table class='stu-table'><thead><tr>" + head + "</tr></thead><tbody></tbody></table>";
+    var tb = tableWrap.querySelector("tbody");
+    list.forEach(function (s) {
+      if (showDetails) tb.appendChild(studentRow(s));
+      else {
+        var el = document.createElement("tr");
+        var role = roleOf(s.uid);
+        el.innerHTML = "<td><b></b></td><td class='muted'></td><td></td><td></td><td></td>";
+        el.querySelector("b").textContent = s.displayName || s.username || s.uid;
+        el.querySelector(".muted").textContent = s.username || "";
+        el.children[2].textContent = rankLine(s);
+        var roleEl = document.createElement("span");
+        roleEl.className = "role " + role.key;
+        roleEl.textContent = role.label;
+        el.children[3].appendChild(roleEl);
+        el.children[4].appendChild(removeBtn(s.uid));
+        tb.appendChild(el);
+      }
+    });
+    var cards = document.createElement("div");
+    cards.className = "stu-cards";
+    list.forEach(function (s) { cards.appendChild(studentCard(s)); });
+    box.appendChild(tableWrap);
+    box.appendChild(cards);
+    bindRemove(box);
   }
   function groupSub(g) {
     var n = (g.memberUids || []).length;
@@ -263,12 +400,28 @@
         roster = cards;
         cardsByUid = {};
         cards.forEach(function (s) { cardsByUid[s.uid] = s; });
+        var roleJobs = [];
+        if (T.listApprovedTeacherUids) {
+          roleJobs.push(T.listApprovedTeacherUids().then(function (ids) {
+            teacherUids = {};
+            (ids || []).forEach(function (id) { teacherUids[id] = true; });
+          }).catch(function () {}));
+        }
+        if (T.listManagerUids) {
+          roleJobs.push(T.listManagerUids().then(function (ids) {
+            managerUids = {};
+            (ids || []).forEach(function (id) { managerUids[id] = true; });
+          }).catch(function () {}));
+        }
+        return Promise.all(roleJobs).then(function () {
+        renderGroupFilter();
         renderStudents();
         renderGroups();
         if (currentGroup) {
           var fresh = groups.filter(function (g) { return g.id === currentGroup.id; })[0];
           if (fresh) { currentGroup = fresh; renderMembers(); renderStudentPicker(); renderCoTeachers(); }
         }
+        });
       });
     });
   }
