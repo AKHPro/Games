@@ -6,7 +6,7 @@
 */
 (function (global) {
   "use strict";
-  var VERSION = "1.4.5.3";
+  var VERSION = "1.4.5.4";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var TITLE = "מורה";
   var PROTECTED_RANK_UIDS = {
@@ -721,18 +721,23 @@
         return Promise.all([
           F.getDoc(F.doc(db, "userDirectory", uid)).catch(function () { return null; }),
           F.getDoc(F.doc(db, "ranks", uid)).catch(function () { return null; }),
-          F.getDoc(F.doc(db, "gstats", "all", "players", uid)).catch(function () { return null; })
+          F.getDoc(F.doc(db, "gstats", "all", "players", uid)).catch(function () { return null; }),
+          F.getDoc(F.doc(db, "users", uid)).catch(function () { return null; })
         ]).then(function (r) {
-          var dir = r[0] && r[0].exists && r[0].exists() ? r[0].data() : {};
-          var rank = r[1] && r[1].exists && r[1].exists() ? r[1].data() : {};
-          var gs = r[2] && r[2].exists && r[2].exists() ? r[2].data() : {};
+          function dataOf(snap) { return snap && snap.exists && snap.exists() ? (snap.data() || {}) : {}; }
+          var dir = dataOf(r[0]);
+          var rank = dataOf(r[1]);
+          var gs = dataOf(r[2]);
+          var user = dataOf(r[3]);
+          var email = user.email || dir.email || "";
           var total = rank.total != null ? Number(rank.total) : (gs.t != null ? Number(gs.t) : 0);
           var title = (rank.customName || "").trim();
           var seconds = gs.tt != null ? Number(gs.tt) : (gs.totalSeconds != null ? Number(gs.totalSeconds) : 0);
           return {
             uid: uid,
-            displayName: dir.displayName || gs.name || "",
-            username: dir.username || "",
+            displayName: firstRealName(dir.displayName, user.displayName, gs.name, user.name),
+            username: firstRealName(dir.username, user.username, emailUsername(email)),
+            email: email,
             total: total,
             seconds: seconds,
             customName: title,
@@ -944,12 +949,52 @@
     });
   }
 
+  function looksLikeUid(s) {
+    return /^[A-Za-z0-9]{20,36}$/.test(String(s || ""));
+  }
+  function emailUsername(email) {
+    email = String(email || "").trim();
+    var at = email.indexOf("@");
+    if (at < 1) return "";
+    var host = email.slice(at + 1).toLowerCase();
+    var local = email.slice(0, at);
+    if (host === "englishia.app" && local && !looksLikeUid(local)) return local;
+    return "";
+  }
+  function shortUid(uid) {
+    uid = String(uid || "");
+    if (!uid) return "";
+    return uid.length > 8 ? uid.slice(0, 6) + "…" : uid;
+  }
+  function firstRealName() {
+    for (var i = 0; i < arguments.length; i++) {
+      var n = String(arguments[i] || "").trim();
+      if (n && !looksLikeUid(n)) return n;
+    }
+    return "";
+  }
+  function studentDisplayName(s) {
+    s = s || {};
+    return firstRealName(s.displayName, s.username, emailUsername(s.email), s.name);
+  }
+  /* Never use a raw Firebase UID as a visible title. */
+  function studentTitle(s, fallback) {
+    return studentDisplayName(s) || fallback || "תלמיד ללא שם";
+  }
+  function studentSub(s) {
+    s = s || {};
+    var user = firstRealName(s.username, emailUsername(s.email));
+    if (user) return user;
+    if (studentDisplayName(s)) return "";
+    return shortUid(s.uid);
+  }
   function dirEntry(uid, d) {
     d = d || {};
     return {
       uid: uid,
-      displayName: String(d.displayName || d.name || "").slice(0, 20),
-      username: String(d.username || "").slice(0, 15)
+      displayName: firstRealName(d.displayName, d.name).slice(0, 20),
+      username: firstRealName(d.username, emailUsername(d.email)).slice(0, 15),
+      email: String(d.email || "")
     };
   }
   function sortDir(out) {
@@ -983,7 +1028,12 @@
         return F.getDocs(F.collection(ctx.db, "users")).then(function (snap) {
           var out = [];
           snap.forEach(function (s) { out.push(dirEntry(s.id, s.data())); });
-          return sortDir(out);
+          return fromDirectory().then(function (fromDir) {
+            var by = {};
+            (fromDir || []).forEach(function (s) { if (s && s.uid) by[s.uid] = s; });
+            out.forEach(function (s) { if (s && s.uid) by[s.uid] = Object.assign({}, by[s.uid] || {}, s); });
+            return sortDir(Object.keys(by).map(function (k) { return by[k]; }));
+          }).catch(function () { return sortDir(out); });
         }).catch(function () { return fromDirectory(); });
       }
       return fromDirectory();
@@ -3345,6 +3395,10 @@
     loadStudentReport: loadStudentReport,
     loadStudentDetail: loadStudentDetail,
     studentDetailHTML: studentDetailHTML,
+    studentTitle: studentTitle,
+    studentSub: studentSub,
+    studentDisplayName: studentDisplayName,
+    looksLikeUid: looksLikeUid,
     listAllGroups: listAllGroups,
     listStudentActivity: listStudentActivity,
     canOpenAdmin: canOpenAdmin,

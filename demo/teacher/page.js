@@ -13,6 +13,53 @@
   var teacherUids = {};
   var managerUids = {};
 
+  function titleOf(s, uid, fallback) {
+    s = s || {};
+    if (uid && !s.uid) s = Object.assign({ uid: uid }, s);
+    if (T && T.studentTitle) return T.studentTitle(s, fallback);
+    var n = String(s.displayName || s.username || "").trim();
+    if (n && !(T && T.looksLikeUid && T.looksLikeUid(n))) return n;
+    return fallback || "תלמיד ללא שם";
+  }
+  function subOf(s) {
+    s = s || {};
+    if (T && T.studentSub) return T.studentSub(s);
+    return s.username || "";
+  }
+  function mergeCards(list) {
+    (list || []).forEach(function (s) {
+      if (!s || !s.uid) return;
+      var prev = cardsByUid[s.uid] || {};
+      cardsByUid[s.uid] = Object.assign({}, prev, s, {
+        displayName: s.displayName || prev.displayName || "",
+        username: s.username || prev.username || "",
+        email: s.email || prev.email || "",
+        total: s.total != null ? s.total : (prev.total != null ? prev.total : 0),
+        seconds: s.seconds != null ? s.seconds : (prev.seconds != null ? prev.seconds : 0),
+        customName: s.customName || prev.customName || "",
+        rankLabel: s.rankLabel || prev.rankLabel || ""
+      });
+    });
+  }
+  function collectGroupUids(list, uids) {
+    (list || []).forEach(function (g) {
+      (g.memberUids || []).forEach(function (id) { if (uids.indexOf(id) === -1) uids.push(id); });
+      (g.coTeacherUids || []).forEach(function (id) { if (uids.indexOf(id) === -1) uids.push(id); });
+    });
+    return uids;
+  }
+  function ensureMemberCards(ids) {
+    ids = ids || [];
+    mergeCards(directory);
+    var missing = ids.filter(function (uid) {
+      var s = cardsByUid[uid];
+      return !s || !titleOf(s, uid) || titleOf(s, uid) === "תלמיד ללא שם";
+    });
+    if (!missing.length || !(T && T.loadStudentCards)) return Promise.resolve();
+    return T.loadStudentCards(missing).then(function (cards) {
+      mergeCards(cards);
+    }).catch(function () {});
+  }
   function say(t, ok) { var m = $("msg"); m.textContent = t || ""; m.className = ok ? "ok" : (t ? "bad" : ""); }
   function fail(e, fallback) { say((T && T.errHeb && T.errHeb(e)) || (e && e.heb) || fallback); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]; }); }
@@ -129,7 +176,7 @@
         var uid = b.getAttribute("data-rem");
         var s = cardsByUid[uid] || {};
         var onlyGroup = groupFilter !== "all" ? groupFilter : "";
-        var who = s.displayName || s.username || "התלמיד/ה";
+        var who = titleOf(s, uid, "התלמיד/ה");
         var msg = onlyGroup
           ? "להוציא את " + who + " מהקבוצה הזו?"
           : "להוציא את " + who + " מהתלמידים שלכם?";
@@ -154,8 +201,8 @@
     var gnames = groupsOf(s.uid).map(function (g) { return g.name; }).join(", ") || "אין קבוצה";
     el.setAttribute("data-stu", s.uid);
     el.innerHTML = "<td><b></b></td><td class='muted'></td><td></td><td></td><td></td><td></td>";
-    el.querySelector("b").textContent = s.displayName || s.username || s.uid;
-    el.querySelector(".muted").textContent = s.username || "";
+    el.querySelector("b").textContent = titleOf(s);
+    el.querySelector(".muted").textContent = subOf(s);
     el.children[2].textContent = rankLine(s);
     el.children[3].textContent = gnames;
     var roleEl = document.createElement("span");
@@ -175,10 +222,10 @@
     top.className = "stu-top";
     var who = document.createElement("div");
     var b = document.createElement("b");
-    b.textContent = s.displayName || s.username || s.uid;
+    b.textContent = titleOf(s);
     var un = document.createElement("div");
     un.className = "muted";
-    un.textContent = s.username || "";
+    un.textContent = subOf(s);
     who.appendChild(b);
     who.appendChild(un);
     top.appendChild(who);
@@ -234,8 +281,8 @@
         var role = roleOf(s.uid);
         el.setAttribute("data-stu", s.uid);
         el.innerHTML = "<td><b></b></td><td class='muted'></td><td></td><td></td><td></td>";
-        el.querySelector("b").textContent = s.displayName || s.username || s.uid;
-        el.querySelector(".muted").textContent = s.username || "";
+        el.querySelector("b").textContent = titleOf(s);
+        el.querySelector(".muted").textContent = subOf(s);
         el.children[2].textContent = rankLine(s);
         var roleEl = document.createElement("span");
         roleEl.className = "role " + role.key;
@@ -405,7 +452,18 @@
     renderStudentPicker();
     renderCoTeachers();
     showTab("group");
-    loadDirectory().then(function () { if (currentGroup) renderStudentPicker(); });
+    ensureMemberCards((currentGroup && currentGroup.memberUids) || []).then(function () {
+      if (currentGroup) renderMembers();
+    });
+    loadDirectory().then(function () {
+      mergeCards(directory);
+      if (currentGroup) {
+        renderStudentPicker();
+        return ensureMemberCards(currentGroup.memberUids || []).then(function () {
+          if (currentGroup) renderMembers();
+        });
+      }
+    });
     if (iOwn(currentGroup) && T.listApprovedTeachers) {
       T.listApprovedTeachers().then(function (list) {
         approvedTeachers = list || [];
@@ -426,8 +484,10 @@
       var card = document.createElement("div");
       card.className = "list-card";
       card.innerHTML = "<div><b></b><div class='muted'></div></div>";
-      card.querySelector("b").textContent = s.displayName || s.username || uid;
-      card.querySelector(".muted").textContent = (s.username || "") + " · " + (s.customName || s.rankLabel || ("ניקוד " + (s.total || 0)));
+      card.querySelector("b").textContent = titleOf(s, uid);
+      var sub = subOf(s);
+      var rank = s.customName || s.rankLabel || ("ניקוד " + (s.total || 0));
+      card.querySelector(".muted").textContent = sub ? (sub + " · " + rank) : rank;
       var short = document.createElement("div");
       short.className = "eng-tr-short";
       short.setAttribute("data-short", uid);
@@ -457,14 +517,13 @@
       var uids = r[0] || [];
       groups = r[1] || [];
       allGroups = r[2] || groups;
-      groups.forEach(function (g) {
-        (g.memberUids || []).forEach(function (id) { if (uids.indexOf(id) === -1) uids.push(id); });
-        (g.coTeacherUids || []).forEach(function (id) { if (uids.indexOf(id) === -1) uids.push(id); });
-      });
+      collectGroupUids(groups, uids);
+      collectGroupUids(allGroups, uids);
       return T.loadStudentCards(uids).then(function (cards) {
         roster = cards;
         cardsByUid = {};
         cards.forEach(function (s) { cardsByUid[s.uid] = s; });
+        mergeCards(directory);
         var roleJobs = [];
         if (T.listApprovedTeacherUids) {
           roleJobs.push(T.listApprovedTeacherUids().then(function (ids) {
@@ -560,8 +619,8 @@
       card.className = "rep-card";
       card.setAttribute("data-stu", s.uid);
       card.innerHTML = "<div><b></b><div class='muted'></div><div class='eng-tr-short' data-rshort></div></div>";
-      card.querySelector("b").textContent = s.displayName || s.username || s.uid;
-      card.querySelector(".muted").textContent = s.username || "";
+      card.querySelector("b").textContent = titleOf(s);
+      card.querySelector(".muted").textContent = subOf(s);
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "btn";
@@ -582,10 +641,13 @@
   function openStudentDetail(uid, back) {
     detailBack = back || "students";
     var s = cardsByUid[uid] || { uid: uid };
-    var name = s.displayName || s.username || uid;
+    var name = titleOf(s, uid);
     showTab("student");
     if ($("stu-title")) $("stu-title").textContent = name;
-    if ($("stu-sub")) $("stu-sub").textContent = s.username ? ("שם משתמש: " + s.username) : "";
+    if ($("stu-sub")) {
+      var sub = subOf(s);
+      $("stu-sub").textContent = sub ? ((s.username || (T && T.studentDisplayName && T.studentDisplayName(s))) ? ("שם משתמש: " + sub) : ("מזהה: " + sub)) : "";
+    }
     var stats = $("stu-stats");
     if (stats) stats.innerHTML = "<div class='stat'><b>" + esc(String(s.total || 0)) + "</b><span>ניקוד כולל</span></div>"
       + "<div class='stat'><b>" + esc(fmtSec(s.seconds || 0)) + "</b><span>זמן משחק</span></div>";
@@ -861,7 +923,7 @@
     if (A && A.reports && A.reports.print) {
       var rows = reportRows();
       Promise.all(rows.map(function (s) {
-        return T.loadAnswersFor(s.uid).then(function (games) { return { uid: s.uid, name: s.displayName || s.username || s.uid, games: games }; });
+        return T.loadAnswersFor(s.uid).then(function (games) { return { uid: s.uid, name: titleOf(s), games: games }; });
       })).then(function (data) {
         var html = T.classReportHtml(data);
         A.reports.print("דוח כיתתי", html);
@@ -901,6 +963,7 @@
     if (!T || !T.listDirectory) return Promise.resolve(directory);
     return T.listDirectory().then(function (list) {
       directory = list || [];
+      mergeCards(directory);
       return directory;
     }).catch(function (e) { fail(e, "טעינת רשימת התלמידים נכשלה."); return directory; });
   }
@@ -938,8 +1001,8 @@
       card.className = "list-card";
       card.setAttribute("role", "listitem");
       card.innerHTML = "<div><b></b><div class='muted'></div></div>";
-      card.querySelector("b").textContent = s.displayName || s.username || s.uid;
-      card.querySelector(".muted").textContent = s.username || "";
+      card.querySelector("b").textContent = titleOf(s);
+      card.querySelector(".muted").textContent = subOf(s);
       if (inGroup) {
         var mark = document.createElement("span");
         mark.className = "in-group";
