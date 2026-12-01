@@ -1,4 +1,4 @@
-/* Englishia login gate 1.1.2 — demo only.
+/* Englishia login gate 1.1.3 — demo only.
    Students who open a game from Englishia must sign in or register first.
    Invite / QR / room-code joins stay open without an account, but a name is required
    by each game's existing join form (this file also exposes cleanName / requireName).
@@ -6,17 +6,19 @@
    not count as signed in. Owner and managers pass because they have a real account.
    Does not modify englishia-auth.js. Reuses EnglishiaAuth.login / register and the
    same Hebrew field labels, large type, and colors as the 12.9 login box.
-   Include:  <script src="../js/login-gate.js?v=1.1.2" data-game="word-race"></script>
+   Include:  <script src="../js/login-gate.js?v=1.1.3" data-game="word-race"></script>
 */
 (function (global) {
   "use strict";
   if (global.EnglishiaLoginGate && global.EnglishiaLoginGate.version) return;
 
-  var VERSION = "1.1.2";
+  var VERSION = "1.1.3";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var script = document.currentScript;
   var AUTH_WAIT_MS = 12000;
   var PENDING_MS = 8000;
+  var BUSY_MS = 12000;
+  var AUTOFILL_MS = 80;
 
   var GAME_TITLES = {
     "mila-quest": "מילה קווסט",
@@ -44,6 +46,10 @@
   var boxEl = null;
   var pending = true;
   var lastRole = "";
+  var submitBusy = false;
+  var busyTimer = null;
+  var goDefaultHtml = "";
+  var submitGen = 0;
 
   function detectGame() {
     var fromAttr = script && script.getAttribute("data-game");
@@ -163,7 +169,7 @@
       "#eng-login-gate .lg-btn:active{transform:translateY(2px);box-shadow:0 2px 0 #a85d0b}" +
       "#eng-login-gate .lg-btn.sec{background:#e8dcc4;color:#2b2418;box-shadow:0 4px 0 #b9a782}" +
       "#eng-login-gate .lg-btn.green{background:#2f9e44;box-shadow:0 4px 0 #1b6b2b}" +
-      "#eng-login-gate .lg-btn[disabled]{opacity:.55;cursor:wait}" +
+      "#eng-login-gate .lg-btn[disabled]{opacity:.55;cursor:wait}#eng-login-gate .lg-login-actions{width:100%;margin-top:12px}#eng-login-gate #lg-go{width:100%;margin-left:0;box-sizing:border-box}#eng-login-gate #lg-go.lg-busy{opacity:.85}" +
       "#eng-login-gate .lg-tabs{display:flex;gap:8px;margin:14px 0 8px}" +
       "#eng-login-gate .lg-tabs .lg-btn{flex:1;margin:0}" +
       "#eng-login-gate .lg-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:12px}" +
@@ -614,12 +620,12 @@
           '<button type="button" class="lg-btn' + (reg ? " sec" : "") + '" id="lg-tab-login">כניסה</button>' +
           '<button type="button" class="lg-btn' + (reg ? "" : " sec") + '" id="lg-tab-reg">הרשמה חדשה</button>' +
         "</div>" +
-        '<label for="lg-user">שם משתמש</label>' +
+        '<form class="lg-form" action="#" method="post"><label for="lg-user">שם משתמש</label>' +
         '<p class="lg-field-hint">' + (reg ? "3 עד 15 אותיות, בלי רווחים. אפשר בעברית או באנגלית." : "השם שבחרתם כשנרשמתם.") + "</p>" +
-        '<input id="lg-user" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="15">' +
+        '<input id="lg-user" type="text" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="15" enterkeyhint="next">' +
         '<label for="lg-pass">סיסמה</label>' +
         '<p class="lg-field-hint">' + (reg ? "לפחות 6 תווים. אל תספרו לאף אחד את הסיסמה." : "הסיסמה הסודית שלכם.") + "</p>" +
-        '<input id="lg-pass" type="password" autocomplete="' + (reg ? "new-password" : "current-password") + '" maxlength="60">' +
+        '<input id="lg-pass" type="password" name="password" autocomplete="' + (reg ? "new-password" : "current-password") + '" maxlength="60" enterkeyhint="go">' +
         '<label class="lg-show"><input type="checkbox" id="lg-show"> להציג את הסיסמה</label>' +
         '<label class="lg-remember"><input type="checkbox" id="lg-remember" checked> להישאר מחובר/ת</label>' +
         '<p class="lg-field-hint">בלי סימון: יוצאים מהחשבון כשסוגרים את הדפדפן. מומלץ במחשב משותף בכיתה.</p>' +
@@ -629,8 +635,8 @@
             '<input id="lg-name" type="text" maxlength="20" autocomplete="nickname">' +
             roleFieldHtml(lastRole)
           : "") +
-        '<div class="lg-row"><button type="button" class="lg-btn green" id="lg-go">' +
-          ico("user") + " " + (reg ? "להירשם" : "להיכנס") + "</button></div>" +
+        '<div class="lg-row lg-login-actions"><button type="submit" class="lg-btn green" id="lg-go">' +
+          ico("user") + " " + (reg ? "להירשם" : "להיכנס") + "</button></div></form>" +
         roomBlock +
         '<a class="lg-btn sec lg-back" id="lg-hub" href="' + esc(hubUrl()) + '">' + ico("home") + " חזרה לאינגלישיה</a>" +
       "</div>";
@@ -642,7 +648,14 @@
       var inp = el.querySelector("#lg-pass");
       if (inp) inp.type = this.checked ? "text" : "password";
     };
-    el.querySelector("#lg-go").onclick = submitAuth;
+    var goBtn = el.querySelector("#lg-go");
+    goDefaultHtml = goBtn ? goBtn.innerHTML : "";
+    submitBusy = false;
+    submitGen++;
+    if (busyTimer) { clearTimeout(busyTimer); busyTimer = null; }
+    if (goBtn) goBtn.onclick = function (e) { if (e) e.preventDefault(); submitAuth(); };
+    var form = el.querySelector("form.lg-form");
+    if (form) form.addEventListener("submit", function (e) { e.preventDefault(); submitAuth(); });
     if (reg) wireRole(el);
     boxEl.addEventListener("keydown", function (e) {
       if (e.key === "Enter") { e.preventDefault(); submitAuth(); }
@@ -655,21 +668,86 @@
     if (first) { try { first.focus({ preventScroll: true }); } catch (e) {} }
   }
 
-  function submitAuth() {
+  function liveField(id) {
+    var root = document.getElementById("eng-login-gate") || boxEl || document;
+    var el = null;
+    try { el = root.querySelector("#" + id); } catch (e) { el = null; }
+    if (!el) el = document.getElementById(id);
+    if (!el) return "";
+    return String(el.value == null ? "" : el.value);
+  }
+  function setSubmitBusy(on, label) {
+    submitBusy = !!on;
+    if (busyTimer) { clearTimeout(busyTimer); busyTimer = null; }
+    var go = document.querySelector("#eng-login-gate #lg-go") || (boxEl && boxEl.querySelector("#lg-go"));
+    if (go) {
+      if (on) {
+        if (!goDefaultHtml) goDefaultHtml = go.innerHTML;
+        go.disabled = true;
+        go.setAttribute("aria-busy", "true");
+        go.classList.add("lg-busy");
+        if (label) go.innerHTML = label;
+        busyTimer = setTimeout(function () {
+          setSubmitBusy(false);
+          showMsg("ההתחברות לא עלתה בזמן. נסו שוב.");
+        }, BUSY_MS);
+      } else {
+        submitAuth._phase = "";
+        go.disabled = false;
+        go.removeAttribute("aria-busy");
+        go.classList.remove("lg-busy");
+        if (goDefaultHtml) go.innerHTML = goDefaultHtml;
+      }
+    }
+  }
+
+  function submitAuth(opts) {
+    opts = opts || {};
+    if (!boxEl) {
+      var gate = document.getElementById("eng-login-gate");
+      boxEl = gate ? gate.querySelector(".lg-box") : null;
+    }
     if (!boxEl) return;
+    var signingIn = submitBusy && !opts.autofillRetry && !opts.authRetry && submitAuth._phase === "signin";
+    if (signingIn) {
+      showMsg("ההתחברות בתהליך. רגע אחד…");
+      return;
+    }
+    /* A later tap (or AutoFill finishing) supersedes an 80ms empty-field re-read. */
+    if (!opts.autofillRetry && !opts.authRetry) submitGen++;
+    var gen = opts.gen || submitGen;
+    if (!opts.autofillRetry && !opts.authRetry) setSubmitBusy(true, "מתחברים…");
+
+    var user = liveField("lg-user").replace(/^\s+|\s+$/g, "");
+    var pass = liveField("lg-pass");
+    var rememberEl = document.querySelector("#eng-login-gate #lg-remember") || (boxEl && boxEl.querySelector("#lg-remember"));
+    var keep = rememberEl ? !!rememberEl.checked : true;
+    var nameEl = document.querySelector("#eng-login-gate #lg-name") || (boxEl && boxEl.querySelector("#lg-name"));
+
+    if (!user || !pass) {
+      if (!opts.autofillRetry) {
+        setTimeout(function () {
+          if (gen !== submitGen) return;
+          submitAuth({ autofillRetry: true, gen: gen });
+        }, AUTOFILL_MS);
+        return;
+      }
+      setSubmitBusy(false);
+      showMsg("צריך לכתוב שם משתמש וסיסמה.");
+      return;
+    }
+
+    if (gen !== submitGen) return;
     var Auth = global.EnglishiaAuth;
-    var go = boxEl.querySelector("#lg-go");
-    var user = (boxEl.querySelector("#lg-user") || {}).value || "";
-    var pass = (boxEl.querySelector("#lg-pass") || {}).value || "";
-    var keep = boxEl.querySelector("#lg-remember") ? boxEl.querySelector("#lg-remember").checked : true;
-    var nameEl = boxEl.querySelector("#lg-name");
     if (!Auth || !Auth.login || !Auth.register) {
+      showMsg("מערכת ההתחברות עוד לא מוכנה. נסו שוב בעוד רגע, או חזרו לאינגלישיה.");
       ensureAuthLibrary().then(function () {
-        if (!global.EnglishiaAuth || !EnglishiaAuth.login) {
-          showMsg("מערכת ההתחברות עוד לא מוכנה. נסו שוב בעוד רגע, או חזרו לאינגלישיה.");
+        if (global.EnglishiaAuth && EnglishiaAuth.login) {
+          submitAuth({ authRetry: true });
           return;
         }
-        submitAuth();
+        setSubmitBusy(false);
+        showMsg("מערכת ההתחברות עוד לא מוכנה. נסו שוב בעוד רגע, או חזרו לאינגלישיה.");
       });
       return;
     }
@@ -677,22 +755,24 @@
     if (mode === "register") {
       role = selectedRole(boxEl);
       if (role !== "student" && role !== "teacher") {
+        setSubmitBusy(false);
         showMsg("בחרו: תלמיד או מורה.");
         return;
       }
       lastRole = role;
       wrapRegister();
     }
-    if (go) go.disabled = true;
+    submitAuth._phase = "signin";
     var job = mode === "register"
       ? Auth.register(user, pass, nameEl ? nameEl.value : "", keep, role)
       : Auth.login(user, pass, keep);
     Promise.resolve(job).then(function (u) {
+      if (busyTimer) { clearTimeout(busyTimer); busyTimer = null; }
       var hello = (u && (u.displayName || u.username)) || (Auth.user && (Auth.user.displayName || Auth.user.username)) || "";
       showMsg((mode === "register" ? "נרשמתם! " : "") + (hello ? "שלום, " + hello + "!" : "התחברתם."), true);
       setTimeout(function () { decide(); }, 500);
     }).catch(function (e) {
-      if (go) go.disabled = false;
+      setSubmitBusy(false);
       showMsg(errText(e));
     });
   }

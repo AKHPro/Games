@@ -34,7 +34,7 @@
     messagingSenderId: "62739653603",
     appId: "1:62739653603:web:bb5d73d2a343357aa536d6"
   };
-  var VERSION = "12.12"; // 12.12: keep the login button above the iOS keyboard; capacitor:// uses localStorage; Firestore useFetchStreams off; sign-in timeout
+  var VERSION = "12.13"; // 12.13: iOS AutoFill — read live input values, show a message on every login return path, clear a stuck busy button
   var SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var EMAIL_DOMAIN = "englishia.app";
   var ACTIVITY_DAYS = 7;
@@ -101,7 +101,7 @@
      ("טוען…") and a dropped one made the admin check fail silently. On a stall we
      also restart the Firestore connection (disable + enable network). */
   var READ_MS = 9000, READ_TRIES = 3;
-  var AUTH_WAIT_MS = 4000, WRITE_MS = 4000, PERSIST_MS = 2500, SIGNIN_MS = 12000;
+  var AUTH_WAIT_MS = 4000, WRITE_MS = 4000, PERSIST_MS = 2500, SIGNIN_MS = 12000, BUSY_MS = 12000, AUTOFILL_MS = 80;
   function withTimeout(p, ms) {
     var timer;
     var to = new Promise(function (_, rej) {
@@ -1414,6 +1414,34 @@
   }
   function busy(btn, on) { if (btn) btn.disabled = !!on; }
   function errText(e) { return (e && e.heb) || authError(e); }
+  var loginBusy = false, loginBusyTimer = null, loginGoDefault = "", loginGen = 0, loginPhase = "";
+  function setLoginBusy(go, on, label) {
+    loginBusy = !!on;
+    if (loginBusyTimer) { clearTimeout(loginBusyTimer); loginBusyTimer = null; }
+    if (go) {
+      if (on) {
+        if (!loginGoDefault) loginGoDefault = go.innerHTML;
+        go.disabled = true;
+        go.setAttribute("aria-busy", "true");
+        if (label) go.textContent = label;
+        loginBusyTimer = setTimeout(function () {
+          setLoginBusy(go, false);
+          var box = go.closest && go.closest(".eng-box");
+          if (box) showMsg(box, "ההתחברות לא עלתה בזמן. נסו שוב.");
+        }, BUSY_MS);
+      } else {
+        loginPhase = "";
+        go.disabled = false;
+        go.removeAttribute("aria-busy");
+        if (loginGoDefault) go.innerHTML = loginGoDefault;
+      }
+    }
+  }
+  function liveInput(box, id) {
+    var el = (box && box.querySelector("#" + id)) || document.getElementById(id);
+    if (!el) return "";
+    return String(el.value == null ? "" : el.value);
+  }
 
   /* ui icons (no emoji — classroom PCs render them as squares).
      used by the login/account button and the profile-box actions. */
@@ -1460,14 +1488,42 @@
     q(box, '[data-eng="guest"]').onclick = closeBox;
     q(box, "#eng-show").onchange = function () { q(box, "#eng-pass").type = this.checked ? "text" : "password"; };
     var go = q(box, '[data-eng="go"]');
-    function submit() {
-      var u = q(box, "#eng-user").value, p = q(box, "#eng-pass").value;
-      busy(go, true);
+    loginGoDefault = go ? go.innerHTML : "";
+    loginBusy = false;
+    loginPhase = "";
+    loginGen++;
+    if (loginBusyTimer) { clearTimeout(loginBusyTimer); loginBusyTimer = null; }
+    function submit(opts) {
+      opts = opts || {};
+      if (loginBusy && !opts.autofillRetry && loginPhase === "signin") {
+        showMsg(box, "ההתחברות בתהליך. רגע אחד…");
+        return;
+      }
+      if (!opts.autofillRetry) loginGen++;
+      var gen = opts.gen || loginGen;
+      if (!opts.autofillRetry) setLoginBusy(go, true, "מתחברים…");
+      var u = liveInput(box, "eng-user").replace(/^\s+|\s+$/g, "");
+      var p = liveInput(box, "eng-pass");
+      if (!u || !p) {
+        if (!opts.autofillRetry) {
+          setTimeout(function () {
+            if (gen !== loginGen) return;
+            submit({ autofillRetry: true, gen: gen });
+          }, AUTOFILL_MS);
+          return;
+        }
+        setLoginBusy(go, false);
+        showMsg(box, "צריך לכתוב שם משתמש וסיסמה.");
+        return;
+      }
+      if (gen !== loginGen) return;
       var keep = q(box, "#eng-remember") ? q(box, "#eng-remember").checked : true;
-      (reg ? register(u, p, q(box, "#eng-name").value, keep) : login(u, p, keep)).then(function (user) {
+      loginPhase = "signin";
+      (reg ? register(u, p, q(box, "#eng-name") ? q(box, "#eng-name").value : "", keep) : login(u, p, keep)).then(function (user) {
+        if (loginBusyTimer) { clearTimeout(loginBusyTimer); loginBusyTimer = null; }
         showMsg(box, (reg ? "נרשמתם! " : "") + "שלום, " + ((user && (user.displayName || user.username)) || "") + "!", true);
         setTimeout(function () { closeBox(); afterChange(); }, 700);
-      }).catch(function (e) { busy(go, false); showMsg(box, errText(e)); });
+      }).catch(function (e) { setLoginBusy(go, false); showMsg(box, errText(e)); });
     }
     go.onclick = function (e) { if (e) e.preventDefault(); submit(); };
     var form = q(box, "form.eng-login-form");
