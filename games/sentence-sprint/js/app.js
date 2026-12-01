@@ -21,7 +21,7 @@ import { check, pretty, disp, gloss, knownWord, GEN, LENS, findOrder, diagnose }
 import { buildLevel } from "./level.js?v=1.3.4";
 import { createGame, loadImages, img, PU, PU_KEYS, DUR, F, CHAR_COLORS, BUBBLE, BUBBLE_GOLD } from "./game.js?v=1.3.7";
 
-const VERSION = "1.3.9", GAME_ID = "sentence-sprint", MAX_PLAYERS = 30;
+const VERSION = "1.3.10", GAME_ID = "sentence-sprint", MAX_PLAYERS = 30;
 const DEMO = /\/demo\//.test(location.pathname);
 const HUB = DEMO ? "../" : "../../";
 const URLP = new URLSearchParams(location.search);
@@ -524,7 +524,7 @@ function hostConnect() {
     H.status = k; const el = $("#netst"); if (el) el.outerHTML = netBadge();
   });
 }
-function netBadge() { const k = H ? H.status : ""; return `<span class="netst ${k === "peer" ? "ok" : ""}" id="netst"><i></i><span>${k === "peer" ? "מחובר" : k === "ntfy" ? "מחובר (גיבוי)" : "מתחבר…"}</span></span>`; }
+function netBadge() { const k = H ? H.status : ""; return `<span class="netst ${k === "peer" || k === "relay" ? "ok" : ""}" id="netst"><i></i><span>${k === "peer" || k === "relay" ? "מחובר" : k === "ntfy" ? "מחובר (גיבוי)" : "מתחבר…"}</span></span>`; }
 const joinURL = () => location.origin + location.pathname + "?code=" + (H ? H.code : "");
 function addPlayer(cid, name, ch, local) {
   let p = H.players.get(cid);
@@ -866,7 +866,7 @@ function setSummary(s) {
     <span class="chip">${ico("zap", 15, 2.6)}<span>${s.pu ? "כוחות" : "בלי כוחות"}</span></span><span class="chip ${s.gd !== 0 ? "gold" : ""}">${ico("star", 15, 2.6)}<span>${s.gd !== 0 ? "זהובים" : "בלי זהובים"}</span></span>${qm && s.sk === 0 ? `<span class="chip">${ico("skip-forward", 15, 2.6)}<span>בלי דילוג</span></span>` : ""}`;
 }
 /* 1.1.1: an obvious way out of every room screen. The host closes the room (players see "the room closed"). */
-const closeRoomBtn = (mob) => `<button class="pill closeroom${mob ? " mob" : ""}" id="bCloseRoom">${ico("door", mob ? 16 : 20, 2.6)}<span>${H ? "סגירת חדר וחזרה לתפריט" : "יציאה לתפריט"}</span></button>`;
+const closeRoomBtn = (mob) => `<button type="button" class="pill closeroom${mob ? " mob" : ""}" id="bCloseRoom">${ico("log-out", mob ? 16 : 20, 2.6)}<span>${H ? "יציאה מהחדר" : "יציאה לתפריט"}</span></button>`;
 function leaveToMenu() {
   if (H) { const n = [...H.players.values()].filter((p) => !p.local).length; if (n && !confirm(T_("יש שחקנים בחדר. לסגור את החדר ולחזור לתפריט?"))) return; }
   LS.set("ss-join", null); homeScreen();
@@ -894,10 +894,11 @@ function lobbyScreen() {
           ${d.host ? `<button class="btn purple setbtn" id="bSet">${ico("sliders", 22, 2.6)}<span>הגדרות המירוץ</span></button>` : ""}
           <div class="chips sum" style="justify-content:center;margin-top:8px">${setSummary(d.set)}</div>
         </div>
-        <div class="card mcard" id="plCard" style="top:400px;bottom:${d.host ? 104 : 118}px;overflow:hidden">
+        <div class="card mcard" id="plCard" style="top:400px;bottom:${d.host ? 164 : 118}px;overflow:hidden">
           <h3 style="font:900 19px var(--ui);display:flex;gap:9px;align-items:center;margin-bottom:8px"><span class="hi green">${ico("users", 20, 2.6, "#fff")}</span><span>מי כבר בחדר?</span><span class="cnt" id="plCnt"></span></h3>
           <div class="pl-grid" id="ptg"></div></div>
-        ${d.host ? `<button class="btn green" id="bStart" style="position:absolute;left:20px;right:20px;bottom:18px;font-size:24px">${ico("play", 24, 2.6, "#fff", "#fff")}<span>התחל מירוץ</span></button>`
+        ${d.host ? `<button type="button" class="btn wbtn" id="bLeaveRoom" style="position:absolute;left:20px;right:20px;bottom:86px;font-size:20px;min-height:48px">${ico("log-out", 22, 2.6)}<span>יציאה מהחדר</span></button>
+          <button class="btn green" id="bStart" style="position:absolute;left:20px;right:20px;bottom:18px;font-size:24px">${ico("play", 24, 2.6, "#fff", "#fff")}<span>התחל מירוץ</span></button>`
           : `<div class="sub" style="position:absolute;left:0;right:0;bottom:78px;justify-content:center;color:#fff;text-shadow:0 2px 0 var(--navy)">${ico("clock", 18, 2.6, "#fff")}<span>מחכים שהמורה יתחיל את המירוץ</span></div>
              <button class="btn wbtn" id="bChange" style="position:absolute;left:20px;right:20px;bottom:16px;font-size:20px">${ico("shirt", 22, 2.6)}<span>החלפת רץ ושם</span></button>`}
       </section>`;
@@ -927,7 +928,8 @@ function lobbyScreen() {
     if ($("#bStart")) $("#bStart").onclick = () => { SFX.go(); hostStart(); };
     if ($("#bChange")) $("#bChange").onclick = () => characterScreen({ change: true, code: PS.code });
     if ($("#bSet")) $("#bSet").onclick = () => settingsSheet();
-    if ($("#bCloseRoom")) $("#bCloseRoom").onclick = () => { SFX.tap(); leaveToMenu(); };
+    if ($("#bCloseRoom")) $("#bCloseRoom").onclick = () => { SFX.tap(); if (H && H.players && [...H.players.values()].filter((p) => !p.local).length) openExit(); else leaveToMenu(); };
+    if ($("#bLeaveRoom")) $("#bLeaveRoom").onclick = () => { SFX.tap(); if (H && H.players && [...H.players.values()].filter((p) => !p.local).length) openExit(); else leaveToMenu(); };
     const hb = $("#bHub"); if (hb && H) hb.onclick = (e) => { if (H.players.size && !confirm(T_("לסגור את החדר?"))) e.preventDefault(); };
     renderLobbyPlayers();
   });
@@ -1749,6 +1751,7 @@ function watchBarHTML() {
 /* ---- toast on the body (for host actions) ---- */
 /* ---- exit during the race: a player leaves alone; the host closes the room for everyone ---- */
 function openExit() {
+  if (H && (!H.players || ![...H.players.values()].filter((p) => !p.local).length)) { leaveToMenu(); return; }
   if ($("#xcf")) return;
   closePop(); closeQR();
   const host = !!H, el = document.createElement("div");
@@ -1765,7 +1768,7 @@ function exitRace() {
   if (!H) { try { if (PS.net && !PS.local) PS.net.send({ t: "leave" }); } catch (e) {} }
   LS.set("ss-join", null); homeScreen();   // host: closes the room (players are told); player: just leaves
 }
-const exitBtn = (cls) => `<button class="${cls || "gbtn"}" id="bExit" aria-label="${T_(H ? "סגירת חדר" : "יציאה")}" title="${T_(H ? "סגירת חדר" : "יציאה")}">${ico("log-out", 18, 2.8)}<span>${T_(H ? "סגירת חדר" : "יציאה")}</span></button>`;
+const exitBtn = (cls) => `<button type="button" class="${cls || "gbtn"}" id="bExit" aria-label="${T_(H ? "יציאה מהחדר" : "יציאה")}" title="${T_(H ? "יציאה מהחדר" : "יציאה")}">${ico("log-out", 18, 2.8)}<span>${T_(H ? "יציאה מהחדר" : "יציאה")}</span></button>`;
 
 /* ---- what a removed player sees (kicked) / when the host closes the room ---- */
 function noticeScreen(kind) {

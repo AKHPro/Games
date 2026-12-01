@@ -1,6 +1,25 @@
 <!DOCTYPE html>
 <html lang="he" dir="rtl">
 <head>
+<script>
+/* If this HTML is a stale cached copy, reload once with a unique query so the phone gets the live version.
+   GitHub Pages caches HTML for 10 minutes; iPhone Safari can keep an older footer after a deploy. */
+(function(){
+  var V="1.0.12";
+  try {
+    if (/[?&]engbust=/.test(location.search)) return;
+    fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():"";}).then(function(t){
+      t=(t||"").trim();
+      if(t && t!==V){
+        var u=new URL(location.href);
+        u.searchParams.set("engbust", Date.now().toString(36));
+        location.replace(u.toString());
+      }
+    }).catch(function(){});
+  } catch(e){}
+})();
+</script>
+
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Word Race · מירוץ המילים · Englishia</title>
@@ -10,7 +29,7 @@
 <link rel="stylesheet" href="css/fonts.css?v=1.0.7">
 <link rel="stylesheet" href="css/race.css?v=1.0.7">
 <script src="../js/englishia-lang.js?v=1.0.7" data-nomount></script>
-<script src="../js/bug-report.js?v=1.5" data-game="word-race" data-version="1.0.11"></script>
+<script src="../js/bug-report.js?v=1.5" data-game="word-race" data-version="1.0.12"></script>
 <script src="../js/login-gate.js?v=1.1" data-game="word-race"></script>
 <script src="../js/teacher-role.js?v=1.4.9" data-game="word-race"></script>
 </head>
@@ -19,9 +38,9 @@
 <noscript><p style="padding:24px;font:700 20px Arial">Word Race needs JavaScript.</p></noscript>
 <script src="../word-detective/lib/peerjs.min.js"></script>
 <script src="../word-detective/lib/qrcode.js"></script>
-<script src="js/net.js?v=1.0.11"></script>
+<script src="js/net.js?v=1.0.12"></script>
 <script src="js/chars.js?v=1.0.7"></script>
-<script type="module" src="js/app.js?v=1.0.11"></script>
+<script type="module" src="js/app.js?v=1.0.12"></script>
 <script>
 /* Englishia account (one login for all games). Guests play with just a name if it can't load. */
 (function(){var s=document.createElement("script");s.src="../js/englishia-auth.js?v=12.11";

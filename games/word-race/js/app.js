@@ -4,7 +4,8 @@
    © 2026 Amir · Englishia · All rights reserved */
 import { LEVELS, levelOf, AGES, QTYPES, buildRace, publicQ, localize } from "./questions.js";
 
-const VERSION = "1.0.11", GAME_ID = "word-race", MAX_PLAYERS = 30;
+const VERSION = "1.0.12", GAME_ID = "word-race", MAX_PLAYERS = 30;
+(function(){ if (document.getElementById("eng-exit-style")) return; const s=document.createElement("style"); s.id="eng-exit-style"; s.textContent=".iconbtn.exitbtn,.exitbtn{display:inline-flex;align-items:center;gap:8px;width:auto;padding:0 14px;min-width:48px;font-weight:800;white-space:nowrap}"; document.head.appendChild(s); })();
 const DEMO = /\/demo\//.test(location.pathname);
 /* absolute (from this script's own URL) so the address bar can show /word-race/ without moving the Englishia link */
 const HUB = new URL(DEMO ? "../../" : "../../../", import.meta.url).href;
@@ -385,8 +386,8 @@ function hostConnect() {
 }
 function netBadge() {
   const k = H ? H.status : "";
-  const txt = k === "peer" ? "מחובר" : k === "ntfy" ? "מחובר (גיבוי)" : "מתחבר…";
-  return `<span class="netst ${k === "peer" ? "ok" : k ? "fb" : ""}" id="netst"><i></i>${txt}</span>`;
+  const txt = (k === "peer" || k === "relay") ? "מחובר" : k === "ntfy" ? "מחובר (גיבוי)" : "מתחבר…";
+  return `<span class="netst ${k === "peer" || k === "relay" ? "ok" : k ? "fb" : ""}" id="netst"><i></i>${txt}</span>`;
 }
 /* the address people type: englishia.app/word-race (the QR keeps the real game URL, so scanning always lands on this build) */
 const shortAddr = () => (location.hostname === "englishia.app" ? "englishia.app/word-race" : (location.host + location.pathname).replace(/\/(index\.html)?$/, ""));
@@ -552,7 +553,7 @@ function lobbyScreen() {
     QRSVG = qr;
     const digits = code.split("").map((c, i) => (i === 3 ? "<i></i>" : "") + `<span>${c}</span>`).join("");
     const present = H.mode === "present";
-    stage.innerHTML = `<section class="scr on" id="s-lobby">${LOW ? "" : clouds([[560, 40, 160, 0.7], [1120, 620, 150, 0.5]])}
+    stage.innerHTML = `<section class="scr on" id="s-lobby"><style>#s-lobby .leavebtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:12px auto 0;min-height:52px;font-weight:800;max-width:640px}.d #s-lobby .leavebtn{position:absolute;right:32px;bottom:30px;width:auto;min-width:300px;height:104px;margin:0;z-index:7;max-width:none}.m #s-lobby .leavebtn{position:absolute;left:14px;right:14px;width:auto;bottom:96px;margin:0;z-index:7;max-width:none}</style>${LOW ? "" : clouds([[560, 40, 160, 0.7], [1120, 620, 150, 0.5]])}
       <div class="topbar"><div class="tb-r"><button class="iconbtn" id="bBack" aria-label="חזרה">${ico(BACK, 30, 3)}</button>${MOBILE ? "" : logo(46, 7, 5)}
         <span class="hud" style="font-size:${MOBILE ? 16 : 20}px">${present ? ico("projector", 22, 2.6, "#ff4f8b") + "<span>מצב הצגה</span>" : ico("globe", 22, 2.6, "#2f7bff") + "<span>חדר אונליין</span>"}</span>${netBadge()}${musicBtn()}${MOBILE ? `<button class="iconbtn" id="bEditSet" aria-label="שינוי הגדרות" title="שינוי הגדרות">${ico("sliders", 24, 2.6)}</button>` : ""}</div>
         ${MOBILE ? "" : `<button class="hud hudedit" id="bEditSet" style="font-size:20px" aria-label="שינוי הגדרות" title="שינוי הגדרות">${ico("gauge", 22, 2.6, "#ff9a1f")}<span>${setSummary(H.set)}</span><span class="hudedit-i">${ico("pen", 18, 2.8, "#fff")}</span></button>`}</div>
@@ -566,10 +567,12 @@ function lobbyScreen() {
       </div>
       <div class="card plcard"><div class="plh"><div class="jt" style="font-size:34px">מי כבר על המסלול?</div><div class="cnt" id="plCnt"></div></div><div class="ptg" id="ptg"></div></div>
       <button class="btn green startbtn" id="bStart">${ico("play", 34, 2.6, "#fff", "#fff")}התחל מירוץ</button>
+      <button type="button" class="btn leavebtn" id="bLeaveRoom">${ico("log-out", 28, 2.8)}<span>יציאה מהחדר</span></button>
     </section>`;
     if (MOBILE) $(".plcard").style.top = ($(".joincard").offsetHeight + 96) + "px";
     $("#bBack").onclick = () => { if (!H.players.size || confirm(T_("לסגור את החדר?"))) homeScreen(); };
     $("#bStart").onclick = () => { SFX.go(); hostStart(); };
+    $("#bLeaveRoom").onclick = () => { SFX.tap && SFX.tap(); if (!H.players.size) homeScreen(); else openExit(); };
     { const eb = $("#bEditSet"); if (eb) eb.onclick = () => { SFX.tap(); settingsScreen(H.mode, true); }; }
     renderLobbyPlayers();
     musicSync();
@@ -1255,8 +1258,9 @@ function noticeScreen(kind) {
   });
 }
 /* exit during the race: a player leaves; the host/creator closes the room for everyone (both ask first) */
-const exitBtn = (style) => `<button class="iconbtn exitbtn" id="bExit" style="${style || ""}" aria-label="יציאה מהמירוץ" title="יציאה מהמירוץ">${ico("log-out", 26, 2.8)}</button>`;
+const exitBtn = (style) => `<button type="button" class="iconbtn exitbtn" id="bExit" style="${style || ""}" aria-label="${H ? "יציאה מהחדר" : "יציאה מהמירוץ"}" title="${H ? "יציאה מהחדר" : "יציאה מהמירוץ"}">${ico("log-out", 26, 2.8)}<span>${H ? "יציאה מהחדר" : "יציאה מהמירוץ"}</span></button>`;
 function openExit() {
+  if (H && (!H.players || !H.players.size)) { homeScreen(); return; }
   if ($("#xcf")) return;
   closePop(); closeQR();
   const host = !!H, el = document.createElement("div");

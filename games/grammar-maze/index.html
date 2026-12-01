@@ -1,13 +1,32 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>
+/* If this HTML is a stale cached copy, reload once with a unique query so the phone gets the live version.
+   GitHub Pages caches HTML for 10 minutes; iPhone Safari can keep an older footer after a deploy. */
+(function(){
+  var V="2.6.7";
+  try {
+    if (/[?&]engbust=/.test(location.search)) return;
+    fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():"";}).then(function(t){
+      t=(t||"").trim();
+      if(t && t!==V){
+        var u=new URL(location.href);
+        u.searchParams.set("engbust", Date.now().toString(36));
+        location.replace(u.toString());
+      }
+    }).catch(function(){});
+  } catch(e){}
+})();
+</script>
+
 <meta charset="utf-8">
 <script>/* Short address: on englishia.app keep /grammar-maze/ in the address bar. The <base> pins every relative URL (scripts, assets, fetch, links) to the real folder, so nothing breaks after the address changes. Demo paths are untouched. */
 (function(){try{var h=location.hostname;if(!/^\/games\/grammar-maze\/(?:index\.html)?$/.test(location.pathname)||(h!=="englishia.app"&&h!=="www.englishia.app")||!history.replaceState)return;var b=document.createElement("base");b.href=location.origin+"/games/grammar-maze/";document.head.insertBefore(b,document.head.firstChild);history.replaceState(history.state,"","/grammar-maze/"+location.search+location.hash);}catch(e){}})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Grammar Maze 2 – Classroom Edition</title>
 <script src="../../js/englishia-lang.js?v=1.0" data-mount="#startScreen .card" data-prepend></script>
-<script src="../../js/bug-report.js?v=1.5" data-game="grammar-maze" data-version="2.6.6"></script>
+<script src="../../js/bug-report.js?v=1.5" data-game="grammar-maze" data-version="2.6.7"></script>
 <script src="../../js/login-gate.js?v=1.1" data-game="grammar-maze"></script>
 <script src="../../js/teacher-role.js?v=1.4.9" data-game="grammar-maze"></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -519,12 +538,12 @@ body.pseudo-full #app{height:100%; height:100svh; height:100dvh; padding-left:en
 
 <script src="../../js/englishia-auth.js?v=12.11"></script>
 <script>
-(function(){var demo=/\/demo\//.test(location.pathname),V="2.6.5";var c=document.querySelector("#startScreen .card")||document.querySelector(".overlay .card");if(!c)return;
+(function(){var demo=/\/demo\//.test(location.pathname),V="2.6.7";var c=document.querySelector("#startScreen .card")||document.querySelector(".overlay .card");if(!c)return;
 var d=document.createElement("p");d.id="gm-credit";d.className="noprint";d.dir="ltr";d.style.cssText="margin:14px 0 0;font-size:12px;opacity:.7;text-align:center";
 d.textContent="\u00A9 2026 Amir \u00B7 Englishia \u00B7 All rights reserved \u00B7 "+(demo?"Demo version "+V:"Version "+V);c.appendChild(d);})();
 </script>
 <script>EnglishiaAuth.init({ gameId: "grammar-maze", gameTitle: "מבוך הדקדוק", mount: "#engSlotStart" }); EnglishiaAuth.mountMenu("#engSlotEnd");</script>
-<script src="firebase-config.js?v=2.6.4"></script>
+<script src="firebase-config.js?v=2.6.7"></script>
 <script>
 const $ = id=>document.getElementById(id);
 /* Storage that never throws: in a sandboxed preview (no allow-same-origin) even reading
@@ -4033,8 +4052,8 @@ try { mpBoot(); } catch (e) {}
 </script>
 <script>/* 2.5 Duel: PeerJS comes from the shared Word Detective lib (one copy for every game). Relative to this folder: official ../word-detective/lib, demo ../../word-detective/lib */
 (function(){var s=document.createElement("script"),demo=/\/demo\//.test(location.pathname);window.__gmdPeer=new Promise(function(r){s.onload=r;s.onerror=r;setTimeout(r,8000);});s.src=(demo?"../../":"../")+"word-detective/lib/peerjs.min.js";document.head.appendChild(s);})();</script>
-<script src="duel-net.js?v=2.6.4"></script>
-<script src="duel.js?v=2.6.4"></script>
+<script src="duel-net.js?v=2.6.7"></script>
+<script src="duel.js?v=2.6.7"></script>
 
 <script>
 /* Silent freeze for the bug-report button: no pause overlay, so the screenshot is the game as it was. */

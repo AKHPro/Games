@@ -16,6 +16,12 @@ export const LIMS = [{ k: "t3", sec: 180, he: "3 דקות" }, { k: "t5", sec: 30
 const limOf = (k) => LIMS.find((l) => l.k === k) || LIMS[1];
 
 export function initRoom(A) {
+  if (!document.getElementById("eng-exit-style")) {
+    const s = document.createElement("style"); s.id = "eng-exit-style";
+    s.textContent = ".gbtn.exitbtn,.iconbtn.exitbtn{display:inline-flex;align-items:center;gap:8px;width:auto;padding:0 14px;min-width:48px;font-weight:800;white-space:nowrap}.m .gbtn.exitbtn{padding:0 10px;font-size:14px}";
+    document.head.appendChild(s);
+  }
+
   const { $, $$, esc, stage, LS, SFX } = A;
   const RIC = {
     "log-out": '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
@@ -151,7 +157,7 @@ export function initRoom(A) {
   }
   function netBadge() {
     const k = H ? H.status : "";
-    return `<span class="netst ${k === "peer" ? "ok" : k ? "fb" : ""}" id="netst"><i></i><span>${k === "peer" ? "מחובר" : k === "ntfy" ? "מחובר (גיבוי)" : "מתחבר…"}</span></span>`;
+    return `<span class="netst ${k === "peer" || k === "relay" ? "ok" : k ? "fb" : ""}" id="netst"><i></i><span>${k === "peer" || k === "relay" ? "מחובר" : k === "ntfy" ? "מחובר (גיבוי)" : "מתחבר…"}</span></span>`;
   }
   /* the address people type. Official build: englishia.app/word-blast (root redirect keeps ?code=); demo/local keep their own URL */
   const OFFICIAL = !A.DEMO && /(^|\.)englishia\.app$/.test(location.hostname);
@@ -277,8 +283,8 @@ export function initRoom(A) {
     A.show("lobby", () => {
       const code = H.code, shown = shortAddr();
       const digits = code.split("").map((c, i) => (i === 3 ? "<i></i>" : "") + `<span>${c}</span>`).join("");
-      A.stage.innerHTML = `<section class="scr on rlobby" id="s-lobby">${A.bokeh()}
-        <div class="topbar"><div class="grp"><button class="gbtn iconbtn exitbtn" id="bExit" aria-label="סגירת החדר" title="סגירת החדר">${ic("log-out", M() ? 22 : 28, 2.8)}</button>
+      A.stage.innerHTML = `<section class="scr on rlobby" id="s-lobby">${A.bokeh()}<style>.rlobby .leavebtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:12px 0 0;min-height:52px;font-weight:800}.d .rlobby .leavebtn{position:absolute;left:56px;bottom:84px;width:auto;min-width:280px;margin:0;z-index:7;min-height:64px}</style>
+        <div class="topbar"><div class="grp"><button type="button" class="gbtn exitbtn" id="bExit" aria-label="יציאה מהחדר" title="יציאה מהחדר">${ic("log-out", M() ? 22 : 28, 2.8)}<span>יציאה מהחדר</span></button>
           <span class="rtitle">${ic("projector", M() ? 20 : 28)}<span>הקרנה על הלוח</span></span>${netBadge()}</div>
           <div class="grp">${musicBtn()}<button class="gbtn hudedit" id="bEditSet" aria-label="שינוי הגדרות" title="שינוי הגדרות">${ic("sliders", M() ? 18 : 24)}<span class="hs">${setSummary(H.set)}</span></button></div></div>
         <div class="joincard glass">
@@ -292,9 +298,11 @@ export function initRoom(A) {
         </div>
         <div class="plcard glass"><div class="plh"><div class="jt sm">מי כבר בכיתה?</div><div class="cnt" id="plCnt"></div></div><div class="ptg" id="ptg"></div></div>
         <button class="btn green startbtn" id="bStart">${A.ico("play", M() ? 28 : 40, 3)}<span>התחלת המשחק</span></button>
+        <button type="button" class="btn wbtn leavebtn" id="bLeaveRoom">${ic("log-out", M() ? 22 : 28, 2.8)}<span>יציאה מהחדר</span></button>
         ${scoringLine()}
         ${A.credit()}</section>`;
       $("#bStart").onclick = () => { SFX.tap(); hostStart(); };
+      $("#bLeaveRoom").onclick = () => { SFX.tap(); openExit(); };
       $("#bEditSet").onclick = () => { SFX.tap(); settingsScreen(true); };
       renderLobbyPlayers();
     });
@@ -317,7 +325,7 @@ export function initRoom(A) {
     A.show("hplay", () => {
       const lim = limOf(H.set.lim);
       A.stage.innerHTML = `<section class="scr on hplay" id="s-hplay">${A.bokeh()}
-        <div class="hp-top"><div class="grp"><button class="gbtn iconbtn exitbtn" id="bExit" aria-label="סגירת החדר" title="סגירת החדר">${ic("log-out", M() ? 22 : 28, 2.8)}</button>
+        <div class="hp-top"><div class="grp"><button type="button" class="gbtn exitbtn" id="bExit" aria-label="יציאה מהחדר" title="יציאה מהחדר">${ic("log-out", M() ? 22 : 28, 2.8)}<span>יציאה מהחדר</span></button>
             <span class="hp-logo en" translate="no">Word Blast</span><span class="hp-sum">${setSummary(H.set)}</span></div>
           <div class="grp"><div class="hp-pill time">${ic(lim.sec ? "clock" : "crosshair", M() ? 18 : 30, 2.8)}${lim.sec ? `<b class="en" id="hpTime">${mmss(lim.sec)}</b>` : `<span>עד שנגמרות היריות</span>`}</div>
             <div class="hp-pill">${A.ico("check", M() ? 18 : 28, 3)}<span>סיימו</span> <b class="en" id="hpDone">0/0</b></div>
@@ -467,7 +475,7 @@ export function initRoom(A) {
       const col = (p, i) => `<div class="pod p${i + 1}"><div class="pod-av">${avatar(p.col, M() ? 54 : 110)}</div><div class="pod-n" translate="no">${esc(p.name)}</div><div class="pod-s en">${fmtN(pScore(p))}</div><div class="pod-a"><span>דיוק</span> <b class="en">${accOf(p.ok, p.bad)}%</b></div><div class="pod-b"><b class="en">${i + 1}</b></div></div>`;
       const rest = rk.slice(3).map((p, j) => `<div class="lb" data-pid="${p.pid}"><b class="lb-r en">${j + 4}</b>${avatar(p.col, 28)}<span class="lb-n" translate="no">${esc(p.name)}</span><span class="lb-p"><i style="width:${Math.round((100 * p.ok) / Math.max(1, H.prompts.length))}%"></i></span><span class="lb-a en">${accOf(p.ok, p.bad)}%</span><b class="lb-s en">${fmtN(pScore(p))}</b></div>`).join("");
       A.stage.innerHTML = `<section class="scr on rpodium" id="s-podium">${A.bokeh()}${A.confetti()}
-        <div class="topbar"><div class="grp"><button class="gbtn iconbtn exitbtn" id="bExit" aria-label="סגירת החדר" title="סגירת החדר">${ic("log-out", M() ? 22 : 28, 2.8)}</button><span class="rtitle">${A.ico("trophy", M() ? 22 : 30)}<span>תוצאות הסבב</span></span></div><div class="grp">${musicBtn()}<button class="gbtn hudedit" id="bEditSet">${ic("sliders", M() ? 18 : 24)}<span>שינוי הגדרות</span></button></div></div>
+        <div class="topbar"><div class="grp"><button type="button" class="gbtn exitbtn" id="bExit" aria-label="יציאה מהחדר" title="יציאה מהחדר">${ic("log-out", M() ? 22 : 28, 2.8)}<span>יציאה מהחדר</span></button><span class="rtitle">${A.ico("trophy", M() ? 22 : 30)}<span>תוצאות הסבב</span></span></div><div class="grp">${musicBtn()}<button class="gbtn hudedit" id="bEditSet">${ic("sliders", M() ? 18 : 24)}<span>שינוי הגדרות</span></button></div></div>
         <div class="podium${rest ? "" : " solo"}">${order.map((i) => col(top[i], i)).join("")}</div>
         ${rest ? `<div class="pod-rest glass"><div class="hp-list compact">${rest}</div></div>` : ""}
         <div class="pod-btns"><button class="btn orange" id="bAgain">${A.ico("rotate", M() ? 24 : 34, 3)}<span>סבב נוסף</span></button><button class="btn gbtn sm2" id="bCloseRoom">${ic("log-out", M() ? 22 : 30)}<span>סגירת החדר</span></button></div>
@@ -523,6 +531,7 @@ export function initRoom(A) {
 
   /* ---------- exit: the host closes the room for everyone; a player leaves (both ask first) ---------- */
   function openExit() {
+    if (H && (!H.players || !H.players.size)) { exitRoom(); return; }
     if ($("#xcf")) return; closePop(); closeQR();
     const host = !!H, el = document.createElement("div"); el.id = "xcf"; el.className = "overlay xcf"; el.setAttribute("role", "alertdialog"); el.setAttribute("aria-modal", "true");
     el.innerHTML = `<div class="ovcard glass"><h2>${ic("log-out", M() ? 30 : 44, 2.8)}<span>${host ? "לסגור את החדר לכולם?" : "לצאת מהמשחק?"}</span></h2>${host ? `<p class="xcf-s">כל השחקנים יחזרו לתפריט.</p>` : ""}
@@ -703,7 +712,7 @@ export function initRoom(A) {
 
   /* ---------- player screens ---------- */
   function topPlayer() {
-    return `<div class="topbar"><div class="grp"><button class="gbtn iconbtn exitbtn" id="bExit" aria-label="יציאה מהמשחק" title="יציאה מהמשחק">${ic("log-out", M() ? 22 : 28, 2.8)}</button><span class="rcode"><span>חדר</span> <b class="en" translate="no">${codeFmt(PS.code)}</b></span></div><div class="grp">${musicBtn()}</div></div>`;
+    return `<div class="topbar"><div class="grp"><button type="button" class="gbtn exitbtn" id="bExit" aria-label="יציאה מהמשחק" title="יציאה מהמשחק">${ic("log-out", M() ? 22 : 28, 2.8)}<span>יציאה מהמשחק</span></button><span class="rcode"><span>חדר</span> <b class="en" translate="no">${codeFmt(PS.code)}</b></span></div><div class="grp">${musicBtn()}</div></div>`;
   }
   function waitScreen(msg) {
     A.lock(true);
@@ -775,7 +784,7 @@ export function initRoom(A) {
   stage.addEventListener("click", (e) => {
     const tg = e.target; if (!tg.closest || !inRoom()) return;
     if (tg.closest("#qrlb")) return;
-    if (tg.closest("#bExit")) { openExit(); return; }
+    if (tg.closest("#bExit") || tg.closest("#bLeaveRoom")) { openExit(); return; }
     const xc = tg.closest("[data-xc]"); if (xc) { if (xc.dataset.xc === "yes") exitRoom(); else closeExit(); return; }
     if (tg.id === "xcf") { closeExit(); return; }
     if (tg.closest("#bMusic")) { musicToggle(); return; }

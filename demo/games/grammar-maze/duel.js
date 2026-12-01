@@ -1,4 +1,4 @@
-/* Grammar Maze 2.6.4 — Duel mode (player vs player).
+/* Grammar Maze 2.6.7 — Duel mode (player vs player).
    Every player answers on their own phone. Each round both duellists get the same grammar question:
    both right -> the swords clash (no damage); one right -> that player hits the other (one heart);
    both wrong -> both swing and miss. A duel ends when a player has no hearts left, or after N rounds (most hearts wins).
@@ -11,7 +11,7 @@
    Sounds are synthesised live with WebAudio (no recorded samples). © 2026 Amir · Englishia */
 (function () {
 "use strict";
-const DV = "2.6.4";
+const DV = "2.6.7";
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -1037,7 +1037,7 @@ function hostConnect() {
 }
 function netBadge() {
   if (!H) return "";
-  const ok = H.status === "peer" || H.status === "ntfy";
+  const ok = H.status === "peer" || H.status === "relay" || H.status === "ntfy";
   return ok ? `${ico("check", 16, 3, "#8fbf63")}<span class="he">החדר פתוח</span>` : `${ico("clock", 16, 2.6)}<span class="he">פותחים את החדר…</span>`;
 }
 function hostRecv(m, cid) {
@@ -1313,8 +1313,8 @@ function toolsRefresh() {
   m.innerHTML = ico(MUSIC_ON ? "music" : "musicoff", 24); m.classList.toggle("off", !MUSIC_ON); m.setAttribute("aria-pressed", String(MUSIC_ON)); m.setAttribute("aria-label", "מוזיקה"); m.title = "מוזיקה (רק במכשיר הזה)";
   s.innerHTML = ico(SFX_ON ? "vol" : "volx", 24); s.classList.toggle("off", !SFX_ON); s.setAttribute("aria-pressed", String(SFX_ON)); s.setAttribute("aria-label", "צלילים"); s.title = "צלילים (רק במכשיר הזה)";
   const inRoom = !!(H || P), solo = !!(H && H.solo);
-  x.innerHTML = ico(inRoom ? "logout" : "back", 24) + `<span class="lbl he">${solo ? "יציאה" : H ? "סגירת החדר" : P ? "יציאה" : "חזרה למבוך"}</span>`;
-  x.setAttribute("aria-label", solo ? "יציאה מהדו-קרב" : H ? "סגירת החדר" : P ? "יציאה מהמשחק" : "חזרה למבוך");
+  x.innerHTML = ico(inRoom ? "logout" : "back", 24) + `<span class="lbl he">${solo ? "יציאה" : H ? "יציאה מהחדר" : P ? "יציאה" : "חזרה למבוך"}</span>`;
+  x.setAttribute("aria-label", solo ? "יציאה מהדו-קרב" : H ? "יציאה מהחדר" : P ? "יציאה מהמשחק" : "חזרה למבוך");
 }
 function openDuel() {
   root().hidden = false; D.open = true; document.body.classList.add("duel-open");
@@ -1553,7 +1553,9 @@ VIEWS.lobby = {
       <p class="muted" id="dlTopics"></p>
       <h3><span class="he">שחקנים</span> · <span id="dlCount" class="en">0</span></h3>
       <div class="dl-players" id="dlPlayers"></div>
-      <div class="dl-row" style="margin-top:16px"><button type="button" class="dl-btn" data-act="start" id="dlStart">${ico("swords", 26, 2.4)}<span class="he">התחלת הקרב</span></button><span class="muted he" id="dlStartHint"></span></div>
+      <div class="dl-row" style="margin-top:16px"><button type="button" class="dl-btn" data-act="start" id="dlStart">${ico("swords", 26, 2.4)}<span class="he">התחלת הקרב</span></button>
+      <button type="button" class="dl-btn sec" data-act="exit" id="dlLeaveRoom">${ico("logout", 22)}<span class="he">יציאה מהחדר</span></button>
+      <span class="muted he" id="dlStartHint"></span></div>
     </div></div>${credit()}</div>`,
   wire(main) {
     qrInto(qs("#dlQr", main), H.code);
@@ -1849,7 +1851,11 @@ function onClick(e) {
     case "sfx": SFX_ON = !SFX_ON; LS.set("gm-duel-sfx", SFX_ON); applyMix(); toolsRefresh(); if (SFX_ON) SND.pick(); break;
     case "exit":
       if (H && H.solo) { if (H.ph === "battle") confirmBox("לצאת מהדו-קרב?", "יציאה", () => { soloStop(); show("solo"); music("menu"); }); else { soloStop(); show("solo"); music("menu"); } }
-      else if (H) confirmBox("לסגור את החדר לכולם?", "סגירת החדר", () => { hostClose(); show("menu"); music("menu"); });
+      else if (H) {
+        const n = [...H.players.values()].length;
+        const go = () => { hostClose(); show("menu"); music("menu"); };
+        if (n) confirmBox("לסגור את החדר לכולם?", "יציאה מהחדר", go); else go();
+      }
       else if (P) confirmBox("לצאת מהמשחק?", "יציאה", () => { playerLeave(); setTimeout(() => show("menu"), 320); });
       else closeDuel();
       break;
