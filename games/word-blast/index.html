@@ -46,7 +46,7 @@
 <script type="module" src="js/app.js?v=1.1.6"></script>
 <script>
 /* Englishia account (one login for all games). Guests can play without it. */
-(function(){var s=document.createElement("script");s.src="../../js/englishia-auth.js?v=12.11-wb1.1";
+(function(){var s=document.createElement("script");s.src="../../js/englishia-auth.js?v=12.12-wb1.1";
 s.onload=function(){try{EnglishiaAuth.init({gameId:"word-blast",gameTitle:"\u05E4\u05D9\u05E6\u05D5\u05E5 \u05DE\u05D9\u05DC\u05D9\u05DD",mount:false});if(EnglishiaAuth.onChange)EnglishiaAuth.onChange(function(){if(window.WBApp)WBApp.onAuth();});if(EnglishiaAuth.ready)EnglishiaAuth.ready().then(function(){if(window.WBApp)WBApp.onAuth();});}catch(e){console.warn(e);}};
 s.onerror=function(){};document.head.appendChild(s);})();
 </script>

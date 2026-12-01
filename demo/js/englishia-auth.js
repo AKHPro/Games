@@ -34,7 +34,7 @@
     messagingSenderId: "62739653603",
     appId: "1:62739653603:web:bb5d73d2a343357aa536d6"
   };
-  var VERSION = "12.11"; // 12.11: iOS delayed ghost click no longer closes the login box (500ms backdrop guard, .eng-ov above the header)
+  var VERSION = "12.12"; // 12.12: keep the login button above the iOS keyboard; capacitor:// uses localStorage; Firestore useFetchStreams off; sign-in timeout
   var SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var EMAIL_DOMAIN = "englishia.app";
   var ACTIVITY_DAYS = 7;
@@ -84,7 +84,7 @@
       var app = appM.getApps().filter(function (a) { return a.name === "englishia"; })[0] || appM.initializeApp(cfg, "englishia");
       var auth = createAuth(A, app);
       var db;
-      try { db = F.initializeFirestore(app, { experimentalForceLongPolling: true }); } catch (e) { db = F.getFirestore(app); }
+      try { db = F.initializeFirestore(app, { experimentalForceLongPolling: true, useFetchStreams: false }); } catch (e) { db = F.getFirestore(app); }
       if (EMU) {
         try { A.connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true }); } catch (e) {}
         try { F.connectFirestoreEmulator(db, "127.0.0.1", 8085); } catch (e) {}
@@ -101,7 +101,7 @@
      ("טוען…") and a dropped one made the admin check fail silently. On a stall we
      also restart the Firestore connection (disable + enable network). */
   var READ_MS = 9000, READ_TRIES = 3;
-  var AUTH_WAIT_MS = 4000, WRITE_MS = 4000, PERSIST_MS = 2500;
+  var AUTH_WAIT_MS = 4000, WRITE_MS = 4000, PERSIST_MS = 2500, SIGNIN_MS = 12000;
   function withTimeout(p, ms) {
     var timer;
     var to = new Promise(function (_, rej) {
@@ -204,7 +204,16 @@
       }
     } catch (e) {}
   }
+  function isCapacitorApp() {
+    try {
+      if (location.protocol === "capacitor:" || location.protocol === "ionic:") return true;
+      var C = global.Capacitor;
+      if (C && ((typeof C.isNativePlatform === "function" && C.isNativePlatform()) || (typeof C.getPlatform === "function" && C.getPlatform() !== "web"))) return true;
+    } catch (e) {}
+    return false;
+  }
   function webkitAuth() {
+    if (isCapacitorApp()) return true;
     try {
       var ua = navigator.userAgent || "";
       if (/iP(hone|ad|od)/.test(ua)) return true;
@@ -217,7 +226,7 @@
     // Default: same cascade the task asked for. On WebKit/iOS, localStorage is tried first
     // because IndexedDB often reports "available" but then fails to restore the session.
     var persist = [A.indexedDBLocalPersistence, A.browserLocalPersistence];
-    if (webkitAuth()) persist = [A.browserLocalPersistence, A.indexedDBLocalPersistence];
+    if (webkitAuth()) persist = [A.browserLocalPersistence];
     // v12.6: a "do not stay logged in" sign-in lives in sessionStorage; listed last so it is found
     // on reload (and never migrated into local storage).
     if (A.browserSessionPersistence) persist.push(A.browserSessionPersistence);
@@ -437,7 +446,10 @@
     username = normUsername(username);
     if (!username || !password) return Promise.reject({ heb: "צריך לכתוב שם משתמש וסיסמה." });
     return loadFirebase().then(function () { return applyPersistence(remember).catch(function () {}); }).then(function () {
-      return fb.A.signInWithEmailAndPassword(fb.auth, usernameToEmail(username), password);
+      return withTimeout(fb.A.signInWithEmailAndPassword(fb.auth, usernameToEmail(username), password), SIGNIN_MS).catch(function (e) {
+        if (e && e.code === "timeout") throw { code: "timeout", heb: "ההתחברות לא עלתה בזמן. בדקו את האינטרנט ונסו שוב." };
+        throw e;
+      });
     }).then(function (cred) {
       // Auth succeeded: show the user immediately. Do not await Firestore (profile or activity log).
       state.user = cred.user;
@@ -1284,8 +1296,8 @@
 
   /* ---------- UI ---------- */
   var CSS = "" +
-    ".eng-login-btn.eng-restoring{opacity:.85;cursor:progress}.eng-ov{position:fixed;inset:0;z-index:2147483640;background:rgba(10,14,24,.72);display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl;font-family:'Segoe UI',Arial,'Noto Sans Hebrew',sans-serif}" +
-    ".eng-box{background:#fffaf0;color:#1d1a16;border-radius:24px;max-width:640px;width:100%;max-height:calc(100vh - 32px);overflow:auto;padding:24px 26px;box-shadow:0 18px 60px rgba(0,0,0,.45);font-size:22px;line-height:1.45;text-align:right}" +
+    ".eng-login-btn.eng-restoring{opacity:.85;cursor:progress}.eng-ov{position:fixed;inset:0;z-index:2147483640;background:rgba(10,14,24,.72);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;-webkit-overflow-scrolling:touch;box-sizing:border-box;direction:rtl;font-family:'Segoe UI',Arial,'Noto Sans Hebrew',sans-serif}" +
+    ".eng-box{background:#fffaf0;color:#1d1a16;border-radius:24px;max-width:640px;width:100%;max-height:100%;overflow:auto;padding:24px 26px;box-shadow:0 18px 60px rgba(0,0,0,.45);font-size:22px;line-height:1.45;text-align:right}" +
     ".eng-box.wide{max-width:1000px}" +
     ".eng-box h2{margin:0 0 12px;font-size:30px;text-align:center;color:#1d1a16;font-family:inherit}" +
     ".eng-box h3{margin:16px 0 8px;font-size:24px;color:#1d1a16;font-family:inherit}" +
@@ -1301,7 +1313,7 @@
     ".eng-btn.green{background:#2f9e44;box-shadow:0 4px 0 #1b6b2b}" +
     ".eng-btn.sm{font-size:18px;min-height:44px;padding:8px 14px}" +
     ".eng-btn[disabled]{opacity:.55;cursor:wait}" +
-    ".eng-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:10px}" +
+    ".eng-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:10px}.eng-login-actions{position:sticky;bottom:0;z-index:2;background:#fffaf0;padding:10px 0 4px;margin-top:12px}" +
     ".eng-tabs{display:flex;gap:8px;margin-bottom:8px}.eng-tabs button{flex:1;margin:0}" +
     ".eng-err{background:#ffe1dc;color:#8a1c12;border-radius:12px;padding:10px 14px;margin-top:12px;font-weight:700}" +
     ".eng-ok{background:#ddf5e1;color:#14532d;border-radius:12px;padding:10px 14px;margin-top:12px;font-weight:700}" +
@@ -1340,10 +1352,59 @@
     ov.addEventListener("keyup", function (e) { e.stopPropagation(); });
     document.body.appendChild(ov);
     ov.querySelector('[data-eng="close"]').onclick = closeBox;
+    bindKeyboard(ov);
     var f = ov.querySelector("input"); if (f) { try { f.focus({ preventScroll: true }); } catch (e) {} }
     return ov.querySelector(".eng-box");
   }
-  function closeBox() { if (ov) { ov.remove(); ov = null; } }
+  function closeBox() {
+    unbindKeyboard();
+    if (ov) { ov.remove(); ov = null; }
+  }
+  var kbCleanup = null;
+  function unbindKeyboard() {
+    if (typeof kbCleanup === "function") { try { kbCleanup(); } catch (e) {} }
+    kbCleanup = null;
+  }
+  function bindKeyboard(overlay) {
+    unbindKeyboard();
+    if (!overlay) return;
+    function fit() {
+      if (!overlay || overlay !== ov) return;
+      var vv = window.visualViewport;
+      if (vv) {
+        overlay.style.top = Math.round(vv.offsetTop) + "px";
+        overlay.style.left = Math.round(vv.offsetLeft) + "px";
+        overlay.style.width = Math.round(vv.width) + "px";
+        overlay.style.height = Math.round(vv.height) + "px";
+        overlay.style.right = "auto";
+        overlay.style.bottom = "auto";
+        var kb = Math.max(0, (window.innerHeight || 0) - vv.height - (vv.offsetTop || 0));
+        overlay.style.alignItems = kb > 60 ? "flex-end" : "center";
+      }
+      var go = overlay.querySelector('[data-eng="go"]');
+      if (go) {
+        try { go.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (e) {}
+      }
+    }
+    function onFocus() { setTimeout(fit, 50); setTimeout(fit, 300); }
+    var vv = window.visualViewport;
+    if (vv) {
+      vv.addEventListener("resize", fit);
+      vv.addEventListener("scroll", fit);
+    }
+    window.addEventListener("resize", fit);
+    overlay.addEventListener("focusin", onFocus);
+    kbCleanup = function () {
+      if (vv) {
+        vv.removeEventListener("resize", fit);
+        vv.removeEventListener("scroll", fit);
+      }
+      window.removeEventListener("resize", fit);
+      overlay.removeEventListener("focusin", onFocus);
+    };
+    fit();
+    setTimeout(fit, 50);
+  }
   function q(box, sel) { return box.querySelector(sel); }
   function showMsg(box, text, ok) {
     var m = q(box, ".eng-msg");
@@ -1378,21 +1439,21 @@
     var box = openBox(
       "<h2>" + ico("user") + " חשבון אינגלישיה</h2>" +
       '<p class="eng-hint" style="text-align:center">חשבון אחד לכל המשחקים. כך ממשיכים מאיפה שעצרתם, בכל מחשב.</p>' +
-      '<div class="eng-tabs"><button class="eng-btn ' + (reg ? "sec" : "") + '" data-eng="tab-login">כניסה</button>' +
-      '<button class="eng-btn ' + (reg ? "" : "sec") + '" data-eng="tab-reg">הרשמה חדשה</button></div>' +
+      '<form class="eng-login-form" action="#" method="post"><div class="eng-tabs"><button type="button" class="eng-btn ' + (reg ? "sec" : "") + '" data-eng="tab-login">כניסה</button>' +
+      '<button type="button" class="eng-btn ' + (reg ? "" : "sec") + '" data-eng="tab-reg">הרשמה חדשה</button></div>' +
       "<label for=\"eng-user\">שם משתמש</label>" +
       '<p class="eng-hint">' + (reg ? "בחרו שם לכניסה, 3 עד 15 אותיות, בלי רווחים. אפשר בעברית או באנגלית." : "השם שבחרתם כשנרשמתם.") + "</p>" +
-      '<input id="eng-user" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="15">' +
+      '<input id="eng-user" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="15" enterkeyhint="next">' +
       "<label for=\"eng-pass\">סיסמה</label>" +
       '<p class="eng-hint">' + (reg ? "לפחות 6 תווים. אל תספרו לאף אחד את הסיסמה." : "הסיסמה הסודית שלכם.") + "</p>" +
-      '<input id="eng-pass" type="password" autocomplete="' + (reg ? "new-password" : "current-password") + '" maxlength="60">' +
+      '<input id="eng-pass" type="password" autocomplete="' + (reg ? "new-password" : "current-password") + '" maxlength="60" enterkeyhint="go">' +
       '<label style="font-weight:500;font-size:18px"><input type="checkbox" id="eng-show" style="width:auto;margin-left:8px"> להציג את הסיסמה</label>' +
       '<label class="eng-remember"><input type="checkbox" id="eng-remember" checked> להישאר מחובר/ת</label>' +
       '<p class="eng-hint" style="margin-top:0">בלי סימון: יוצאים מהחשבון כשסוגרים את הדפדפן. מומלץ במחשב משותף בכיתה.</p>' +
       (reg ? "<label for=\"eng-name\">השם שיופיע במשחק ובטבלת השיאים</label>" +
         '<p class="eng-hint">שם פרטי או כינוי בלבד, בלי שם משפחה (טבלת השיאים גלויה לכולם). אפשר להשאיר ריק.</p><input id="eng-name" maxlength="20" autocomplete="nickname">' : "") +
-      '<div class="eng-row"><button class="eng-btn green" data-eng="go">' + (reg ? "✓ להירשם" : "✓ להיכנס") + "</button>" +
-      '<button class="eng-btn sec" data-eng="guest">לשחק בלי חשבון</button></div>' +
+      '<div class="eng-row eng-login-actions"><button type="submit" class="eng-btn green" data-eng="go">' + (reg ? "✓ להירשם" : "✓ להיכנס") + "</button>" +
+      '<button type="button" class="eng-btn sec" data-eng="guest">לשחק בלי חשבון</button></div></form>' +
       (reg ? "" : '<p class="eng-hint">שכחתם סיסמה? בקשו מהמורה לאפס לכם אותה.</p>'));
     q(box, '[data-eng="tab-login"]').onclick = function () { openLogin("login"); };
     q(box, '[data-eng="tab-reg"]').onclick = function () { openLogin("register"); };
@@ -1408,8 +1469,10 @@
         setTimeout(function () { closeBox(); afterChange(); }, 700);
       }).catch(function (e) { busy(go, false); showMsg(box, errText(e)); });
     }
-    go.onclick = submit;
-    box.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); });
+    go.onclick = function (e) { if (e) e.preventDefault(); submit(); };
+    var form = q(box, "form.eng-login-form");
+    if (form) form.addEventListener("submit", function (e) { e.preventDefault(); submit(); });
+    box.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); submit(); } });
   }
 
   function afterChange() { if (opts.reloadOnChange) setTimeout(function () { location.reload(); }, 150); }
