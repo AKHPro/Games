@@ -12,7 +12,7 @@
   "use strict";
   if (global.EnglishiaLoginGate && global.EnglishiaLoginGate.version) return;
 
-  var VERSION = "1.1";
+  var VERSION = "1.1.1";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var script = document.currentScript;
   var AUTH_WAIT_MS = 12000;
@@ -226,20 +226,47 @@
     return false;
   }
 
-  function waitForAuth() {
-    return new Promise(function (resolve) {
-      var started = Date.now();
-      function tick() {
-        if (global.EnglishiaAuth && EnglishiaAuth.ready) {
-          var p = EnglishiaAuth.ready();
-          if (p && typeof p.then === "function") p.then(function () { resolve(true); }, function () { resolve(false); });
-          else resolve(true);
-          return;
+  function authScriptUrl() {
+    try {
+      var scripts = document.getElementsByTagName("script");
+      for (var i = 0; i < scripts.length; i++) {
+        var s = scripts[i].getAttribute("src") || "";
+        if (/login-gate\.js(\?|$)/.test(s)) {
+          return s.replace(/login-gate\.js(\?[^/]*)?$/, "englishia-auth.js$1");
         }
-        if (Date.now() - started >= AUTH_WAIT_MS) { resolve(false); return; }
-        setTimeout(tick, 50);
       }
-      tick();
+    } catch (e) {}
+    return "";
+  }
+  function ensureAuthLibrary() {
+    if (global.EnglishiaAuth) return Promise.resolve();
+    var src = authScriptUrl();
+    if (!src) return Promise.resolve();
+    return new Promise(function (resolve) {
+      var el = document.createElement("script");
+      el.src = src;
+      el.onload = function () { resolve(); };
+      el.onerror = function () { resolve(); };
+      (document.head || document.body || document.documentElement).appendChild(el);
+    });
+  }
+
+  function waitForAuth() {
+    return ensureAuthLibrary().then(function () {
+      return new Promise(function (resolve) {
+        var started = Date.now();
+        function tick() {
+          if (global.EnglishiaAuth && EnglishiaAuth.ready) {
+            var p = EnglishiaAuth.ready();
+            if (p && typeof p.then === "function") p.then(function () { resolve(true); }, function () { resolve(false); });
+            else resolve(true);
+            return;
+          }
+          if (Date.now() - started >= AUTH_WAIT_MS) { resolve(false); return; }
+          setTimeout(tick, 50);
+        }
+        tick();
+      });
     });
   }
 
@@ -518,7 +545,13 @@
     var keep = boxEl.querySelector("#lg-remember") ? boxEl.querySelector("#lg-remember").checked : true;
     var nameEl = boxEl.querySelector("#lg-name");
     if (!Auth || !Auth.login || !Auth.register) {
-      showMsg("מערכת ההתחברות עוד לא מוכנה. נסו שוב בעוד רגע, או חזרו לאינגלישיה.");
+      ensureAuthLibrary().then(function () {
+        if (!global.EnglishiaAuth || !EnglishiaAuth.login) {
+          showMsg("מערכת ההתחברות עוד לא מוכנה. נסו שוב בעוד רגע, או חזרו לאינגלישיה.");
+          return;
+        }
+        submitAuth();
+      });
       return;
     }
     var role = "";
