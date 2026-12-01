@@ -7,9 +7,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Grammar Maze 2 – Classroom Edition</title>
 <script src="../../js/englishia-lang.js?v=1.0" data-mount="#startScreen .card" data-prepend></script>
-<script src="../../js/bug-report.js?v=1.5" data-game="grammar-maze" data-version="2.6.5"></script>
+<script src="../../js/bug-report.js?v=1.5" data-game="grammar-maze" data-version="2.6.6"></script>
 <script src="../../js/login-gate.js?v=1.1" data-game="grammar-maze"></script>
-<script src="../../js/teacher-role.js?v=1.4.8" data-game="grammar-maze"></script>
+<script src="../../js/teacher-role.js?v=1.4.9" data-game="grammar-maze"></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -52,7 +52,7 @@ h1{font-size:1.3rem}
 #map{position:absolute; right:10px; top:10px; width:110px; height:110px; background:rgba(8,10,14,.6); border:1px solid var(--line); border-radius:8px; pointer-events:none}
 #panel{position:relative}
 .say-btn{position:absolute;top:6px;right:10px;width:40px;height:40px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(0,0,0,.35);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2}
-.say-btn[hidden],.iconbtn[hidden]{display:none}
+.say-btn[hidden],.iconbtn[hidden]{display:none}.say-btn.is-off{opacity:.55}.say-btn.is-off svg .say-waves{opacity:0}.gm-x{position:absolute;top:10px;left:10px;width:44px;height:44px;border:1.5px solid var(--line);border-radius:12px;background:transparent;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;z-index:3}.gm-x:hover{border-color:var(--torch)}.gm-x:focus-visible{outline:3px solid var(--torch);outline-offset:2px}.overlay .card{position:relative}.overlay.gm-can-close{cursor:default}
 .say-btn:hover{background:rgba(255,255,255,.15)}
 .lv-next{display:block;margin:10px auto;padding:12px 16px;border-radius:12px;background:rgba(255,215,0,.12);border:1px solid rgba(255,215,0,.45)}
 .lv-next svg{width:40px;height:40px;display:block;margin:0 auto 4px}
@@ -479,8 +479,8 @@ body.pseudo-full #app{height:100%; height:100svh; height:100dvh; padding-left:en
     </div>
   </div>
 
-  <div class="overlay" id="endScreen" hidden>
-    <div class="card">
+  <div class="overlay gm-can-close" id="endScreen" hidden>
+    <div class="card"><button type="button" class="gm-x" data-gmclose aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       <h2 id="endTitle"></h2>
       <p id="endText"></p>
       <div class="stats" id="stats"></div>
@@ -495,8 +495,8 @@ body.pseudo-full #app{height:100%; height:100svh; height:100dvh; padding-left:en
     </div>
   </div>
 
-  <div class="overlay" id="pauseScreen" hidden>
-    <div class="card">
+  <div class="overlay gm-can-close" id="pauseScreen" hidden>
+    <div class="card"><button type="button" class="gm-x" data-gmclose aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       <h2>Paused</h2>
       <p>The timer is stopped. Press <b>P</b> or the button to continue.</p>
       <button class="go" id="resumeBtn">▶ Continue</button>
@@ -511,8 +511,8 @@ body.pseudo-full #app{height:100%; height:100svh; height:100dvh; padding-left:en
       </div>
     </div>
   </div>
-  <div class="overlay" id="mpScreen" hidden>
-    <div class="card" id="mpCard"></div>
+  <div class="overlay gm-can-close" id="mpScreen" hidden>
+    <div class="card" id="mpCard"><button type="button" class="gm-x" data-gmclose aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   </div>
 </div>
 <div id="rotateTip" hidden>🔄 Turn your phone sideways (landscape) for the best view</div>
@@ -1435,11 +1435,13 @@ const LEVELS = {
   nightmare:{label:"Champion",  he:"אלוף",     mul:3, hint:"off", q:[5,5], goal:20, lives:1, hits:1, forkTime:10, enemy:.9, enemyTime:4, heal:false, forks:"on",
              desc:"Advanced questions only (C1). 20 forks, one wrong turn or one monster hit and you're dead, 10 seconds for each question, monsters everywhere, no hints."}
 };
+window.__GMSettings = window.settings || null;
 const settings = { level:"normal", topics:new Set(TOPICS), types:new Set(Object.keys(TYPES)), custom:"off", customText:"", speak:false, tweaked:false,
   mode:"solo", teamNames:["Team Blue","Team Orange"], forks:"mix", hebrew:true, big:false };
 function applyLevel(k){ const L=LEVELS[k]; settings.level=k; settings.tweaked=false;
   Object.assign(settings,{goal:L.goal,lives:L.lives,hits:L.hits,forkTime:L.forkTime,enemy:L.enemy,enemyTime:L.enemyTime,heal:L.heal,forks:L.forks}); }
 applyLevel("normal");
+
 
 const SKEY="grammarMaze.settings";
 function saveSettings(){ try{ gsSum(); }catch(e){} try{ store.set(SKEY, JSON.stringify({...settings, teamNames:settings.teamNames.slice(), topics:[...settings.topics], types:[...settings.types], lives:isFinite(settings.lives)?settings.lives:0, hits:isFinite(settings.hits)?settings.hits:0})); }catch(e){} }
@@ -1511,7 +1513,7 @@ function renderSettings(){
   opt("enemyChips","enemy",[[0,"Off"],[.15,"Very few"],[.3,"Few"],[.5,"Some"],[.7,"Many"],[.9,"Swarm"]],"enemy");
   opt("enemyTimeChips","enemyTime",[[3,"3 sec"],[4,"4 sec"],[5,"5 sec"],[6,"6 sec"],[8,"8 sec"],[12,"12 sec"],[20,"20 sec"]],"enemyTime");
   opt("healChips","heal",[[true,"On"],[false,"Off"]],"heal");
-  makeChips($("speakChips"), [{t:"On",v:true},{t:"Off",v:false}], "radio","speak", v=>v===settings.speak, v=>{ settings.speak=v; changed(); });
+  makeChips($("speakChips"), [{t:"On",v:true},{t:"Off",v:false}], "radio","speak", v=>v===settings.speak, v=>{ setSpeak(v,false); changed(); });
   makeChips($("customChips"), [{t:"Off",v:"off"},{t:"Mix with the maze questions",v:"mix"},{t:"Only my questions",v:"only"}], "radio","custom",
     v=>v===settings.custom, v=>{ settings.custom=v; changed(); });
   $("customText").value=settings.customText;
@@ -1734,7 +1736,8 @@ const sfx = {
 };
 
 /* toggles */
-function muteAll(){ const on = AU.musicOn||AU.sfxOn; AU.musicOn=AU.sfxOn=!on;
+function muteAll(){ const on = AU.musicOn||AU.sfxOn||settings.speak; AU.musicOn=AU.sfxOn=!on;
+  if(!on) setSpeak(false,false); /* turning mute-all on always stops the read-aloud */
   setToggle($("musicBtn"),AU.musicOn,"🎵 Music"); setToggle($("sfxBtn"),AU.sfxOn,"🔊 Sounds");
   if(AU.ctx){ AU.music.gain.setTargetAtTime(AU.musicOn?.5:0,AU.ctx.currentTime,.1); AU.sfx.gain.setTargetAtTime(AU.sfxOn?1:0,AU.ctx.currentTime,.05); } }
 function setToggle(btn,on,label){ btn.setAttribute("aria-pressed",on); const i=label.indexOf(" "), icon=i>0?label.slice(0,i):label, txt=i>0?label.slice(i+1):"";
@@ -1801,9 +1804,16 @@ const lvMul=()=>(LEVELS[settings.level]&&LEVELS[settings.level].mul)||1;
 const easyLv=()=>settings.level==="veryeasy"||settings.level==="easy";
 const canSpeak=()=>{ try{ return ("speechSynthesis" in window) && typeof SpeechSynthesisUtterance!=="undefined"; }catch(e){ return false; } };
 let lastSpoken="";
-function speak(text,force){ if(!canSpeak()) return; lastSpoken=text; syncSayBtn(); if(!force && !settings.speak && !easyLv()) return;
+function speak(text,force){ if(!canSpeak()) return; lastSpoken=text; syncSayBtn();
+  if(!settings.speak && !force) return;
   try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(text); u.lang="en-US"; u.rate=easyLv()?.82:.92; speechSynthesis.speak(u); }catch(e){} }
-function syncSayBtn(){ const b=$("sayBtn"); if(b) b.hidden=!(canSpeak() && lastSpoken && (easyLv()||settings.speak) && G.phase!=="end"); }
+function setSpeak(on, andPlay){ settings.speak=!!on; try{ saveSettings(); }catch(e){} if(!settings.speak) hush(); else if(andPlay && lastSpoken) speak(lastSpoken,true); syncSayBtn(); }
+function syncSayBtn(){ const b=$("sayBtn"); if(!b) return;
+  const show=canSpeak() && G && G.phase && G.phase!=="idle" && G.phase!=="end";
+  b.hidden=!show; b.classList.toggle("is-off", !settings.speak);
+  b.setAttribute("aria-pressed", settings.speak?"true":"false");
+  b.setAttribute("aria-label", settings.speak?"Read aloud on, tap to mute":"Read aloud off, tap to unmute");
+  b.title=settings.speak?"Read aloud on (tap to mute)":"Read aloud off (tap to unmute)"; }
 function hush(){ try{ if("speechSynthesis" in window) speechSynthesis.cancel(); }catch(e){} }
 function speakQ(q,a){ speak(`${q[1].replace("___","blank")}. Left: ${a.L}.${a.M?` Straight on: ${a.M}.`:""} Right: ${a.R}.`); }
 
@@ -2177,6 +2187,7 @@ $("printBtn").addEventListener("click",()=>{ try{ window.print(); }catch(e){}
   $("printBtn").title="If no print window opens (e.g. inside a chat preview), download the file and open it in Chrome or Edge."; });
 document.addEventListener("keydown",e=>{
   if(e.key==="Escape" && document.body.classList.contains("pseudo-full")){ document.body.classList.remove("pseudo-full"); fsLabel(); return; }
+  if(e.key==="Escape"){ if(closeOpenOverlay()){ e.preventDefault(); e.stopPropagation(); return; } }
   if(e.target && (e.target.tagName==="INPUT"||e.target.tagName==="TEXTAREA")) return;
   if(e.ctrlKey||e.metaKey||e.altKey) return;
   const k=e.key.length===1?e.key.toLowerCase():e.key;
@@ -2193,9 +2204,23 @@ document.addEventListener("keydown",e=>{
   else if(k==="2"){ e.preventDefault(); choose(G.three?"M":"R"); }
   else if(k==="ArrowRight"||k==="d"||k==="3"){ e.preventDefault(); if(k!=="3"||G.three) choose("R"); }
 });
-$("startBtn").addEventListener("click",startGame);
+function closeOpenOverlay(fromBackdrop){
+  if($("gsHome") && $("gsHome").hidden && $("gmSet") && $("gmSet").offsetParent!==null){ gsOpen(""); return true; }
+  if($("pauseScreen") && !$("pauseScreen").hidden){ togglePause(false); return true; }
+  if($("endScreen") && !$("endScreen").hidden){ openMenu(); return true; }
+  if($("mpScreen") && !$("mpScreen").hidden){ try{ mpClose(); }catch(e){ $("mpScreen").hidden=true; } return true; }
+  return false;
+}
+try{ window.__GM={ get settings(){ return settings; }, setSpeak, hush, speak, closeOpenOverlay }; }catch(e){}
+document.addEventListener("click",e=>{
+  const x=e.target.closest && e.target.closest("[data-gmclose]");
+  if(x){ e.preventDefault(); e.stopPropagation(); closeOpenOverlay(); return; }
+  const ov=e.target.closest && e.target.closest(".overlay.gm-can-close");
+  if(ov && e.target===ov){ closeOpenOverlay(true); }
+});
+$("startBtn").addEventListener("click",startGame); try{ window.__GM={ get settings(){ return settings; }, setSpeak, hush, speak, closeOpenOverlay }; }catch(e){}
 $("againBtn").addEventListener("click",startGame);
-$("sayBtn").addEventListener("click",e=>{ e.stopPropagation(); if(lastSpoken) speak(lastSpoken,true); });
+$("sayBtn").addEventListener("click",e=>{ e.stopPropagation(); setSpeak(!settings.speak, true); });
 function openMenu(){ if(G.paused) togglePause(false); G.run++; G.phase="idle"; G.deadline=0; E=null; setButtons(false); hush(); AU.battle=false; if(AU.ctx) setMusic("menu");
   updatePoolInfo(); $("deathCount").textContent=getDeaths(); $("endScreen").hidden=true; $("startScreen").hidden=false; try{ gsOpen(""); }catch(e){} try{ $("startBtn").focus({preventScroll:true}); }catch(e){} }
 $("settingsBtn").addEventListener("click",openMenu);

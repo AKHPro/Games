@@ -6,7 +6,7 @@
 */
 (function (global) {
   "use strict";
-  var VERSION = "1.4.5.4";
+  var VERSION = "1.4.9";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var TITLE = "מורה";
   var PROTECTED_RANK_UIDS = {
@@ -89,7 +89,18 @@
     if (act === "host") return true;
     var go = el.getAttribute("data-go") || el.id || "";
     if (go === "hostSetup" || go === "go-online" || go === "go-present" || go === "bProject" || go === "online" || go === "present") return true;
-    var txt = (el.textContent || "").replace(/\s+/g, " ");
+    /* 1.4.9: only the clicked control itself. Matching textContent of a parent
+       card/screen used to swallow every click on the Grammar Maze start menu
+       (the hidden "Classroom board" / "Create room" labels live inside it). */
+    var tag = (el.tagName || "").toLowerCase();
+    if (tag !== "button" && tag !== "a" && tag !== "label" && !(el.classList && (el.classList.contains("chip") || el.classList.contains("gs-tile")))) return false;
+    var txt = String(el.getAttribute("aria-label") || "");
+    var own = "";
+    try {
+      if (el.childNodes && el.childNodes.length <= 8) own = el.textContent || "";
+    } catch (e) {}
+    txt = (txt + " " + own).replace(/\s+/g, " ").trim();
+    if (!txt || txt.length > 80) return false;
     if (/לוח בכיתה|Classroom board|פתיחת חדר \(מורה|הקרנה על הלוח|מסך מורה|חדר חדש|Create room|פתח חדר אונליין|פתח חדר במצב הצגה|פתיחת חדר אונליין/.test(txt) && !/הצטרפ/.test(txt)) return true;
     return false;
   }
@@ -1438,12 +1449,12 @@
       + "#eng-tr-shell #eng-tr-layer.open{display:block !important}"
       + "#eng-tr-shell #eng-tr-backdrop{position:absolute !important;inset:0 !important;background:rgba(8,8,10,.55) !important;margin:0 !important;border:0 !important}"
       + "#eng-tr-shell #eng-tr-menu{all:unset;position:absolute !important;top:0 !important;right:0 !important;bottom:0 !important;left:auto !important;"
-      + "width:min(360px,100%) !important;max-width:360px !important;background:#fffaf0 !important;color:#1d1a16 !important;-webkit-text-fill-color:#1d1a16 !important;"
+      + "width:min(360px,calc(100vw - 56px)) !important;max-width:360px !important;background:#fffaf0 !important;color:#1d1a16 !important;-webkit-text-fill-color:#1d1a16 !important;"
       + "direction:rtl !important;font:700 22px/1.35 " + FNT + " !important;text-align:right !important;"
       + "padding:max(16px,env(safe-area-inset-top,0px)) 16px max(16px,env(safe-area-inset-bottom,0px)) !important;"
       + "box-shadow:-8px 0 24px rgba(0,0,0,.2) !important;overflow:auto !important;display:flex !important;flex-direction:column !important;gap:8px !important;"
       + "box-sizing:border-box !important}"
-      + "#eng-tr-shell #eng-tr-menu h2{all:unset;display:block !important;margin:8px 0 12px !important;font:800 26px/1.3 " + FNT + " !important;color:#1d1a16 !important;text-align:right !important}"
+      + "#eng-tr-shell #eng-tr-menu .eng-tr-menu-head{all:unset;display:flex !important;align-items:center !important;justify-content:space-between !important;gap:10px !important;margin:0 0 12px !important;direction:rtl !important}"+ "#eng-tr-shell #eng-tr-menu h2{all:unset;display:block !important;margin:8px 0 12px !important;font:800 26px/1.3 " + FNT + " !important;color:#1d1a16 !important;text-align:right !important;flex:1 1 auto !important}"+ "#eng-tr-shell #eng-tr-menu .eng-tr-menu-head h2{margin:0 !important}"+ "#eng-tr-shell .eng-tr-x{all:unset;display:inline-flex !important;align-items:center !important;justify-content:center !important;width:44px !important;height:44px !important;min-width:44px !important;border-radius:12px !important;cursor:pointer !important;color:#1d1a16 !important;background:#fff !important;box-shadow:inset 0 0 0 2px #e6d8be !important;flex:none !important}"+ "#eng-tr-shell .eng-tr-x svg{width:22px !important;height:22px !important;display:block !important;pointer-events:none !important}"+ "#eng-tr-shell .eng-tr-card{position:relative !important}"+ "#eng-tr-shell .eng-tr-card > .eng-tr-x{position:absolute !important;top:10px !important;left:10px !important;right:auto !important}"
       + "#eng-tr-shell #eng-tr-menu button.eng-tr-item,#eng-tr-shell #eng-tr-menu a.eng-tr-item{"
       + "all:unset;display:flex !important;align-items:center !important;justify-content:flex-start !important;gap:12px !important;"
       + "min-height:56px !important;padding:12px 16px !important;margin:0 !important;border:0 !important;border-radius:14px !important;"
@@ -1749,7 +1760,7 @@
         + '<div id="eng-tr-layer" hidden>'
         + '<div id="eng-tr-backdrop"></div>'
         + '<nav id="eng-tr-menu" aria-label="תפריט">'
-        + "<h2>תפריט</h2>"
+        + '<div class="eng-tr-menu-head"><h2>תפריט</h2><button type="button" class="eng-tr-close eng-tr-x" aria-label="סגירה" title="סגירה"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'
         + menuBtn("profile", "profile", "הפרופיל שלי")
         + menuBtn("notifs", "bell", "התראות", '<span id="eng-tr-notif-badge" class="eng-br-count-badge" hidden></span>')
         + menuBtn("bugs-list", "bug", "דיווחי תקלות", '<span id="eng-tr-bugs-badge" class="eng-br-count-badge" data-eng-br-badge hidden></span>')
@@ -2024,7 +2035,7 @@
       + '<button type="button" class="opt' + (size === "xl" ? " on" : "") + '" data-set="text-xl">גדול מאוד</button>'
       + "</span></div></div>"
       + '<p class="meta" style="color:#5b5348">ההגדרות נשמרות במכשיר זה.</p>'
-      + '<button type="button" class="eng-tr-close">סגירה</button>';
+      + '<button type="button" class="eng-tr-close eng-tr-x" aria-label="סגירה" title="סגירה"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
   }
 
   function openJoin() {
@@ -2032,7 +2043,7 @@
     var card = document.getElementById("eng-tr-join-card");
     if (!card) return;
     if (!signedInUser()) {
-      card.innerHTML = "<h2>הצטרפות לקבוצת לימוד</h2><p>כדי להצטרף לקבוצה צריך להתחבר.</p><button type='button' class='eng-tr-close'>סגירה</button>";
+      card.innerHTML = "<h2>הצטרפות לקבוצת לימוד</h2><p>כדי להצטרף לקבוצה צריך להתחבר.</p><button type='button' class='eng-tr-close eng-tr-x' aria-label='סגירה' title='סגירה'><svg viewBox='0 0 24 24' width='22' height='22' aria-hidden='true' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'><path d='M6 6l12 12M18 6L6 18'/></svg></button>";
       return;
     }
     card.innerHTML =
@@ -2042,7 +2053,7 @@
       + '<button type="button" class="eng-tr-go" data-join-go>שליחת בקשה</button>'
       + '<p class="eng-tr-err" id="eng-tr-join-err" hidden></p>'
       + '<p class="eng-tr-okmsg" id="eng-tr-join-ok" hidden></p>'
-      + '<button type="button" class="eng-tr-close">סגירה</button>';
+      + '<button type="button" class="eng-tr-close eng-tr-x" aria-label="סגירה" title="סגירה"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
   }
 
   function submitJoin() {
@@ -2137,7 +2148,7 @@
         html += "</div>";
       }
     }
-    html += '<button type="button" class="eng-tr-close">סגירה</button>';
+    html += '<button type="button" class="eng-tr-close eng-tr-x" aria-label="סגירה" title="סגירה"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
     card.innerHTML = html;
     var nodes = card.querySelectorAll(".eng-tr-nitem");
     for (var j = 0; j < nodes.length; j++) {
@@ -3144,13 +3155,10 @@
         return;
       }
       if (canHost()) return;
-      var el = ev.target;
-      while (el && el !== document) {
-        if (isHostControl(el) && (el.getAttribute("data-go") !== "join") && el.id !== "go-join") {
-          ev.preventDefault(); ev.stopPropagation();
-          return;
-        }
-        el = el.parentNode;
+      var el = ev.target && ev.target.closest && ev.target.closest("button, a, label.chip, .chip, [data-teacher-host], [data-go], [data-act]");
+      if (el && isHostControl(el) && (el.getAttribute("data-go") !== "join") && el.id !== "go-join") {
+        ev.preventDefault(); ev.stopPropagation();
+        return;
       }
     }, true);
     var A = authApi();

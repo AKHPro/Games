@@ -1,4 +1,4 @@
-/* Word Blast 1.1 — room transport (copied from Sentence Sprint 1.2 / Word Race 1.0) (same proven stack as the Word Detective team game):
+/* Word Blast 1.1.4 — room transport (copied from Sentence Sprint 1.2 / Word Race 1.0) (same proven stack as the Word Detective team game):
    1) PeerJS WebRTC data channel (PeerJS cloud signaling over wss:443);
    2) if WebRTC can't connect (school Wi-Fi often blocks it): small messages relayed through the same
       PeerJS signaling websocket;
@@ -9,6 +9,7 @@
 "use strict";
 var NS = "englishia-wblast-v1-", NTFY = "https://ntfy.sh/", RELAY_ID = "wbrelay";
 var URLP = new URLSearchParams(location.search), FORCE = URLP.get("relay") || "";
+try { var _n = (window.__ENG_NTFY || URLP.get("ntfy") || ""); if (_n) NTFY = String(_n).replace(/\/?$/, "/"); } catch (e) {}
 function ntfyPub(topic, m) { try { fetch(NTFY + topic, { method: "POST", body: JSON.stringify(m) }).catch(function () {}); } catch (e) {} }
 function ntfySub(topic, cb) { var es; try { es = new EventSource(NTFY + topic + "/sse"); es.onmessage = function (e) { try { var d = JSON.parse(e.data); if (d.event === "message" && d.message) cb(JSON.parse(d.message)); } catch (_) {} }; } catch (e) {} return es; }
 function sigPack(dst, m) { return { type: "CANDIDATE", dst: dst, payload: { type: "data", connectionId: RELAY_ID, candidate: { candidate: "", sdpMid: "0", sdpMLineIndex: 0, wr: m } } }; }
@@ -59,16 +60,22 @@ function host(code, onMsg, onStatus) {
 function join(code, cid, onMsg, onStatus) {
   var N = { via: null, peer: null, conn: null, ntfy: null, closed: false, gotHost: false };
   var st = function (k) { onStatus && onStatus(k); };
-  N.close = function () { N.closed = true; try { N.conn && N.conn.close(); } catch (e) {} try { N.peer && N.peer.destroy(); } catch (e) {} try { N.ntfy && N.ntfy.close(); } catch (e) {} };
+  var noroomT = null;
+  function armNoroom() {
+    if (noroomT || N.gotHost || N.closed) return;
+    noroomT = setTimeout(function () { noroomT = null; if (!N.gotHost && !N.closed) st("noroom"); }, 10000);
+  }
+  function clearNoroom() { if (noroomT) { clearTimeout(noroomT); noroomT = null; } }
+  N.close = function () { N.closed = true; if (noroomT) { clearTimeout(noroomT); noroomT = null; } try { N.conn && N.conn.close(); } catch (e) {} try { N.peer && N.peer.destroy(); } catch (e) {} try { N.ntfy && N.ntfy.close(); } catch (e) {} };
   N.send = function (m) {
     if (N.closed) return; m.cid = cid;
     if (N.via === "p" && N.conn && N.conn.open) { try { N.conn.send(m); } catch (e) {} }
     else if (N.via === "s") { if (N.peer && N.peer.disconnected) try { N.peer.reconnect(); } catch (e) {} sigSend(N.peer, NS + code, m); }
     else if (N.via === "n") ntfyPub(NS + code + "-h", m);
   };
-  var recv = function (m) { m = parse(m); if (!m || N.closed) return; if (m.to && m.to !== cid) return; N.gotHost = true; onMsg(m); };
-  var useNtfy = function () { if (N.via || N.closed) return; N.via = "n"; try { N.peer && N.peer.destroy(); } catch (e) {} N.ntfy = ntfySub(NS + code + "-s", recv); st("ntfy"); setTimeout(function () { st("ready"); }, 900); };
-  var useSig = function () { if (N.via || N.closed) return; N.via = "s"; try { N.conn && N.conn.close(); } catch (e) {} st("sig"); st("ready"); };
+  var recv = function (m) { m = parse(m); if (!m || N.closed) return; if (m.to && m.to !== cid) return; N.gotHost = true; clearNoroom(); onMsg(m); };
+  var useNtfy = function () { if (N.via || N.closed) return; N.via = "n"; try { N.peer && N.peer.destroy(); } catch (e) {} N.ntfy = ntfySub(NS + code + "-s", recv); st("ntfy"); setTimeout(function () { st("ready"); armNoroom(); }, 900); };
+  var useSig = function () { if (N.via || N.closed) return; N.via = "s"; try { N.conn && N.conn.close(); } catch (e) {} st("sig"); st("ready"); armNoroom(); };
   if (FORCE === "ntfy" || typeof Peer === "undefined") { useNtfy(); return N; }
   var boot = setTimeout(useNtfy, 12000), t2 = null;
   var p = new Peer({ debug: 0 }); N.peer = p;
@@ -77,13 +84,17 @@ function join(code, cid, onMsg, onStatus) {
     if (FORCE === "sig") { useSig(); return; }
     t2 = setTimeout(useSig, 6000);
     var c = p.connect(NS + code, { reliable: true }); N.conn = c;
-    c.on("open", function () { if (N.via) return; clearTimeout(t2); N.via = "p"; st("peer"); st("ready"); });
+    c.on("open", function () { if (N.via) return; clearTimeout(t2); N.via = "p"; st("peer"); st("ready"); armNoroom(); });
     c.on("data", function (m) { if (N.via === "p") recv(m); });
     c.on("close", function () { if (!N.closed && N.via === "p") st("lost"); });
   });
   p.on("disconnected", function () { if (!N.closed) try { p.reconnect(); } catch (e) {} });
   p.on("error", function (e) {
-    if (e.type === "peer-unavailable") { if (!N.gotHost) { clearTimeout(t2); clearTimeout(boot); st("noroom"); } }
+    /* 1.1.4 / 1.0.11 / 1.3.9: peer-unavailable only means the PeerJS broker
+       does not currently have this room id. The teacher may still be in the
+       lobby over ntfy (host always listens there), or the broker dropped the
+       id after a reconnect. Do not call noroom or cancel the ntfy fallback. */
+    if (e.type === "peer-unavailable") { if (!N.gotHost && !N.via) { clearTimeout(t2); clearTimeout(boot); useNtfy(); } }
     else if (["network", "server-error", "socket-error", "socket-closed", "browser-incompatible", "ssl-unavailable"].indexOf(e.type) >= 0 && !N.via) { clearTimeout(t2); clearTimeout(boot); useNtfy(); }
   });
   return N;

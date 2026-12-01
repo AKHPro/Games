@@ -6,7 +6,7 @@ import { LEVELS, levelOf, AGES, TYPES, typeOf, buildLevel, parseTeacher, TEACHER
 import { createBoard, COLORS } from "./board.js?v=1.1";
 import { initRoom, speedBonus, roomScore, SCORE } from "./room.js?v=1.1.3";
 
-const VERSION = "1.1.3";
+const VERSION = "1.1.4";
 const GAME_ID = "word-blast";
 const DEMO = /\/demo\//.test(location.pathname);
 const HUB = DEMO ? "../" : "../../";
