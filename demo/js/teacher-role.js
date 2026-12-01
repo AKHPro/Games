@@ -6,7 +6,7 @@
 */
 (function (global) {
   "use strict";
-  var VERSION = "1.4.9";
+  var VERSION = "1.4.10";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var TITLE = "מורה";
   var PROTECTED_RANK_UIDS = {
@@ -3471,5 +3471,199 @@
     var l = document.createElement("link");
     l.id = "eng-theme-css"; l.rel = "stylesheet"; l.href = base + "englishia-theme.css?v=1.4.7";
     (document.head || document.documentElement).appendChild(l);
+  } catch (e) {}
+})();
+
+/* v1.4.10: inside games and on the teacher/admin pages, nothing may sit under the shared header (hamburger + one name pill).
+   The header stays fixed at the top right: hamburger at the edge, the pill to its left with a
+   10px gap, a long name gets an ellipsis. Any game control, title or wordmark that would be
+   painted under it is moved out of the way automatically, on every screen:
+   - a top bar / HUD row that runs under the header gets right padding, so its buttons and
+     title move left of the header (rows inside a scaled stage are padded in stage units);
+     If the row has no room beside the header (it would overflow), the pill first shrinks to its
+     icon only (html.eng-tr-compact; the name stays in its title/label) and the in-game language chip
+     shows only its globe; if there is still no room
+     the row is moved down instead;
+   - a small floating layer (chip, HUD row) is moved down below the header with `translate`,
+     and the screen under it gets the same top padding so nothing lands on a title;
+   - anything else (a heading in normal flow) gets room with top padding on its screen.
+   Runs on the games and on the teacher and admin pages; the home page (data-game="englishia")
+   has its own header and is not touched. CSS + layout only, no game logic. Opt out: data-eng-tr-ignore. */
+(function () {
+  "use strict";
+  try {
+    var me = document.querySelector("script[src*='teacher-role.js']");
+    var game = me && me.getAttribute("data-game");
+    if (game === "englishia" || document.querySelector(".tr-spot")) return;   /* home has its own header */
+    var GAP = 10;
+    var css = document.createElement("style");
+    css.id = "eng-tr-avoid-css";
+    css.textContent =
+      "html body #eng-tr-shell #eng-tr-header{gap:" + GAP + "px !important}"
+      + "html body #eng-tr-shell #eng-tr-user{max-width:min(240px,calc(100vw - 150px)) !important}"
+      + "@media (max-width:430px){html body #eng-tr-shell #eng-tr-user{max-width:min(170px,calc(100vw - 150px)) !important}}"
+      + "html.eng-tr-compact body #eng-tr-shell #eng-tr-user{width:48px !important;min-width:48px !important;max-width:48px !important;padding:0 !important;justify-content:center !important}"
+      + "html.eng-tr-compact body #eng-tr-shell #eng-tr-user .eng-tr-user-name{display:none !important}"
+      + "html.eng-tr-compact body .el-lang.el-inline #el-lang-btn>span{display:none !important}"
+      + "html body #eng-tr-shell #eng-tr-user .eng-tr-user-name{overflow:hidden !important;text-overflow:ellipsis !important;white-space:nowrap !important;min-width:0 !important}";
+    (document.head || document.documentElement).appendChild(css);
+
+    var SKIP = "#eng-tr-shell,.eng-ov,#eng-login-gate,#eng-br-dlg,#eng-br-toast,#eng-br-btn,[data-eng-tr-ignore]";
+    function vh() { return window.innerHeight || document.documentElement.clientHeight || 800; }
+    function vw() { return window.innerWidth || document.documentElement.clientWidth || 400; }
+    function headerRect() {
+      if (document.documentElement.classList.contains("eng-tr-auth-open")) return null;
+      var a = document.getElementById("eng-tr-ham"), u = document.getElementById("eng-tr-user");
+      var rs = [a, u].filter(function (x) { return x && x.getBoundingClientRect().width > 1; }).map(function (x) { return x.getBoundingClientRect(); });
+      if (!rs.length) return null;
+      var r = { l: 1e9, t: 1e9, r: -1e9, b: -1e9 };
+      rs.forEach(function (q) { r.l = Math.min(r.l, q.left); r.t = Math.min(r.t, q.top); r.r = Math.max(r.r, q.right); r.b = Math.max(r.b, q.bottom); });
+      return r;
+    }
+    function shown(el) {
+      for (var e = el; e && e.nodeType === 1; e = e.parentElement) {
+        var s = getComputedStyle(e);
+        if (s.display === "none" || s.visibility === "hidden" || s.opacity === "0") return false;
+      }
+      return true;
+    }
+    function content(el) {
+      if (/^(BUTTON|A|INPUT|SELECT|TEXTAREA|IMG|H1|H2|H3|LABEL)$/.test(el.tagName)) return true;
+      if (el.getAttribute("role") === "button") return true;
+      for (var n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 3 && n.nodeValue.trim()) return true;
+      return false;
+    }
+    function hits(H) {
+      var out = [], all = document.body ? document.body.getElementsByTagName("*") : [], W = vw(), VH = vh();
+      for (var i = 0; i < all.length; i++) {
+        var el = all[i], r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2 || r.top >= H.b || r.bottom <= H.t) continue;
+        if (r.right <= H.l - GAP || r.left >= H.r) continue;
+        if (r.width * r.height > W * VH * 0.25) continue;
+        if (el.closest(SKIP) || !content(el) || !shown(el)) continue;
+        out.push({ el: el, r: r });
+      }
+      return out;
+    }
+    function scaleOf(el) { var w = el.offsetWidth; var bw = el.getBoundingClientRect().width; return w && bw ? bw / w : 1; }
+    function rowOf(el, H) {
+      var W = vw(), VH = vh();
+      for (var e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+        var r = e.getBoundingClientRect();
+        if (r.width >= W * 0.5 && r.height <= VH * 0.35 && r.top < H.b && r.right > H.l) return e;
+        if (r.height > VH * 0.35) return null;
+      }
+      return null;
+    }
+    function layerOf(el) {
+      for (var e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+        var p = getComputedStyle(e).position;
+        if (p === "fixed" || p === "absolute" || p === "sticky") return e.getBoundingClientRect().height <= vh() * 0.35 ? e : null;
+      }
+      return null;
+    }
+    function screenOf(el) {
+      for (var e = el.parentElement; e && e !== document.body; e = e.parentElement) {
+        var p = getComputedStyle(e).position;
+        if ((p === "fixed" || p === "absolute") && e.getBoundingClientRect().height > vh() * 0.35) return e;
+      }
+      return document.body;
+    }
+    function bump(el, kind, px, cap) {
+      var key = "__engTr_" + kind, cur = el[key] || 0, next = Math.min(cap, cur + px);
+      if (next <= cur + 0.5) return false;
+      el[key] = next;
+      if (kind === "padR" || kind === "padT") {
+        var prop = kind === "padR" ? "padding-right" : "padding-top";
+        var bk = "__engTrBase_" + kind;
+        if (el[bk] == null) el[bk] = parseFloat(getComputedStyle(el)[kind === "padR" ? "paddingRight" : "paddingTop"]) || 0;
+        el.style.setProperty(prop, (el[bk] + next) + "px", "important");
+      } else {
+        el.style.setProperty("translate", "0 " + next + "px", "important");
+      }
+      el.setAttribute("data-eng-tr-moved", kind);
+      return true;
+    }
+    function fits(row) {
+      if (row.scrollWidth > row.clientWidth + 1) return false;
+      var kids = row.getElementsByTagName("*"), W = vw();
+      for (var i = 0; i < kids.length; i++) {
+        var q = kids[i].getBoundingClientRect();
+        if (q.width > 1 && (q.left < -1 || q.right > W + 1) && content(kids[i])) return false;
+      }
+      return true;
+    }
+    function unpad(row) {
+      row.__engTr_padR = 0;
+      row.style.setProperty("padding-right", (row.__engTrBase_padR || 0) + "px", "important");
+      row.removeAttribute("data-eng-tr-moved");
+    }
+    function pass() {
+      var H = headerRect();
+      if (!H) return false;
+      var list = hits(H), changed = false, done = [], hw = H.r - H.l + GAP;
+      for (var i = 0; i < list.length; i++) {
+        var h = list[i], needX = Math.ceil(h.r.right - (H.l - GAP));
+        if (needX <= 0) continue;
+        var row = rowOf(h.el, H);
+        if (row && !row.__engTrNoRoom) {
+          if (done.indexOf(row) >= 0) continue; done.push(row);
+          var k = scaleOf(row) || 1;
+          var h0 = row.getBoundingClientRect().height;
+          if (bump(row, "padR", needX / k, (hw + 8) / k)) {
+            var q = h.el.getBoundingClientRect();
+            if (fits(row) && row.getBoundingClientRect().height <= h0 + 2 && q.right <= H.l - GAP + 2) { changed = true; continue; }
+            unpad(row);
+            var de = document.documentElement;
+            if (!de.classList.contains("eng-tr-compact")) {
+              /* no room beside the full pill (phones): the pill shows only its icon (the name stays in its
+                 label and in the menu), then the row is tried again on the next pass */
+              de.classList.add("eng-tr-compact");
+              var u = document.getElementById("eng-tr-user");
+              if (u && !u.getAttribute("aria-label")) u.setAttribute("aria-label", (u.textContent || "").trim());
+              if (u && !u.getAttribute("title")) u.setAttribute("title", (u.textContent || "").trim());
+              done.push(row); changed = true; return changed;
+            }
+            row.__engTrNoRoom = true;   /* still no room: move it down instead */
+          } else continue;
+        }
+        var L = layerOf(h.el);
+        if (L) {
+          if (done.indexOf(L) >= 0) continue; done.push(L);
+          var dy = Math.ceil(H.b + 6 - L.getBoundingClientRect().top);
+          if (bump(L, "ty", dy, H.b + 12)) {
+            changed = true;
+            /* the content under the moved bar moves down with it, so the bar never lands on a title */
+            var S2 = screenOf(L);
+            if (done.indexOf(S2) < 0) { done.push(S2); bump(S2, "padT", dy, H.b + 12); }
+          }
+          continue;
+        }
+        var S = screenOf(h.el);
+        if (done.indexOf(S) >= 0) continue; done.push(S);
+        S.__engTrWhy = (h.el.id || h.el.className || h.el.tagName) + "";
+        if (bump(S, "padT", Math.ceil(H.b + 6 - h.r.top), H.b + 12)) changed = true;
+      }
+      return changed;
+    }
+    var busy = false, timer = 0;
+    function run() {
+      timer = 0;
+      if (busy) return;
+      busy = true;
+      try { for (var n = 0; n < 4 && pass(); n++) {} } catch (e) {}
+      busy = false;
+    }
+    function soon(ms) { if (!timer) timer = setTimeout(run, ms == null ? 250 : ms); }
+    if (window.EnglishiaTeacher) window.EnglishiaTeacher.avoidHeader = run;
+    function start() {
+      try {
+        new MutationObserver(function () { soon(); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden", "style"] });
+      } catch (e) {}
+      window.addEventListener("resize", function () { soon(120); });
+      window.addEventListener("orientationchange", function () { soon(300); });
+      [100, 400, 1000, 2000, 4000].forEach(function (ms) { setTimeout(run, ms); });
+    }
+    if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   } catch (e) {}
 })();
