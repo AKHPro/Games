@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="he" dir="rtl">
+<html lang="he" dir="rtl" class="v2-admin">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -70,17 +70,20 @@
   .admin-teacher-card .meta{color:#5b5348;font-size:17px;line-height:1.45}
   #tab-teachers-list .row{gap:8px;margin-top:10px}
 </style>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/home/pages-v2.css?v=1.5">
 </head>
 <body>
 <header>
-  <h1>🛠️ ניהול אינגלישיה</h1>
+  <h1><i class=v2i-tools></i> ניהול אינגלישיה</h1>
   <div class="row"><span id="who"></span><a href="../">← לאתר</a></div>
 </header>
 <main>
   <div class="card" id="gate">
     <h2>כניסת מנהל</h2>
     <p class="hint" id="gate-msg">טוען…</p>
-    <button class="btn main hidden" id="gate-login">👤 התחברות</button>
+    <button class="btn main hidden" id="gate-login"><i class=v2i-user></i> התחברות</button>
     <button class="btn main hidden" id="gate-retry">לנסות שוב</button>
   </div>
 
@@ -89,12 +92,12 @@
       <a href="bugs.html?cat=bugs" id="bugs-tab" class="bugs-tab ico-tab hidden" hidden><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3.6h14A3.4 3.4 0 0 1 22.4 7v7.8A3.4 3.4 0 0 1 19 18.2h-5.05l-5.85 3.7c-.72.46-1.65-.2-1.58-1.05l.18-2.65H5A3.4 3.4 0 0 1 1.6 14.8V7A3.4 3.4 0 0 1 5 3.6z"/></svg> דיווחי תקלות<span id="bugs-tab-badge" class="eng-br-count-badge" hidden></span></a>
       <a href="bugs.html?cat=teachers" id="teachers-tab" class="bugs-tab ico-tab hidden" hidden><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" fill="none" stroke="currentColor" stroke-width="1.8"/></svg> בקשות מורים<span id="teachers-tab-badge" class="eng-br-count-badge" hidden></span></a>
       <button type="button" data-tab="teachers-list" id="teachers-list-tab" class="hidden">מורים</button>
-      <button data-tab="users" class="on" data-need="view">👥 תלמידים</button>
-      <button data-tab="activity" data-need="view">🕒 פעילות (7 ימים)</button>
-      <button data-tab="boards">🏆 טבלאות שיאים</button>
-      <button data-tab="ranks">🛡️ דרגות</button>
-      <button data-tab="managers" data-need="managers">🔐 מנהלים והרשאות</button>
-      <button data-tab="audit">📜 יומן ביקורת</button>
+      <button data-tab="users" class="on" data-need="view"><i class=v2i-users></i> תלמידים</button>
+      <button data-tab="activity" data-need="view"><i class=v2i-clock></i> פעילות (7 ימים)</button>
+      <button data-tab="boards"><i class=v2i-trophy></i> טבלאות שיאים</button>
+      <button data-tab="ranks"><i class=v2i-shield></i> דרגות</button>
+      <button data-tab="managers" data-need="managers"><i class=v2i-lock></i> מנהלים והרשאות</button>
+      <button data-tab="audit"><i class=v2i-doc></i> יומן ביקורת</button>
       <button data-tab="reports" data-need="reports" class="ico-tab"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="6" y="11" width="3" height="7" fill="currentColor"/><rect x="10.5" y="6" width="3" height="12" fill="currentColor"/><rect x="15" y="13" width="3" height="5" fill="currentColor"/></svg> דוחות ביצועים</button>
     </div>
     <div id="stale" class="card hidden"></div>
@@ -107,7 +110,7 @@
     </section>
 
     <section class="card" id="tab-users">
-      <h2>👥 כל התלמידים</h2>
+      <h2><i class=v2i-users></i> כל התלמידים</h2>
       <p class="hint">לחצו על תלמיד כדי לראות את ההתקדמות, הפעילות, ולשנות ניקוד, דרגה, שם או סיסמה (לפי ההרשאות שלכם).</p>
       <input type="search" id="user-q" placeholder="חיפוש לפי שם">
       <div id="users" style="margin-top:10px">טוען…</div>
@@ -117,24 +120,24 @@
     <section class="card hidden" id="tab-user"></section>
 
     <section class="card hidden" id="tab-activity">
-      <h2>🕒 פעילות בשבוע האחרון</h2>
+      <h2><i class=v2i-clock></i> פעילות בשבוע האחרון</h2>
       <p class="hint">כניסות, יציאות, משחקים, שלבים, ניקוד ושינויים. פעילות ישנה מ-7 ימים נמחקת אוטומטית. שינויים בחשבון נשמרים שנה.</p>
       <div id="activity">טוען…</div>
     </section>
 
     <section class="card hidden" id="tab-boards">
-      <h2>🏆 טבלאות שיאים</h2>
+      <h2><i class=v2i-trophy></i> טבלאות שיאים</h2>
       <div id="boards">טוען…</div>
     </section>
 
     <section class="card hidden" id="tab-ranks">
-      <h2>🛡️ דרגות</h2>
+      <h2><i class=v2i-shield></i> דרגות</h2>
       <p class="hint">הדרגה נקבעת לפי הניקוד הכולל באינגלישיה (כל המשחקים יחד). מורה יכול לקבוע דרגה ידנית לתלמיד מסוים בדף התלמיד.</p>
       <div id="ranks">טוען…</div>
     </section>
 
     <section class="card hidden" id="tab-managers">
-      <h2>🔐 מנהלים והרשאות</h2>
+      <h2><i class=v2i-lock></i> מנהלים והרשאות</h2>
       <p class="hint">כל הרשאה היא תיבה נפרדת, והשרת בודק אותה בכל פעולה. מנהל יכול לתת רק הרשאות שיש לו, ולא יכול לשנות את ההרשאות של עצמו. בעל האתר (amir) קבוע ולא ניתן להסרה.</p>
       <div id="managers">טוען…</div>
     </section>
@@ -147,16 +150,16 @@
     </section>
 
     <section class="card hidden" id="tab-audit">
-      <h2>📜 יומן ביקורת</h2>
+      <h2><i class=v2i-doc></i> יומן ביקורת</h2>
       <p class="hint" id="audit-hint">כל פעולה של מנהל: מי, מה, למי, לפני ואחרי, ומתי. אי אפשר לערוך או למחוק רשומות, והן לא נמחקות אחרי שבוע.</p>
       <div class="row" id="audit-filters"></div>
       <div id="audit">טוען…</div>
     </section>
   </div>
 </main>
-<script src="../js/englishia-auth.js?v=12.10"></script>
+<script src="../js/englishia-auth.js?v=12.11"></script>
 <script src="../js/bug-report.js?v=1.5"></script>
-<script src="../js/teacher-role.js?v=1.4.5.4"></script>
+<script src="../js/teacher-role.js?v=1.4.8"></script>
 <script>
 (function () {
   "use strict";
@@ -302,7 +305,7 @@
   function loadDeleted() {
     A.listDeleted().catch(function () { return []; }).then(function (l) {
       if (!l.length) { $("deleted").innerHTML = ""; return; }
-      $("deleted").innerHTML = '<div class="sec"><h3>🗑️ חשבונות שהוסרו</h3><p class="hint">אי אפשר להיכנס איתם לפרופיל עד ששחזרו אותם. בשחזור, התלמיד יתחיל מאפס.</p><table><tr><th>שם</th><th>שם משתמש</th><th>מתי</th><th></th></tr>' +
+      $("deleted").innerHTML = '<div class="sec"><h3><i class=v2i-trash></i> חשבונות שהוסרו</h3><p class="hint">אי אפשר להיכנס איתם לפרופיל עד ששחזרו אותם. בשחזור, התלמיד יתחיל מאפס.</p><table><tr><th>שם</th><th>שם משתמש</th><th>מתי</th><th></th></tr>' +
         l.map(function (t) { return "<tr><td>" + esc(t.name) + "</td><td>" + esc(t.username) + "</td><td>" + esc(D(t.at)) + "</td><td>" + (E.can("delete") ? '<button class="btn sm" data-restore="' + esc(t.uid) + '">שחזור</button>' : "") + "</td></tr>"; }).join("") + "</table></div>";
       Array.prototype.forEach.call($("deleted").querySelectorAll("[data-restore]"), function (b) {
         b.onclick = function () { b.disabled = true; A.restoreUser(b.getAttribute("data-restore")).then(loadUsers).catch(function (e) { b.disabled = false; msg($("deleted"), errText(e)); }); };
@@ -339,11 +342,11 @@
       var gl = Object.keys(u.games || {});
       var me = E.user && E.user.uid === uid;
       var html = '<div class="row"><button class="btn sm" id="u-back">← חזרה לרשימה</button></div>' +
-        '<h2>👤 ' + esc(u.displayName) + (u.tester ? ' <span class="tag tester">בודק</span>' : "") + " " + chip(u.rank, 30) + "</h2><p class=\"hint\">שם משתמש לכניסה: <b>" + esc(u.username) + "</b> · נרשם/ה: " + esc(D(u.createdAt)) + " · נראה/תה לאחרונה: " + esc(D(u.lastSeen)) + "</p>" +
+        '<h2><i class=v2i-user></i> ' + esc(u.displayName) + (u.tester ? ' <span class="tag tester">בודק</span>' : "") + " " + chip(u.rank, 30) + "</h2><p class=\"hint\">שם משתמש לכניסה: <b>" + esc(u.username) + "</b> · נרשם/ה: " + esc(D(u.createdAt)) + " · נראה/תה לאחרונה: " + esc(D(u.lastSeen)) + "</p>" +
         '<div class="grid"><div class="stat"><b>' + num(u.totalScore) + '</b><span>ניקוד כולל</span></div><div class="stat"><b>' + esc(T(u.totalSeconds)) +
         '</b><span>זמן משחק כולל</span></div><div class="stat"><b>' + num(u.plays) + "</b><span>משחקים</span></div></div>" +
         '<div id="u-msg"></div>' +
-        "<h3>🎮 לפי משחק</h3>";
+        "<h3><i class=v2i-game></i> לפי משחק</h3>";
       var editable = E.can("points");
       var allGames = Object.keys(E.gameTitles).concat(gl.filter(function (g) { return !E.gameTitles[g]; }));
       html += "<table><tr><th>משחק</th><th>שיא</th><th>ניקוד</th><th>זמן (דקות)</th><th>פעמים</th><th>התקדמות</th>" + (editable ? "<th>הוספת נקודות</th><th></th>" : "<th>שיחק/ה לאחרונה</th>") + "</tr>" + allGames.map(function (g) {
@@ -351,17 +354,17 @@
         if (!editable && !u.games[g]) return "";
         var cell = function (k, v) { return editable ? '<input class="n" type="number" min="0" data-g="' + esc(g) + '" data-k="' + k + '" value="' + v + '">' : String(v); };
         return "<tr><td>" + esc(gname(g)) + "</td><td>" + cell("best", num(s.best)) + "</td><td>" + cell("totalScore", num(s.totalScore)) + "</td><td>" + cell("min", Math.round(num(s.seconds) / 60)) + "</td><td>" + cell("plays", num(s.plays)) +
-          '</td><td id="prog-' + esc(g) + '">…</td>' + (editable ? '<td><div class="row" style="margin:0"><input class="n" type="number" placeholder="+100" data-add="' + esc(g) + '"><button class="btn sm main" data-addgo="' + esc(g) + '">➕</button></div></td><td><button class="btn sm main" data-save="' + esc(g) + '">שמירה</button> ' +
+          '</td><td id="prog-' + esc(g) + '">…</td>' + (editable ? '<td><div class="row" style="margin:0"><input class="n" type="number" placeholder="+100" data-add="' + esc(g) + '"><button class="btn sm main" data-addgo="' + esc(g) + '"><i class=v2i-plus></i></button></div></td><td><button class="btn sm main" data-save="' + esc(g) + '">שמירה</button> ' +
           (u.games[g] ? '<button class="btn sm red" data-reset="' + esc(g) + '">מחיקה</button>' : "") + "</td>" : "<td>" + esc(D(s.lastPlayed)) + "</td>") + "</tr>";
       }).join("") + "</table>" + (editable ? '<p class="hint">הניקוד הכולל, טבלת השיאים והדרגה מתעדכנים אוטומטית. מספר שלילי בהוספה מוריד נקודות.</p>' : "");
       // v12.2: friendly progress editor per game (same permission + audit path as the in-game panel)
       if (editable && E.progressEditor) {
-        html += '<div class="sec"><h3>📈 עריכת התקדמות</h3><p class="hint">שלבים, מטבעות ודמות. נשמר ביומן הפעולות.</p>' + allGames.map(function (g) {
+        html += '<div class="sec"><h3><i class=v2i-chart></i> עריכת התקדמות</h3><p class="hint">שלבים, מטבעות ודמות. נשמר ביומן הפעולות.</p>' + allGames.map(function (g) {
           return '<details class="pe-game" data-pe-game="' + esc(g) + '"><summary>' + esc(gname(g)) + '</summary><div class="pe-host">טוען…</div></details>';
         }).join("") + "</div>";
       }
       if (E.can("ranks")) {
-        html += '<div class="sec"><h3>🛡️ דרגה</h3><p class="hint">דרגה ידנית נשארת עד שמחזירים ל"לפי ניקוד". לפי הניקוד היום: <b>' + esc(u.rank.auto.name) +
+        html += '<div class="sec"><h3><i class=v2i-shield></i> דרגה</h3><p class="hint">דרגה ידנית נשארת עד שמחזירים ל"לפי ניקוד". לפי הניקוד היום: <b>' + esc(u.rank.auto.name) +
           '</b>. אפשר גם לכתוב שם דרגה חופשי שיופיע בכל המקומות במקום שם הדרגה. צבע התג לפי הדרגה שנבחרה (או לפי הניקוד).</p>' +
           '<div class="row"><select class="f" id="u-rank"><option value="">לפי ניקוד (אוטומטי)</option>' +
           tiers.map(function (t, i) { return '<option value="' + esc(t.id) + '"' + (u.rankDoc && u.rankDoc.manual === t.id ? " selected" : "") + ">" + (i + 1) + ". " + esc(t.name) + " (מ-" + t.min + ")</option>"; }).join("") +
@@ -375,11 +378,11 @@
           '<button class="btn sm" id="u-rank-icon-clr">בלי סמל אישי</button></div>' +
           '<div class="row"><button class="btn main" id="u-rank-go">שמירת דרגה</button></div></div>';
       }
-      if (E.can("names")) html += "<div class=\"sec\"><h3>✏️ שינוי שם</h3><p class=\"hint\">השם שמופיע במשחקים ובטבלת השיאים.</p><div class=\"row\"><input class=\"f\" id=\"u-name\" maxlength=\"20\" value=\"" + esc(u.displayName) + '"><button class="btn main" id="u-name-go">שמירה</button></div></div>';
+      if (E.can("names")) html += "<div class=\"sec\"><h3><i class=v2i-pencil></i> שינוי שם</h3><p class=\"hint\">השם שמופיע במשחקים ובטבלת השיאים.</p><div class=\"row\"><input class=\"f\" id=\"u-name\" maxlength=\"20\" value=\"" + esc(u.displayName) + '"><button class="btn main" id="u-name-go">שמירה</button></div></div>';
       if (E.isOwner) {
-        html += "<div class=\"sec\"><h3>🔑 איפוס סיסמה</h3><p class=\"hint\">רק לבעל האתר. כתבו סיסמה חדשה (לפחות 6 תווים) ותנו אותה לתלמיד/ה. בפעם הראשונה ייפתח חלון של גוגל: בחרו את חשבון הגוגל של המורה (בעל הפרויקט) ואשרו.</p>" +
+        html += "<div class=\"sec\"><h3><i class=v2i-key></i> איפוס סיסמה</h3><p class=\"hint\">רק לבעל האתר. כתבו סיסמה חדשה (לפחות 6 תווים) ותנו אותה לתלמיד/ה. בפעם הראשונה ייפתח חלון של גוגל: בחרו את חשבון הגוגל של המורה (בעל הפרויקט) ואשרו.</p>" +
           '<div class="row"><input class="f" id="u-pass" autocomplete="off"><button class="btn main" id="u-pass-go">איפוס סיסמה</button></div>' +
-          "<h3>🪪 שינוי שם משתמש לכניסה</h3><p class=\"hint\">רק אם צריך. התלמיד/ה ייכנס/תיכנס מעכשיו עם השם החדש.</p>" +
+          "<h3><i class=v2i-id></i> שינוי שם משתמש לכניסה</h3><p class=\"hint\">רק אם צריך. התלמיד/ה ייכנס/תיכנס מעכשיו עם השם החדש.</p>" +
           '<div class="row"><input class="f" id="u-user" maxlength="15" value="' + esc(u.username) + '"><button class="btn" id="u-user-go">שינוי</button></div></div>';
       }
       if (u.tester || (E.can("managers") && !me)) {
@@ -392,17 +395,17 @@
         html += "</div>";
       }
       if (E.can("managers") && !me) {
-        html += '<div class="sec"><h3>🔐 הרשאות ניהול</h3><p class="hint">' + (mgr ? "המשתמש הזה מנהל." : "המשתמש הזה לא מנהל. סמנו הרשאות כדי למנות אותו.") + " אפשר לתת רק הרשאות שיש לכם. בלי צפייה בתלמידים, רוב ההרשאות האחרות לא שימושיות.</p>" +
+        html += '<div class="sec"><h3><i class=v2i-lock></i> הרשאות ניהול</h3><p class="hint">' + (mgr ? "המשתמש הזה מנהל." : "המשתמש הזה לא מנהל. סמנו הרשאות כדי למנות אותו.") + " אפשר לתת רק הרשאות שיש לכם. בלי צפייה בתלמידים, רוב ההרשאות האחרות לא שימושיות.</p>" +
           permBoxes("u-perm", mgr && mgr.perms) + '<div class="row"><button class="btn main" id="u-perm-go">שמירת הרשאות</button>' + (mgr ? '<button class="btn red" id="u-perm-del">הסרה מניהול</button>' : "") + "</div></div>";
       }
       if (E.can("delete") && !me) {
-        html += '<div class="sec"><h3>🗑️ מחיקת תלמיד</h3><p class="hint">מוחק את הפרופיל, הניקוד, ההתקדמות והדרגה, ומוריד אותו מטבלאות השיאים. התלמיד לא יוכל לשמור התקדמות עד ששחזרו אותו (השחזור מתחיל מאפס). שם המשתמש נשאר תפוס.</p>' +
+        html += '<div class="sec"><h3><i class=v2i-trash></i> מחיקת תלמיד</h3><p class="hint">מוחק את הפרופיל, הניקוד, ההתקדמות והדרגה, ומוריד אותו מטבלאות השיאים. התלמיד לא יוכל לשמור התקדמות עד ששחזרו אותו (השחזור מתחיל מאפס). שם המשתמש נשאר תפוס.</p>' +
           '<button class="btn red" id="u-del">מחיקת התלמיד</button></div>';
       }
       if (E.can("reports")) html += '<div class="sec"><h3>דוח ביצועים</h3><p class="hint">איפה טעה/תה בכל משחק, מה ענה/תה, ובמה הכי מתקשה.</p><div class="row"><button class="btn main" id="u-rep-go">הצגת דוח ביצועים</button></div><div id="u-rep"></div></div>';
-      if (r[5]) html += "<h3>📜 פעולות מנהלים על התלמיד הזה</h3>" + auditRows(r[5], { noTarget: true });
-      html += "<h3>📝 היסטוריית שינויים (שם, סיסמה, עריכות מנהל)</h3>" + actRows(changes, false) +
-        "<h3>🕒 פעילות ב-7 הימים האחרונים</h3>" + actRows(acts, false);
+      if (r[5]) html += "<h3><i class=v2i-doc></i> פעולות מנהלים על התלמיד הזה</h3>" + auditRows(r[5], { noTarget: true });
+      html += "<h3><i class=v2i-note></i> היסטוריית שינויים (שם, סיסמה, עריכות מנהל)</h3>" + actRows(changes, false) +
+        "<h3><i class=v2i-clock></i> פעילות ב-7 הימים האחרונים</h3>" + actRows(acts, false);
       box.innerHTML = html;
       box.setAttribute("data-uid", uid);
       if (window.EnglishiaTeacher && EnglishiaTeacher.paintAdminUser) EnglishiaTeacher.paintAdminUser(box, uid);
@@ -488,7 +491,7 @@
           return "<tr><td><b>" + esc((u && u.displayName) || m.name) + "</b><br><small>" + esc(u ? u.username : "") + "</small></td><td>" + permsLabel(m.perms) + "</td><td>" + esc(D(m.updatedAt)) +
             '</td><td><button class="btn sm" data-edit="' + esc(m.uid) + '">עריכה</button></td></tr>';
         }).join("") + "</table>";
-      html += '<div class="sec"><h3>➕ מינוי מנהל חדש</h3>';
+      html += '<div class="sec"><h3><i class=v2i-plus></i> מינוי מנהל חדש</h3>';
       var cands = users.filter(function (u) { return !(E.user && u.uid === E.user.uid) && !managers.some(function (m) { return m.uid === u.uid; }); });
       html += cands.length ? '<div class="row"><select class="f" id="m-new">' + cands.map(function (u) { return '<option value="' + esc(u.uid) + '">' + esc(u.displayName) + " (" + esc(u.username) + ")</option>"; }).join("") + "</select></div>" +
         permBoxes("m-perms", { view: true }) + '<div class="row"><button class="btn main" id="m-go">מינוי</button></div>' : "<p>אין משתמשים נוספים. המשתמש צריך להירשם קודם.</p>";
@@ -512,7 +515,7 @@
       var edit = E.can("rankdefs");
       var html = "<table id=\"tier-tbl\"><tr><th>#</th><th>תג</th><th>סמל</th><th>שם הדרגה</th><th>מאיזה ניקוד כולל</th><th>צבע</th>" + (edit ? "<th></th>" : "") + "</tr>" +
         t.map(function (x, i) { return tierRow(x, i, edit); }).join("") + "</table>";
-      if (edit) html += '<div class="row"><button class="btn" id="tier-add">➕ דרגה חדשה</button><button class="btn main" id="tier-save">שמירת הדרגות</button><button class="btn" id="tier-def">החזרה לברירת המחדל</button></div><p class="hint">הדרגה הראשונה תמיד מתחילה מ-0. אפשר עד 12 דרגות. תלמידים עם דרגה ידנית נשארים איתה.</p>';
+      if (edit) html += '<div class="row"><button class="btn" id="tier-add"><i class=v2i-plus></i> דרגה חדשה</button><button class="btn main" id="tier-save">שמירת הדרגות</button><button class="btn" id="tier-def">החזרה לברירת המחדל</button></div><p class="hint">הדרגה הראשונה תמיד מתחילה מ-0. אפשר עד 12 דרגות. תלמידים עם דרגה ידנית נשארים איתה.</p>';
       else html += '<p class="hint">אין לך הרשאה לערוך את הדרגות.</p>';
       html += '<div id="tier-msg"></div>';
       w.innerHTML = html;

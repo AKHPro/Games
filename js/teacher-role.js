@@ -1696,6 +1696,7 @@
     if (signedInUser()) {
       if (A && typeof A.openProfile === "function") A.openProfile();
     } else if (A && typeof A.openLogin === "function") A.openLogin();
+    try { global.__engTrAuthOpenedAt = Date.now(); syncAuthModalChrome(); } catch (e) {}
   }
   function ensureHeaderCluster(root) {
     root = root || document.getElementById(SHELL_ID);
@@ -1872,6 +1873,7 @@
     document.addEventListener("click", function (e) {
       var t = e.target;
       if (t && t.classList && t.classList.contains("eng-ov") && t === e.target) {
+        if (Date.now() - (global.__engTrAuthOpenedAt || 0) < 500) return;
         closeAuthModals();
         syncAuthModalChrome();
       }
@@ -3467,3 +3469,16 @@
     }
   };
 })(window);
+
+/* v1.4.7: load the shared dark-navy theme for the menus and dialogs (CSS only, no logic change). */
+(function () {
+  try {
+    if (document.getElementById("eng-theme-css")) return;
+    var s = document.querySelector("script[src*='teacher-role.js']");
+    var base = s && s.src ? s.src.replace(/[^\/]*(\?.*)?$/, "") : "";
+    if (!base) return;
+    var l = document.createElement("link");
+    l.id = "eng-theme-css"; l.rel = "stylesheet"; l.href = base + "englishia-theme.css?v=1.4.7";
+    (document.head || document.documentElement).appendChild(l);
+  } catch (e) {}
+})();

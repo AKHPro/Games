@@ -34,7 +34,7 @@
     messagingSenderId: "62739653603",
     appId: "1:62739653603:web:bb5d73d2a343357aa536d6"
   };
-  var VERSION = "12.10";
+  var VERSION = "12.11"; // 12.11: iOS delayed ghost click no longer closes the login box (500ms backdrop guard, .eng-ov above the header)
   var SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var EMAIL_DOMAIN = "englishia.app";
   var ACTIVITY_DAYS = 7;
@@ -1284,7 +1284,7 @@
 
   /* ---------- UI ---------- */
   var CSS = "" +
-    ".eng-login-btn.eng-restoring{opacity:.85;cursor:progress}.eng-ov{position:fixed;inset:0;z-index:2147483000;background:rgba(10,14,24,.72);display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl;font-family:'Segoe UI',Arial,'Noto Sans Hebrew',sans-serif}" +
+    ".eng-login-btn.eng-restoring{opacity:.85;cursor:progress}.eng-ov{position:fixed;inset:0;z-index:2147483640;background:rgba(10,14,24,.72);display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl;font-family:'Segoe UI',Arial,'Noto Sans Hebrew',sans-serif}" +
     ".eng-box{background:#fffaf0;color:#1d1a16;border-radius:24px;max-width:640px;width:100%;max-height:calc(100vh - 32px);overflow:auto;padding:24px 26px;box-shadow:0 18px 60px rgba(0,0,0,.45);font-size:22px;line-height:1.45;text-align:right}" +
     ".eng-box.wide{max-width:1000px}" +
     ".eng-box h2{margin:0 0 12px;font-size:30px;text-align:center;color:#1d1a16;font-family:inherit}" +
@@ -1335,7 +1335,7 @@
     ov.className = "eng-ov";
     ov.innerHTML = '<div class="eng-box' + (wide ? " wide" : "") + '" role="dialog" aria-modal="true">' +
       '<button class="eng-btn sec sm eng-x" data-eng="close" aria-label="סגירה">✕ סגירה</button>' + html + "</div>";
-    ov.addEventListener("click", function (e) { if (e.target === ov) closeBox(); });
+    var openedAt = Date.now(); ov.addEventListener("click", function (e) { if (e.target === ov && Date.now() - openedAt > 500) closeBox(); });
     ov.addEventListener("keydown", function (e) { e.stopPropagation(); if (e.key === "Escape") closeBox(); });
     ov.addEventListener("keyup", function (e) { e.stopPropagation(); });
     document.body.appendChild(ov);

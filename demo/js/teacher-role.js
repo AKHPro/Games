@@ -1679,6 +1679,7 @@
     if (signedInUser()) {
       if (A && typeof A.openProfile === "function") A.openProfile();
     } else if (A && typeof A.openLogin === "function") A.openLogin();
+    try { global.__engTrAuthOpenedAt = Date.now(); syncAuthModalChrome(); } catch (e) {}
   }
   function ensureHeaderCluster(root) {
     root = root || document.getElementById(SHELL_ID);
@@ -1855,6 +1856,7 @@
     document.addEventListener("click", function (e) {
       var t = e.target;
       if (t && t.classList && t.classList.contains("eng-ov") && t === e.target) {
+        if (Date.now() - (global.__engTrAuthOpenedAt || 0) < 500) return;
         closeAuthModals();
         syncAuthModalChrome();
       }

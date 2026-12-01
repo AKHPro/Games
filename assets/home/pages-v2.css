@@ -1,0 +1,85 @@
+/* Englishia demo pages v1.4.7: the home-v2 look for the teacher page and the admin pages.
+   Linked after each page's own <style>, so these rules only restyle (no layout or logic change). */
+:root{--bg:#0d0b1f;--card:#1b1745;--ink:#fff;--muted:#c9c4ef;--line:rgba(255,255,255,.14);--orange:#ffb03a;--ok:#3ddc84;--bad:#ff6b81;--blue:#4f8bff;--v2-row:#28244f;--v2-row2:#322d61;--v2-amber:#ffd59a;--v2-o1:#ffb03a;--v2-o3:#ff5e3a}
+html{background:#0d0b1f}
+html body{min-height:100vh;background-repeat:no-repeat !important;background:radial-gradient(1100px 600px at 85% -10%,#3b1d6e 0,transparent 60%),radial-gradient(900px 600px at 0% 30%,#0d3a5c 0,transparent 60%),linear-gradient(180deg,#120e2e,#0d0b1f 40%,#100c28) fixed !important;background-color:#0d0b1f !important;color:#fff !important;font-family:Rubik,"Segoe UI","Noto Sans Hebrew",Arial,sans-serif !important;-webkit-font-smoothing:antialiased}
+html body header{background:rgba(13,11,31,.78) !important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line);color:#fff !important;min-height:72px}
+html body header h1{color:#fff !important;font-weight:900 !important}
+html body header h1 svg{color:var(--v2-o1)}
+html body header a{color:var(--v2-amber) !important}
+html body .card,html body section.card{background:var(--card) !important;color:#fff !important;border:0 !important;border-radius:24px !important;box-shadow:0 24px 50px rgba(0,0,0,.4),inset 0 0 0 1px var(--line) !important}
+html body h2,html body h3,html body .card h2,html body .report h3{color:#fff !important;font-weight:900}
+html body h2 svg{color:var(--v2-o1)}
+html body .hint,html body .muted,html body .meta,html body th,html body .eng-tr-short,html body footer,html body .ba{color:var(--muted) !important}
+html body footer a{color:var(--v2-amber) !important}
+/* buttons */
+html body .btn,html body button.btn,html body a.btn,html body .tabs button,html body .tabs a.bugs-tab{font-family:inherit !important;font-weight:800 !important;border:0 !important;border-radius:14px !important;background:var(--v2-row) !important;color:#fff !important;box-shadow:inset 0 0 0 1px var(--line) !important}
+html body .btn svg,html body .tabs button svg,html body .tabs a svg{color:var(--v2-o1)}
+html body .btn.main,html.v2-teacher body button.btn:not(.sec):not(.ok):not(.bad):not(.red):not(.no),html.v2-teacher body a.btn,html body .tabs button.on,html body .tabs button[aria-selected=true]{background:linear-gradient(135deg,var(--v2-o1),var(--v2-o3)) !important;color:#1a120e !important;box-shadow:0 8px 20px rgba(255,94,58,.3) !important}
+html body .btn.main svg,html body .tabs button.on svg,html body .tabs button[aria-selected=true] svg,html body a.btn svg{color:#1a120e}
+html body .btn.sec,html body button.btn.sec{background:var(--v2-row) !important;color:#fff !important}
+html body .btn.ok,html body button.btn.ok{background:#1f8a4c !important;color:#fff !important;box-shadow:none !important}
+html body .btn.red,html body .btn.no,html body .btn.bad,html body button.btn.bad{background:#b3261e !important;color:#fff !important;box-shadow:none !important}
+html body .tabs .n{background:var(--v2-o1) !important;color:#1a120e !important}
+html body .back-game,html body .back-x{background:var(--v2-row) !important;color:#fff !important;box-shadow:inset 0 0 0 1px var(--line) !important;font-family:inherit !important}
+html body .back-game svg,html body .back-x svg{color:var(--v2-o1)}
+/* chips */
+html body .chip,html body .filter-chips button,html body .board-chips button,html body .teacher-chips button{background:var(--v2-row) !important;color:#fff !important;border:0 !important;box-shadow:inset 0 0 0 1px var(--line) !important;font-family:inherit !important}
+html body .chip[aria-pressed=true],html body .filter-chips button[aria-pressed=true],html body .board-chips button[aria-pressed=true],html body .teacher-chips button[aria-pressed=true]{background:#fff !important;color:#14112f !important}
+/* fields */
+html body input[type=text],html body input[type=search],html body input.f,html body input.n,html body select,html body select.f,html body textarea,html body .allg-tools input,html body .allg-tools select{background:rgba(255,255,255,.07) !important;color:#fff !important;-webkit-text-fill-color:#fff !important;border:2px solid var(--line) !important;font-family:inherit !important}
+html body select option{background:#1b1745;color:#fff}
+html body input::placeholder,html body textarea::placeholder{color:#8e88c0 !important;-webkit-text-fill-color:#8e88c0 !important}
+html body input:focus,html body select:focus,html body textarea:focus{border-color:var(--v2-o1) !important;outline:none !important}
+html body input[type=checkbox],html body input[type=radio]{accent-color:var(--v2-o1)}
+/* list rows and cards (teacher page) */
+html body .list-card,html body .stu-card,html body .allg-card,html body .mgr-card,html body #tab-reports .rep-card,html body .admin-teacher-card,html body .report,html body .pe-game,html body .stat,html body #tab-student .stu-stats .stat,html body .stu-detail .stu-stats .stat{background:var(--v2-row) !important;color:#fff !important;border:0 !important;box-shadow:inset 0 0 0 1px var(--line) !important;border-radius:18px !important}
+html body tr[data-stu]:hover,html body .stu-card[data-stu]:hover,html body .list-card[data-stu]:hover,html body .rep-card[data-stu]:hover,html body .allg-card:hover,html body .admin-teacher-card:hover,html body tr.click:hover{background:var(--v2-row2) !important}
+html body #g-student-list{background:var(--v2-row) !important;border:0 !important;box-shadow:inset 0 0 0 1px var(--line)}
+html body #g-student-list .list-card{box-shadow:none !important;border-bottom:1px solid var(--line) !important;border-radius:0 !important}
+html body #g-code,html body .allg-card .code{background:rgba(255,176,58,.16) !important;color:var(--v2-amber) !important}
+html body .stat b{color:var(--v2-o1) !important}
+html body .stat span{color:var(--muted) !important}
+html body .stu-card .role{color:#fff !important}
+html body .stu-card .role.teacher{color:#9ef0c2 !important}
+html body .stu-card .role.manager{color:#9cc0ff !important}
+html body #g-student-list .in-group{color:#9ef0c2 !important}
+html body #msg.ok{color:#9ef0c2 !important}html body #msg.bad{color:#ffb3c0 !important}
+/* tables */
+html body th{background:var(--v2-row2) !important;color:#fff !important}
+html body th,html body td{border-bottom-color:var(--line) !important}
+html body #mgr-form{border-top-color:var(--line) !important}
+html body .sec{border-top-color:var(--line) !important}
+/* tags, messages */
+html body .tag{background:rgba(255,176,58,.16) !important;color:var(--v2-amber) !important}
+html body .tag.done,html body .tag.approved{background:rgba(61,220,132,.16) !important;color:#9ef0c2 !important}
+html body .tag.teacher,html body .tag.mgr{background:rgba(79,139,255,.2) !important;color:#b8d0ff !important}
+html body .tag.tester{background:rgba(34,195,238,.18) !important;color:#a5ecff !important}
+html body .tag.rejected{background:rgba(255,79,109,.16) !important;color:#ffb3c0 !important}
+html body .t,html body .a{background:rgba(255,255,255,.1) !important;color:#fff !important}
+html body .msg.ok{background:rgba(61,220,132,.14) !important;color:#9ef0c2 !important}
+html body .msg.err,html body #stale{background:rgba(255,79,109,.16) !important;color:#ffb3c0 !important}
+html body .nothumb{background:var(--v2-row2) !important;color:var(--muted) !important}
+html body .thumb{background:#0d0b1f !important}
+html body .report.focus{outline:3px solid var(--v2-o1) !important;box-shadow:0 0 0 4px rgba(255,176,58,.3) !important}
+html body .chip .n.zero{background:rgba(255,255,255,.2) !important}
+html body a{color:var(--v2-amber)}
+/* line icons that replace the admin page emoji (v1.4.7) */
+i[class^=v2i-]{display:inline-block;width:1.1em;height:1.1em;vertical-align:-.18em;background:var(--v2-o1);-webkit-mask:var(--m) center/contain no-repeat;mask:var(--m) center/contain no-repeat;flex:none}
+.tabs button.on i[class^=v2i-],.btn.main i[class^=v2i-]{background:#1a120e}
+.v2i-tools{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M14.7%206.3a4%204%200%200%200%205%205L21%2013l-8%208-3.5-3.5%208-8%22/%3E%3Cpath%20d%3D%22M9.5%2014.5%204%2020M3%203l5%205M6%203%203%206%22/%3E%3C/svg%3E")}
+.v2i-user{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%228%22%20r%3D%223.6%22/%3E%3Cpath%20d%3D%22M4.8%2020c.5-3.6%203.4-5.8%207.2-5.8s6.7%202.2%207.2%205.8%22/%3E%3C/svg%3E")}
+.v2i-users{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%229%22%20cy%3D%228%22%20r%3D%223.5%22/%3E%3Cpath%20d%3D%22M2.5%2020c.5-3.6%203.2-5.8%206.5-5.8s6%202.2%206.5%205.8M16%204.6a3.5%203.5%200%200%201%200%206.8M18%2014.6c2%20.8%203.2%202.6%203.5%205.4%22/%3E%3C/svg%3E")}
+.v2i-clock{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22/%3E%3Cpath%20d%3D%22M12%207v5l3%202%22/%3E%3C/svg%3E")}
+.v2i-trophy{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M8%204h8v4a4%204%200%200%201-8%200V4zM8%206H5a3%203%200%200%200%203%204M16%206h3a3%203%200%200%201-3%204M12%2012v4M8.5%2020h7M10%2020l.5-4h3l.5%204%22/%3E%3C/svg%3E")}
+.v2i-shield{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%203l8%203v6c0%205-3.5%208.5-8%209.5C7.5%2020.5%204%2017%204%2012V6z%22/%3E%3C/svg%3E")}
+.v2i-lock{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%225%22%20y%3D%2210.5%22%20width%3D%2214%22%20height%3D%2210%22%20rx%3D%222.5%22/%3E%3Cpath%20d%3D%22M8%2010.5V8a4%204%200%200%201%208%200v2.5%22/%3E%3C/svg%3E")}
+.v2i-doc{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M6%203h9l4%204v14H6z%22/%3E%3Cpath%20d%3D%22M14%203v5h5M9%2012h7M9%2016h7%22/%3E%3C/svg%3E")}
+.v2i-trash{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%207h16M9%207V4h6v3M6%207l1%2013h10l1-13%22/%3E%3C/svg%3E")}
+.v2i-game{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%222.5%22%20y%3D%227%22%20width%3D%2219%22%20height%3D%2211%22%20rx%3D%225%22/%3E%3Cpath%20d%3D%22M7%2011v3M5.5%2012.5h3M15.5%2012h.01M18%2013.5h.01%22/%3E%3C/svg%3E")}
+.v2i-plus{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%205v14M5%2012h14%22/%3E%3C/svg%3E")}
+.v2i-chart{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%2020V4M4%2020h16M7%2015l4-4%203%203%205-6%22/%3E%3C/svg%3E")}
+.v2i-pencil{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%2020l4-1%2011-11-3-3L5%2016z%22/%3E%3Cpath%20d%3D%22M14%206l3%203%22/%3E%3C/svg%3E")}
+.v2i-key{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%228%22%20cy%3D%2214%22%20r%3D%224%22/%3E%3Cpath%20d%3D%22M11%2011l9-9M16%206l3%203M14%208l2%202%22/%3E%3C/svg%3E")}
+.v2i-id{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%225%22%20width%3D%2218%22%20height%3D%2214%22%20rx%3D%222.5%22/%3E%3Ccircle%20cx%3D%229%22%20cy%3D%2211%22%20r%3D%222.2%22/%3E%3Cpath%20d%3D%22M5.8%2016c.6-1.7%201.8-2.5%203.2-2.5s2.6.8%203.2%202.5M14.5%2010h4M14.5%2013.5h3%22/%3E%3C/svg%3E")}
+.v2i-note{--m:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M5%203h14v18H5z%22/%3E%3Cpath%20d%3D%22M9%208h6M9%2012h6M9%2016h4%22/%3E%3C/svg%3E")}

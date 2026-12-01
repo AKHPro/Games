@@ -1,0 +1,124 @@
+/* Englishia demo theme v1.4.7: the home-v2 look (dark navy, Rubik, orange SVG icons, lighter-navy row cards)
+   for the shared menus and dialogs: login/profile/leaderboard (englishia-auth.js), the account menu and its
+   dialogs (teacher-role.js), the bug report (bug-report.js) and the login gate (login-gate.js).
+   CSS only, loaded by demo/js/teacher-role.js. Game screens are not touched. */
+@import url("https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800;900&display=swap");
+:root{--th-bg:#0d0b1f;--th-panel:#1b1745;--th-row:#28244f;--th-row2:#322d61;--th-line:rgba(255,255,255,.12);--th-ink:#fff;--th-mute:#c9c4ef;--th-amber:#ffd59a;--th-o1:#ffb03a;--th-o3:#ff5e3a;--th-font:Rubik,"Segoe UI","Noto Sans Hebrew",Arial,sans-serif}
+
+/* ---------- dialogs from englishia-auth.js (login, profile, leaderboard, admin) ---------- */
+html body .eng-ov{background:rgba(5,4,15,.72) !important;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);font-family:var(--th-font) !important}
+html body .eng-box{background:var(--th-panel) !important;color:var(--th-ink) !important;border-radius:26px !important;box-shadow:0 30px 80px rgba(0,0,0,.6),inset 0 0 0 1px var(--th-line) !important;font-family:var(--th-font) !important}
+html body .eng-box h2,html body .eng-box h3{color:var(--th-ink) !important;font-family:var(--th-font) !important;font-weight:900 !important}
+html body .eng-box label{color:var(--th-ink) !important}
+html body .eng-box .eng-hint,html body .eng-box .eng-rank,html body .eng-box small{color:var(--th-mute) !important}
+html body .eng-box a{color:var(--th-amber) !important}
+html body .eng-box input,html body .eng-box textarea,html body .eng-box select{background:rgba(255,255,255,.07) !important;color:#fff !important;-webkit-text-fill-color:#fff !important;border:2px solid var(--th-line) !important;border-radius:14px !important;font-family:var(--th-font) !important}
+html body .eng-box select option{background:var(--th-panel);color:#fff}
+html body .eng-box input::placeholder,html body .eng-box textarea::placeholder{color:#8e88c0 !important;-webkit-text-fill-color:#8e88c0 !important}
+html body .eng-box input:focus,html body .eng-box textarea:focus,html body .eng-box select:focus{border-color:var(--th-o1) !important;outline:none !important}
+html body .eng-box input[type=checkbox],html body .eng-box input[type=radio]{accent-color:var(--th-o1);width:auto !important}
+html body .eng-btn{font-family:var(--th-font) !important;font-weight:800 !important;border-radius:16px !important;background:linear-gradient(135deg,var(--th-o1),var(--th-o3)) !important;color:#1a120e !important;box-shadow:0 8px 20px rgba(255,94,58,.3),inset 0 -3px 0 rgba(0,0,0,.15) !important;border:0 !important}
+html body .eng-btn .eng-ico,html body .eng-btn svg{color:inherit}
+html body .eng-btn.sec{background:var(--th-row) !important;color:#fff !important;box-shadow:inset 0 0 0 1px var(--th-line) !important}
+html body .eng-btn.sec svg,html body .eng-btn.sec .eng-ico{color:var(--th-o1) !important}
+html body .eng-btn.red{background:#b3261e !important;color:#fff !important;box-shadow:none !important}
+html body .eng-btn.green{background:#1f8a4c !important;color:#fff !important;box-shadow:none !important}
+html body .eng-x{background:var(--th-row) !important;color:#fff !important;box-shadow:none !important}
+html body .eng-err{background:rgba(255,79,109,.16) !important;color:#ffb3c0 !important;box-shadow:inset 0 0 0 1px rgba(255,79,109,.4)}
+html body .eng-ok{background:rgba(61,220,132,.14) !important;color:#9ef0c2 !important;box-shadow:inset 0 0 0 1px rgba(61,220,132,.35)}
+html body .eng-stat,html body .eng-rankbar,html body .eng-pe-per,html body .eng-pe-raw{background:var(--th-row) !important;border:0 !important;box-shadow:inset 0 0 0 1px var(--th-line) !important;color:#fff !important}
+html body .eng-stat b{color:var(--th-o1) !important}
+html body .eng-stat span{color:var(--th-mute) !important}
+html body .eng-prog,html body .eng-bar{background:rgba(255,255,255,.1) !important}
+html body .eng-lb li,html body .eng-lbl li{background:var(--th-row) !important;border:0 !important;box-shadow:inset 0 0 0 1px var(--th-line) !important;color:#fff !important;border-radius:16px !important}
+html body .eng-lbl li .pl,html body .eng-lbl li .who .eng-rank,html body .eng-lb li .eng-rank{color:var(--th-mute) !important}
+html body .eng-lb li.first{background:linear-gradient(90deg,rgba(255,210,58,.28),rgba(255,138,30,.18)) !important;box-shadow:inset 0 0 0 2px var(--th-o1) !important}
+html body .eng-lb li.me,html body .eng-lbl li.me,html body .eng-lbl li.mine{background:rgba(255,176,58,.16) !important;box-shadow:inset 0 0 0 2px var(--th-o1) !important;outline:0 !important}
+html body .eng-seg button{background:var(--th-row) !important;border:0 !important;box-shadow:inset 0 0 0 1px var(--th-line) !important;color:#fff !important;font-family:var(--th-font) !important}
+html body .eng-seg button.on{background:#fff !important;color:#14112f !important}
+html body .eng-pod .val{color:#fff !important}
+html body .eng-pod .base{border-color:rgba(255,255,255,.35) !important}
+html body .eng-tbl th{background:var(--th-row2) !important;color:#fff !important}
+html body .eng-tbl th,html body .eng-tbl td{border-bottom-color:var(--th-line) !important}
+html body .eng-rep-sum{background:rgba(255,176,58,.14) !important;color:#fff !important}
+html body .eng-good{color:#9ef0c2 !important}
+html body .eng-pk-cats{background:var(--th-panel) !important}
+html body .eng-pk-i{background:var(--th-row) !important;border-color:var(--th-line) !important}
+html body .eng-pk-i.s{background:rgba(61,220,132,.18) !important;border-color:#3ddc84 !important}
+/* the header buttons englishia-auth.js shows before teacher-role.js is ready */
+html body .eng-menu button{font-family:var(--th-font) !important;background:var(--th-panel) !important;color:#fff !important;box-shadow:inset 0 0 0 1px var(--th-line) !important}
+html body .eng-menu button.eng-login-btn{background:linear-gradient(135deg,var(--th-o1),var(--th-o3)) !important;color:#1a120e !important;box-shadow:0 8px 20px rgba(255,94,58,.3) !important}
+html body .eng-menu button.eng-lbbtn svg,html body .eng-menu button.adm svg{color:var(--th-o1)}
+
+/* ---------- account menu and dialogs from teacher-role.js ---------- */
+html body #eng-tr-shell,html body #eng-tr-shell button,html body #eng-tr-shell a,html body #eng-tr-shell input,html body #eng-tr-shell h2,html body #eng-tr-shell p,html body #eng-tr-shell span,html body #eng-tr-shell nav,html body #eng-tr-shell div{font-family:var(--th-font) !important}
+html body #eng-tr-shell #eng-tr-ham{background:var(--th-panel) !important;color:#fff !important;-webkit-text-fill-color:#fff !important;box-shadow:inset 0 0 0 1px var(--th-line),0 4px 14px rgba(0,0,0,.35) !important}
+html body #eng-tr-shell #eng-tr-user{background:linear-gradient(135deg,var(--th-o1),var(--th-o3)) !important;color:#1a120e !important;-webkit-text-fill-color:#1a120e !important;box-shadow:0 8px 20px rgba(255,94,58,.35) !important;font-weight:800 !important}
+html body #eng-tr-shell #eng-tr-user .eng-tr-user-name{color:#1a120e !important;-webkit-text-fill-color:#1a120e !important}
+html body #eng-tr-shell #eng-tr-user:not([data-mode=login]){background:var(--th-panel) !important;color:#fff !important;-webkit-text-fill-color:#fff !important;box-shadow:inset 0 0 0 1px var(--th-line),0 4px 14px rgba(0,0,0,.35) !important}
+html body #eng-tr-shell #eng-tr-user:not([data-mode=login]) .eng-tr-user-name{color:#fff !important;-webkit-text-fill-color:#fff !important}
+html body #eng-tr-shell #eng-tr-backdrop{background:rgba(5,4,15,.62) !important}
+html body #eng-tr-shell #eng-tr-menu{background:var(--th-panel) !important;color:#fff !important;-webkit-text-fill-color:#fff !important;box-shadow:-10px 0 40px rgba(0,0,0,.5),inset 1px 0 0 var(--th-line) !important;gap:10px !important}
+html body #eng-tr-shell #eng-tr-menu h2{color:#fff !important;-webkit-text-fill-color:#fff !important;font-weight:900 !important}
+html body #eng-tr-shell #eng-tr-menu button.eng-tr-item,html body #eng-tr-shell #eng-tr-menu a.eng-tr-item{background:var(--th-row) !important;color:#fff !important;-webkit-text-fill-color:#fff !important;box-shadow:none !important;border-radius:16px !important;font-weight:800 !important;min-height:60px !important}
+html body #eng-tr-shell #eng-tr-menu button.eng-tr-item:hover,html body #eng-tr-shell #eng-tr-menu a.eng-tr-item:hover{background:var(--th-row2) !important}
+html body #eng-tr-shell #eng-tr-menu .eng-tr-item svg{color:var(--th-o1) !important;stroke:var(--th-o1) !important}
+html body #eng-tr-shell #eng-tr-menu .eng-tr-item.eng-tr-logout{background:rgba(255,79,109,.14) !important;color:#ffb3c0 !important;-webkit-text-fill-color:#ffb3c0 !important;box-shadow:inset 0 0 0 1px rgba(255,79,109,.35) !important;margin-top:6px !important}
+html body #eng-tr-shell #eng-tr-menu .eng-tr-item.eng-tr-logout svg{color:#ff8fa3 !important;stroke:#ff8fa3 !important}
+html body #eng-tr-shell .eng-tr-card{background:var(--th-panel) !important;color:#fff !important;-webkit-text-fill-color:#fff !important;box-shadow:0 30px 80px rgba(0,0,0,.6),inset 0 0 0 1px var(--th-line) !important;border-radius:24px !important}
+html body #eng-tr-shell .eng-tr-card h2{color:#fff !important;-webkit-text-fill-color:#fff !important;font-weight:900 !important}
+html body #eng-tr-shell .eng-tr-card p{color:var(--th-mute) !important;-webkit-text-fill-color:var(--th-mute) !important}
+html body #eng-tr-shell .eng-tr-card input[type=text],html body #eng-tr-shell .eng-tr-card input[type=tel]{background:rgba(255,255,255,.07) !important;color:#fff !important;-webkit-text-fill-color:#fff !important;border:2px solid var(--th-line) !important}
+html body #eng-tr-shell .eng-tr-card .eng-tr-go{background:linear-gradient(135deg,var(--th-o1),var(--th-o3)) !important;color:#1a120e !important;-webkit-text-fill-color:#1a120e !important;box-shadow:0 8px 20px rgba(255,94,58,.3) !important}
+html body #eng-tr-shell .eng-tr-card .eng-tr-close{background:var(--th-row) !important;color:#fff !important;-webkit-text-fill-color:#fff !important;box-shadow:inset 0 0 0 1px var(--th-line) !important}
+html body #eng-tr-shell .eng-tr-nitem{background:var(--th-row) !important;border:0 !important;box-shadow:inset 0 0 0 1px var(--th-line) !important}
+html body #eng-tr-shell .eng-tr-nitem .who{color:#fff !important;-webkit-text-fill-color:#fff !important}
+html body #eng-tr-shell .eng-tr-nitem .meta{color:var(--th-mute) !important;-webkit-text-fill-color:var(--th-mute) !important}
+html body #eng-tr-shell .eng-tr-set button.opt{background:var(--th-row) !important;color:#fff !important;-webkit-text-fill-color:#fff !important;border-color:var(--th-line) !important}
+html body #eng-tr-shell .eng-tr-set button.opt.on{background:#fff !important;color:#14112f !important;-webkit-text-fill-color:#14112f !important;border-color:#fff !important}
+html body #eng-tr-shell .eng-tr-okmsg{color:#9ef0c2 !important}
+html body #eng-tr-shell .eng-tr-err{color:#ffb3c0 !important}
+html body .eng-tr-chip.pending,html body .eng-tr-admin-status.pending{background:rgba(255,176,58,.16) !important;color:var(--th-amber) !important;border-color:rgba(255,176,58,.45) !important}
+html body .eng-tr-chip.approved,html body .eng-tr-admin-status.approved{background:rgba(61,220,132,.14) !important;color:#9ef0c2 !important;border-color:rgba(61,220,132,.4) !important}
+html body .eng-tr-chip.rejected{background:rgba(255,79,109,.14) !important;color:#ffb3c0 !important;border-color:rgba(255,79,109,.4) !important}
+html body .eng-tr-admin-status.none{background:var(--th-row) !important;color:var(--th-mute) !important;border-color:var(--th-line) !important}
+html body #eng-tr-suggest,html body #eng-tr-co-suggest{background:var(--th-panel) !important;border-color:var(--th-line) !important;color:#fff !important}
+html body #eng-tr-suggest button,html body #eng-tr-co-suggest button{color:#fff !important}
+html body #eng-tr-suggest button:hover,html body #eng-tr-suggest button.active,html body #eng-tr-co-suggest button:hover{background:var(--th-row2) !important}
+html body .eng-tr-request{background:linear-gradient(135deg,var(--th-o1),var(--th-o3)) !important;color:#1a120e !important}
+html body .eng-tr-req-status{color:var(--th-mute) !important}
+
+/* ---------- bug report (bug-report.js) ---------- */
+html body #eng-br-dlg{background:rgba(5,4,15,.7) !important}
+html body #eng-br-card{background:var(--th-panel) !important;color:#fff !important;font-family:var(--th-font) !important;border-radius:24px !important;box-shadow:0 30px 80px rgba(0,0,0,.6),inset 0 0 0 1px var(--th-line) !important}
+html body #eng-br-card h2,html body #eng-br-card h3,html body #eng-br-card label,html body #eng-br-card b{color:#fff !important}
+html body #eng-br-card p,html body #eng-br-count{color:var(--th-mute) !important}
+html body #eng-br-noshot{background:var(--th-row) !important;color:var(--th-mute) !important}
+html body #eng-br-card textarea,html body #eng-br-card textarea:focus{background:rgba(255,255,255,.07) !important;color:#fff !important;-webkit-text-fill-color:#fff !important;caret-color:#fff !important;border:2px solid var(--th-line) !important;font-family:var(--th-font) !important}
+html body #eng-br-card textarea:focus{border-color:var(--th-o1) !important;outline:none !important}
+html body #eng-br-send{background:linear-gradient(135deg,var(--th-o1),var(--th-o3)) !important;color:#1a120e !important;box-shadow:0 8px 20px rgba(255,94,58,.3) !important;font-family:var(--th-font) !important}
+html body #eng-br-cancel{background:var(--th-row) !important;color:#fff !important;box-shadow:inset 0 0 0 1px var(--th-line) !important;font-family:var(--th-font) !important}
+html body #eng-br-shotbtns button,html body #eng-br-shotbtns label{background:var(--th-row) !important;border:0 !important;box-shadow:inset 0 0 0 1px var(--th-line) !important;color:#fff !important;font-family:var(--th-font) !important}
+html body #eng-br-shotbtns svg{color:var(--th-o1)}
+html body #eng-br-msg.ok{color:#9ef0c2 !important}
+
+/* ---------- login gate (login-gate.js) ---------- */
+html body #eng-login-gate{background:rgba(5,4,15,.8) !important;font-family:var(--th-font) !important}
+html body #eng-login-gate .lg-box{background:var(--th-panel) !important;color:#fff !important;box-shadow:0 30px 80px rgba(0,0,0,.6),inset 0 0 0 1px var(--th-line) !important;border-radius:26px !important}
+html body #eng-login-gate h2{color:#fff !important;font-weight:900 !important;font-family:var(--th-font) !important}
+html body #eng-login-gate .lg-hint,html body #eng-login-gate .lg-field-hint{color:var(--th-mute) !important}
+html body #eng-login-gate label{color:#fff !important}
+html body #eng-login-gate input[type=text],html body #eng-login-gate input[type=password],html body #eng-login-gate input:not([type]){background:rgba(255,255,255,.07) !important;color:#fff !important;-webkit-text-fill-color:#fff !important;border:2px solid var(--th-line) !important;font-family:var(--th-font) !important}
+html body #eng-login-gate input:focus{border-color:var(--th-o1) !important;outline:none !important}
+html body #eng-login-gate .lg-btn{font-family:var(--th-font) !important;font-weight:800 !important;background:linear-gradient(135deg,var(--th-o1),var(--th-o3)) !important;color:#1a120e !important;box-shadow:0 8px 20px rgba(255,94,58,.3) !important}
+html body #eng-login-gate .lg-btn.sec{background:var(--th-row) !important;color:#fff !important;box-shadow:inset 0 0 0 1px var(--th-line) !important}
+html body #eng-login-gate .lg-btn.sec svg,html body #eng-login-gate .lg-topback svg{color:var(--th-o1)}
+html body #eng-login-gate .lg-topback{color:var(--th-amber) !important;font-family:var(--th-font) !important}
+html body #eng-login-gate .lg-err{background:rgba(255,79,109,.16) !important;color:#ffb3c0 !important}
+html body #eng-login-gate .lg-ok{background:rgba(61,220,132,.14) !important;color:#9ef0c2 !important}
+html body #eng-login-gate .lg-role label,html body .eng-box .lg-role label{background:var(--th-row) !important;border-color:var(--th-line) !important;color:#fff !important}
+html body #eng-login-gate .lg-role label.lg-on,html body .eng-box .lg-role label.lg-on{background:rgba(255,176,58,.16) !important;border-color:var(--th-o1) !important}
+
+/* ---------- language picker (englishia-lang.js) ---------- */
+html body .el-lang .el-menu{background:var(--th-panel) !important;border-color:var(--th-line) !important;border-radius:14px !important}
+html body .el-lang .el-menu button{font-family:var(--th-font) !important}
