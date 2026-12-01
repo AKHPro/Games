@@ -1,4 +1,4 @@
-/* Englishia login gate 1.1 — demo only.
+/* Englishia login gate 1.1.2 — demo only.
    Students who open a game from Englishia must sign in or register first.
    Invite / QR / room-code joins stay open without an account, but a name is required
    by each game's existing join form (this file also exposes cleanName / requireName).
@@ -6,16 +6,17 @@
    not count as signed in. Owner and managers pass because they have a real account.
    Does not modify englishia-auth.js. Reuses EnglishiaAuth.login / register and the
    same Hebrew field labels, large type, and colors as the 12.9 login box.
-   Include:  <script src="../js/login-gate.js?v=1.1" data-game="word-race"></script>
+   Include:  <script src="../js/login-gate.js?v=1.1.2" data-game="word-race"></script>
 */
 (function (global) {
   "use strict";
   if (global.EnglishiaLoginGate && global.EnglishiaLoginGate.version) return;
 
-  var VERSION = "1.1.1";
+  var VERSION = "1.1.2";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var script = document.currentScript;
   var AUTH_WAIT_MS = 12000;
+  var PENDING_MS = 8000;
 
   var GAME_TITLES = {
     "mila-quest": "מילה קווסט",
@@ -240,15 +241,32 @@
   }
   function ensureAuthLibrary() {
     if (global.EnglishiaAuth) return Promise.resolve();
+    if (ensureAuthLibrary._p) return ensureAuthLibrary._p;
     var src = authScriptUrl();
     if (!src) return Promise.resolve();
-    return new Promise(function (resolve) {
+    ensureAuthLibrary._p = new Promise(function (resolve) {
+      function done(ok) {
+        if (!ok) ensureAuthLibrary._p = null;
+        resolve();
+      }
+      var existing = null;
+      var scripts = document.getElementsByTagName("script");
+      for (var i = 0; i < scripts.length; i++) {
+        if ((scripts[i].getAttribute("src") || "") === src) { existing = scripts[i]; break; }
+      }
+      if (existing) {
+        if (global.EnglishiaAuth) { done(true); return; }
+        existing.addEventListener("load", function () { done(!!global.EnglishiaAuth); });
+        existing.addEventListener("error", function () { done(false); });
+        return;
+      }
       var el = document.createElement("script");
       el.src = src;
-      el.onload = function () { resolve(); };
-      el.onerror = function () { resolve(); };
+      el.onload = function () { done(!!global.EnglishiaAuth); };
+      el.onerror = function () { done(false); };
       (document.head || document.body || document.documentElement).appendChild(el);
     });
+    return ensureAuthLibrary._p;
   }
 
   function waitForAuth() {
@@ -276,6 +294,107 @@
     if (!m) { m = document.createElement("div"); boxEl.appendChild(m); }
     m.className = "lg-msg " + (ok ? "lg-ok" : "lg-err");
     m.textContent = text;
+  }
+
+  /* Same Hebrew map as englishia-auth.js authError / errText. */
+  function authError(e) {
+    var c = (e && e.code) || "";
+    if (!c) {
+      var raw = (e && e.message) || (typeof e === "string" ? e : "") || "";
+      var m = /auth\/[a-z0-9-]+/i.exec(raw);
+      if (m) c = m[0].toLowerCase();
+    }
+    if (c === "auth/email-already-in-use") return "שם המשתמש הזה כבר תפוס. נסו שם אחר.";
+    if (c === "auth/invalid-credential" || c === "auth/wrong-password" || c === "auth/user-not-found" || c === "auth/invalid-email")
+      return "שם המשתמש או הסיסמה לא נכונים.";
+    if (c === "auth/weak-password" || c === "auth/password-does-not-meet-requirements") return "הסיסמה קצרה מדי. צריך לפחות 6 תווים.";
+    if (c === "auth/too-many-requests") return "יותר מדי ניסיונות. חכו כמה דקות ונסו שוב.";
+    if (c === "auth/network-request-failed") return "אין חיבור לאינטרנט. בדקו את החיבור ונסו שוב.";
+    if (c === "auth/requires-recent-login") return "צריך להתחבר מחדש ואז לנסות שוב.";
+    if (c === "auth/popup-blocked") return "הדפדפן חסם את החלון. אפשרו חלונות קופצים ונסו שוב.";
+    if (c === "auth/popup-closed-by-user") return "החלון נסגר לפני האישור.";
+    if (e && e.message === "not-configured") return "החשבונות עוד לא מוכנים. אפשר לשחק כאורחים.";
+    return "משהו השתבש. נסו שוב. (" + (c || (e && e.message) || "error") + ")";
+  }
+  function errText(e) { return (e && e.heb) || authError(e); }
+
+  var AUTH_RETRY_MSG = "ההתחברות לא עלתה בזמן. נסו שוב, או חזרו לאינגלישיה.";
+
+  function showAuthWaitError() {
+    if (!boxEl) return;
+    showMsg(AUTH_RETRY_MSG);
+    var row = boxEl.querySelector("#lg-auth-retry-row");
+    if (!row) {
+      row = document.createElement("div");
+      row.id = "lg-auth-retry-row";
+      row.className = "lg-row";
+      var b = document.createElement("button");
+      b.type = "button";
+      b.id = "lg-auth-retry";
+      b.className = "lg-btn sec";
+      b.textContent = "נסו שוב";
+      row.appendChild(b);
+      var msg = boxEl.querySelector(".lg-msg");
+      if (msg && msg.parentNode) msg.parentNode.insertBefore(row, msg.nextSibling);
+      else boxEl.appendChild(row);
+    }
+    var btn = row.querySelector("#lg-auth-retry");
+    if (btn) {
+      btn.disabled = false;
+      btn.onclick = function () {
+        btn.disabled = true;
+        showMsg("בודקים שוב את ההתחברות…", true);
+        ensureAuthLibrary._p = null;
+        ensureAuthLibrary().then(function () { return waitForAuth(); }).then(function () {
+          btn.disabled = false;
+          if (global.EnglishiaAuth && EnglishiaAuth.login) {
+            wrapRegister();
+            observeAuthBox();
+            var retryRow = boxEl && boxEl.querySelector("#lg-auth-retry-row");
+            if (retryRow) retryRow.remove();
+            showMsg("מערכת ההתחברות מוכנה. אפשר להיכנס.", true);
+            decide();
+          } else {
+            showAuthWaitError();
+          }
+        });
+      };
+    }
+  }
+
+  function showTimeoutGate() {
+    if (released) return;
+    function show() {
+      if (released) return;
+      document.documentElement.classList.remove("eng-gate-pending");
+      if (!boxEl) renderForm();
+      else document.documentElement.classList.add("eng-gate-on");
+      if (!(global.EnglishiaAuth && EnglishiaAuth.login)) showAuthWaitError();
+    }
+    if (document.body) show();
+    else document.addEventListener("DOMContentLoaded", show);
+  }
+
+  function retryAuthInBackground() {
+    if (released) return;
+    if (global.EnglishiaAuth && EnglishiaAuth.login) {
+      wrapRegister();
+      observeAuthBox();
+      if (boxEl) {
+        var row = boxEl.querySelector("#lg-auth-retry-row");
+        if (row) {
+          row.remove();
+          var msg = boxEl.querySelector(".lg-msg");
+          if (msg && (msg.textContent || "").indexOf("לא עלתה בזמן") !== -1) {
+            showMsg("מערכת ההתחברות מוכנה. אפשר להיכנס.", true);
+          }
+        }
+      }
+      return;
+    }
+    ensureAuthLibrary().then(function () {
+      setTimeout(retryAuthInBackground, 2000);
+    });
   }
 
   function roleFieldHtml(selected) {
@@ -574,7 +693,7 @@
       setTimeout(function () { decide(); }, 500);
     }).catch(function (e) {
       if (go) go.disabled = false;
-      showMsg((e && e.heb) || (e && e.message) || "הכניסה לא הצליחה. בדקו את השם והסיסמה.");
+      showMsg(errText(e));
     });
   }
 
@@ -609,6 +728,7 @@
       /* A leftover EnglishiaAuth.user from Anonymous Auth must not open the game. */
       pending = false;
       renderForm();
+      if (!(global.EnglishiaAuth && EnglishiaAuth.login)) showAuthWaitError();
       if (global.EnglishiaAuth && EnglishiaAuth.onChange && !decide._hooked) {
         decide._hooked = true;
         EnglishiaAuth.onChange(function () { if (!released) decide(); });
@@ -637,7 +757,11 @@
     }
     markPending();
     function go() { hookAuth(); if (document.body) decide(); else document.addEventListener("DOMContentLoaded", decide); }
+    setTimeout(function () {
+      if (!released && document.documentElement.classList.contains("eng-gate-pending")) showTimeoutGate();
+    }, PENDING_MS);
     waitForAuth().then(function () { go(); });
+    retryAuthInBackground();
   }
 
   var api = {
