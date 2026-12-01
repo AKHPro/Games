@@ -34,7 +34,7 @@
     messagingSenderId: "62739653603",
     appId: "1:62739653603:web:bb5d73d2a343357aa536d6"
   };
-  var VERSION = "12.13"; // 12.13: iOS AutoFill — read live input values, show a message on every login return path, clear a stuck busy button
+  var VERSION = "12.14"; // 12.14: Capacitor WKWebView — do not attach the auth iframe resolver (successful sign-in never resolved); 8s login watchdog; recover if currentUser appears anyway
   var SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var EMAIL_DOMAIN = "englishia.app";
   var ACTIVITY_DAYS = 7;
@@ -101,7 +101,7 @@
      ("טוען…") and a dropped one made the admin check fail silently. On a stall we
      also restart the Firestore connection (disable + enable network). */
   var READ_MS = 9000, READ_TRIES = 3;
-  var AUTH_WAIT_MS = 4000, WRITE_MS = 4000, PERSIST_MS = 2500, SIGNIN_MS = 12000, BUSY_MS = 12000, AUTOFILL_MS = 80;
+  var AUTH_WAIT_MS = 4000, WRITE_MS = 4000, PERSIST_MS = 2500, SIGNIN_MS = 8000, BUSY_MS = 8000, AUTOFILL_MS = 80;
   function withTimeout(p, ms) {
     var timer;
     var to = new Promise(function (_, rej) {
@@ -223,19 +223,27 @@
     return false;
   }
   function createAuth(A, app) {
-    // Default: same cascade the task asked for. On WebKit/iOS, localStorage is tried first
+    // Default: IndexedDB then localStorage. On WebKit/iOS, localStorage is tried first
     // because IndexedDB often reports "available" but then fails to restore the session.
     var persist = [A.indexedDBLocalPersistence, A.browserLocalPersistence];
     if (webkitAuth()) persist = [A.browserLocalPersistence];
     // v12.6: a "do not stay logged in" sign-in lives in sessionStorage; listed last so it is found
     // on reload (and never migrated into local storage).
     if (A.browserSessionPersistence) persist.push(A.browserSessionPersistence);
+    var deps = { persistence: persist };
+    // Capacitor (capacitor://localhost): never attach browserPopupRedirectResolver.
+    // That resolver opens an iframe to authDomain and validates the page origin.
+    // capacitor:// is not an authorized Auth domain, so the iframe/origin check
+    // never finishes. signInWithEmailAndPassword then hangs after a SUCCESSFUL
+    // credential check (wrong passwords still reject). Email/password does not
+    // need the resolver.
+    if (!isCapacitorApp() && A.browserPopupRedirectResolver) {
+      deps.popupRedirectResolver = A.browserPopupRedirectResolver;
+    }
+    try { global.__ENG_AUTH_INIT = { capacitor: isCapacitorApp(), hasResolver: !!(deps.popupRedirectResolver) }; } catch (e) {}
     try {
       if (typeof A.initializeAuth === "function") {
-        return A.initializeAuth(app, {
-          persistence: persist,
-          popupRedirectResolver: A.browserPopupRedirectResolver
-        });
+        return A.initializeAuth(app, deps);
       }
     } catch (e) {
       if (!(e && e.code === "auth/already-initialized")) console.warn("englishia auth init", e);
@@ -414,6 +422,9 @@
     var A = fb.A;
     var p = remember ? (webkitAuth() ? A.browserLocalPersistence : A.indexedDBLocalPersistence) : A.browserSessionPersistence;
     if (!p || typeof A.setPersistence !== "function") return Promise.resolve();
+    // On Capacitor, Auth is already created with browserLocalPersistence. Calling
+    // setPersistence again can queue behind a stuck Auth init and hang sign-in.
+    if (isCapacitorApp() && remember && p === A.browserLocalPersistence) return Promise.resolve();
     function setP(kind) { return withTimeout(A.setPersistence(fb.auth, kind), PERSIST_MS); }
     return setP(p).catch(function (e) {
       console.warn("englishia persistence", e);
@@ -442,11 +453,41 @@
       return publicUser();
     });
   }
+  function signInEmail(email, password) {
+    if (global.__ENG_HANG_SIGNIN) return new Promise(function () {});
+    // Race the SDK promise against (1) currentUser appearing after a hung
+    // success, and (2) an 8s timer. On Capacitor, a successful sign-in can
+    // complete on the server while signInWithEmailAndPassword never settles.
+    var auth = fb.auth, A = fb.A;
+    var settled = false, poll = null;
+    var signP = A.signInWithEmailAndPassword(auth, email, password);
+    var recovered = new Promise(function (res, rej) {
+      var t0 = Date.now();
+      poll = setInterval(function () {
+        if (settled) return;
+        var u = auth.currentUser;
+        if (u && !u.isAnonymous && (!email || u.email === email)) {
+          settled = true;
+          clearInterval(poll);
+          res({ user: u });
+          return;
+        }
+        if (Date.now() - t0 >= SIGNIN_MS) {
+          settled = true;
+          clearInterval(poll);
+          rej({ code: "timeout", message: "timeout" });
+        }
+      }, 200);
+    });
+    function stop() { settled = true; if (poll) { clearInterval(poll); poll = null; } }
+    var wrapped = Promise.resolve(signP).then(function (cred) { stop(); return cred; }, function (e) { stop(); throw e; });
+    return Promise.race([wrapped, recovered]);
+  }
   function login(username, password, remember) {
     username = normUsername(username);
     if (!username || !password) return Promise.reject({ heb: "צריך לכתוב שם משתמש וסיסמה." });
     return loadFirebase().then(function () { return applyPersistence(remember).catch(function () {}); }).then(function () {
-      return withTimeout(fb.A.signInWithEmailAndPassword(fb.auth, usernameToEmail(username), password), SIGNIN_MS).catch(function (e) {
+      return signInEmail(usernameToEmail(username), password).catch(function (e) {
         if (e && e.code === "timeout") throw { code: "timeout", heb: "ההתחברות לא עלתה בזמן. בדקו את האינטרנט ונסו שוב." };
         throw e;
       });
@@ -1407,30 +1448,49 @@
   }
   function q(box, sel) { return box.querySelector(sel); }
   function showMsg(box, text, ok) {
+    if (!box) return;
     var m = q(box, ".eng-msg");
-    if (!m) { m = document.createElement("div"); box.appendChild(m); }
+    if (!m) {
+      m = document.createElement("div");
+      var actions = q(box, ".eng-login-actions");
+      if (actions && actions.parentNode) actions.parentNode.insertBefore(m, actions);
+      else box.appendChild(m);
+    }
     m.className = "eng-msg " + (ok ? "eng-ok" : "eng-err");
     m.textContent = text;
+    try { m.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (e) {}
   }
   function busy(btn, on) { if (btn) btn.disabled = !!on; }
   function errText(e) { return (e && e.heb) || authError(e); }
-  var loginBusy = false, loginBusyTimer = null, loginGoDefault = "", loginGen = 0, loginPhase = "";
+  var loginBusy = false, loginBusyTimer = null, loginGoDefault = "", loginGen = 0, loginPhase = "", loginBusyStarted = 0;
+  function liveLoginGo(go) {
+    var box = (go && go.closest && go.closest(".eng-box")) || document.querySelector(".eng-ov .eng-box, .eng-box");
+    var live = box ? box.querySelector("[data-eng=go], button[type=submit]") : null;
+    return { box: box, go: live || go };
+  }
   function setLoginBusy(go, on, label) {
     loginBusy = !!on;
     if (loginBusyTimer) { clearTimeout(loginBusyTimer); loginBusyTimer = null; }
-    if (go) {
-      if (on) {
+    var live = liveLoginGo(go);
+    go = live.go;
+    if (on) {
+      if (!loginBusyStarted) loginBusyStarted = Date.now();
+      if (go) {
         if (!loginGoDefault) loginGoDefault = go.innerHTML;
         go.disabled = true;
         go.setAttribute("aria-busy", "true");
         if (label) go.textContent = label;
-        loginBusyTimer = setTimeout(function () {
-          setLoginBusy(go, false);
-          var box = go.closest && go.closest(".eng-box");
-          if (box) showMsg(box, "ההתחברות לא עלתה בזמן. נסו שוב.");
-        }, BUSY_MS);
-      } else {
-        loginPhase = "";
+      }
+      var remain = Math.max(250, BUSY_MS - (Date.now() - loginBusyStarted));
+      loginBusyTimer = setTimeout(function () {
+        var now = liveLoginGo(go);
+        setLoginBusy(now.go || go, false);
+        if (now.box) showMsg(now.box, "ההתחברות לא עלתה בזמן. נסו שוב.");
+      }, remain);
+    } else {
+      loginPhase = "";
+      loginBusyStarted = 0;
+      if (go) {
         go.disabled = false;
         go.removeAttribute("aria-busy");
         if (loginGoDefault) go.innerHTML = loginGoDefault;

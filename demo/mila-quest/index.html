@@ -8,7 +8,7 @@
 <title>מילה קווסט – המסע הגדול בעקבות המילים</title>
 <script src="../js/englishia-lang.js?v=1.0"></script>
 <script src="../js/bug-report.js?v=1.5" data-game="mila-quest" data-version="12.4.5"></script>
-<script src="../js/login-gate.js?v=1.1.3" data-game="mila-quest"></script>
+<script src="../js/login-gate.js?v=1.1.4" data-game="mila-quest"></script>
 <script src="../js/teacher-role.js?v=1.4.10" data-game="mila-quest"></script>
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -807,7 +807,7 @@ html.short .shop-desc{display:none}
   var chain = Promise.resolve();
   chain = chain.then(function () { return loadScript("./js/englishia-player.js"); });
   // v11: one Englishia account for all games (../js/englishia-auth.js). Guests still play.
-  chain = chain.then(function () { return loadScript("../js/englishia-auth.js?v=12.13").catch(function () {}); })
+  chain = chain.then(function () { return loadScript("../js/englishia-auth.js?v=12.14").catch(function () {}); })
     .then(function () {
       if (!window.EnglishiaAuth) return;
       EnglishiaAuth.init({ gameId: "mila-quest", gameTitle: "\u05de\u05d9\u05dc\u05d4 \u05e7\u05d5\u05d5\u05e1\u05d8", mount: false, reloadOnChange: true,

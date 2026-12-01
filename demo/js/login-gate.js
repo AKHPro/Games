@@ -12,12 +12,12 @@
   "use strict";
   if (global.EnglishiaLoginGate && global.EnglishiaLoginGate.version) return;
 
-  var VERSION = "1.1.3";
+  var VERSION = "1.1.4";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var script = document.currentScript;
   var AUTH_WAIT_MS = 12000;
   var PENDING_MS = 8000;
-  var BUSY_MS = 12000;
+  var BUSY_MS = 8000;
   var AUTOFILL_MS = 80;
 
   var GAME_TITLES = {
@@ -46,7 +46,7 @@
   var boxEl = null;
   var pending = true;
   var lastRole = "";
-  var submitBusy = false;
+  var submitBusy = false, submitBusyStarted = 0;
   var busyTimer = null;
   var goDefaultHtml = "";
   var submitGen = 0;
@@ -209,19 +209,13 @@
     if (global.EnglishiaLoginGate && Object.prototype.hasOwnProperty.call(global.EnglishiaLoginGate, "_mockFirebaseUser")) {
       return Promise.resolve(global.EnglishiaLoginGate._mockFirebaseUser);
     }
-    return import(FB_SDK + "firebase-app.js").then(function (appM) {
-      return import(FB_SDK + "firebase-auth.js").then(function (A) {
-        var app = null;
-        try { app = appM.getApp("englishia"); } catch (e) { app = null; }
-        if (!app) {
-          var apps = appM.getApps ? appM.getApps() : [];
-          for (var i = 0; i < apps.length; i++) if (apps[i].name === "englishia") { app = apps[i]; break; }
-        }
-        if (!app) return null;
-        var u = A.getAuth(app).currentUser;
-        return u || null;
-      });
-    }).catch(function () { return null; });
+    // Do not call getAuth() here. If this runs before EnglishiaAuth.initializeAuth,
+    // getAuth() initializes Auth with the default iframe resolver, and a later
+    // Capacitor sign-in can hang after a successful password check.
+    if (global.EnglishiaAuth && EnglishiaAuth.user && EnglishiaAuth.user.uid) {
+      return Promise.resolve(EnglishiaAuth.user);
+    }
+    return Promise.resolve(null);
   }
 
   /* A real Englishia account — not missing, and not an Anonymous Auth guest. */
@@ -680,19 +674,24 @@
     submitBusy = !!on;
     if (busyTimer) { clearTimeout(busyTimer); busyTimer = null; }
     var go = document.querySelector("#eng-login-gate #lg-go") || (boxEl && boxEl.querySelector("#lg-go"));
-    if (go) {
-      if (on) {
+    if (on) {
+      if (!submitBusyStarted) submitBusyStarted = Date.now();
+      if (go) {
         if (!goDefaultHtml) goDefaultHtml = go.innerHTML;
         go.disabled = true;
         go.setAttribute("aria-busy", "true");
         go.classList.add("lg-busy");
         if (label) go.innerHTML = label;
-        busyTimer = setTimeout(function () {
-          setSubmitBusy(false);
-          showMsg("ההתחברות לא עלתה בזמן. נסו שוב.");
-        }, BUSY_MS);
-      } else {
-        submitAuth._phase = "";
+      }
+      var remain = Math.max(250, BUSY_MS - (Date.now() - submitBusyStarted));
+      busyTimer = setTimeout(function () {
+        setSubmitBusy(false);
+        showMsg("ההתחברות לא עלתה בזמן. נסו שוב.");
+      }, remain);
+    } else {
+      submitBusyStarted = 0;
+      submitAuth._phase = "";
+      if (go) {
         go.disabled = false;
         go.removeAttribute("aria-busy");
         go.classList.remove("lg-busy");
