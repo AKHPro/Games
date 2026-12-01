@@ -6,7 +6,7 @@ import { LEVELS, levelOf, AGES, TYPES, typeOf, buildLevel, parseTeacher, TEACHER
 import { createBoard, COLORS } from "./board.js?v=1.1";
 import { initRoom, speedBonus, roomScore, SCORE } from "./room.js?v=1.1.5";
 
-const VERSION = "1.1.5";
+const VERSION = "1.1.6";
 const GAME_ID = "word-blast";
 const DEMO = /\/demo\//.test(location.pathname);
 const HUB = DEMO ? "../" : "../../";
@@ -292,11 +292,13 @@ function startLevel(again) {
   LOCK = true; fit();
   show("game", gameScreen);
 }
-const PH_PROMPT = 96, PH_BOTTOM = 58;   // phone prompt and bottom bar heights
+const PH_PROMPT = 96, PH_BOTTOM = 58;
+// 1.1.6: room for the shared Englishia header (hamburger + name pill) above the phone HUD, in stage units
+const trBand = () => (document.getElementById("eng-tr-shell") ? Math.ceil(54 / (SCALE || 1)) : 0);   // phone prompt and bottom bar heights
 function boardLayout() {
   const P = MOBILE ? LAYOUT.phone : LAYOUT.desk;
   let bx, by, bw, bh;
-  if (MOBILE) { bx = 6; by = 64; bw = 378; bh = MH - by - PH_PROMPT - PH_BOTTOM - 24; }
+  if (MOBILE) { bx = 6; by = 64 + trBand(); bw = 378; bh = MH - by - PH_PROMPT - PH_BOTTOM - 24; }
   else ({ x: bx, y: by, w: bw, h: bh } = P.board);
   // on short phone screens shrink the bubbles a little so at least 6 rows fit above the line
   const k = P.cannon / 0.8, room = (bh - 10) / (P.shooterPad * k + P.dangerGap + 6 * 0.866 + 0.5);
@@ -314,7 +316,7 @@ function gameScreen() {
   const R = G.room, exitB = (sz) => `<button class="gbtn iconbtn exitbtn" id="bExit" aria-label="יציאה מהמשחק" title="יציאה מהמשחק"><svg class="ico" width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg></button>`;
   const promptBox = MOBILE ? { x: 6, y: by + bh + 8, w: 378, h: PH_PROMPT } : LAYOUT.desk.prompt;
   const hud = MOBILE ? `
-      <div class="topbar mtop"><div class="grp">${R ? exitB(22) : backBtn()}</div><div class="grp mstat"><div class="pill sc">${ico("star", 18)}<b class="en" id="hScore">0</b></div><div class="pill prog">${ico("target", 18)}<b class="en" id="hProg">0/${G.prompts.length}</b></div>${R ? `${R.endsAt ? `<div class="pill rtime">${ico("clock", 18)}<b class="en" id="hTime">00:00</b></div>` : `<div class="pill rrank">${ico("trophy", 18)}<b class="en" id="hRank">-</b></div>`}` : `<button class="gbtn iconbtn" id="bPause" aria-label="השהיה" title="השהיה">${ico("pause", 22)}</button>`}</div></div>` : `
+      <div class="topbar mtop" style="top:${trBand()}px"><div class="grp">${R ? exitB(22) : backBtn()}</div><div class="grp mstat"><div class="pill sc">${ico("star", 18)}<b class="en" id="hScore">0</b></div><div class="pill prog">${ico("target", 18)}<b class="en" id="hProg">0/${G.prompts.length}</b></div>${R ? `${R.endsAt ? `<div class="pill rtime">${ico("clock", 18)}<b class="en" id="hTime">00:00</b></div>` : `<div class="pill rrank">${ico("trophy", 18)}<b class="en" id="hRank">-</b></div>`}` : `<button class="gbtn iconbtn" id="bPause" aria-label="השהיה" title="השהיה">${ico("pause", 22)}</button>`}</div></div>` : `
       <div class="lcol">
         <div class="grp">${soundBtn()}${R ? exitB(30) : `<button class="gbtn iconbtn" id="bPause" aria-label="השהיה" title="השהיה">${ico("pause", 30)}</button>`}<button class="gbtn iconbtn" id="bFull" aria-label="מסך מלא" title="מסך מלא">${ico("maximize", 28)}</button></div>
         <div id="langSlot" class="lslot"></div>

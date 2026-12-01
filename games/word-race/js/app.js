@@ -4,7 +4,7 @@
    © 2026 Amir · Englishia · All rights reserved */
 import { LEVELS, levelOf, AGES, QTYPES, buildRace, publicQ, localize } from "./questions.js";
 
-const VERSION = "1.0.12", GAME_ID = "word-race", MAX_PLAYERS = 30;
+const VERSION = "1.0.13", GAME_ID = "word-race", MAX_PLAYERS = 30;
 (function(){ if (document.getElementById("eng-exit-style")) return; const s=document.createElement("style"); s.id="eng-exit-style"; s.textContent=".iconbtn.exitbtn,.exitbtn{display:inline-flex;align-items:center;gap:8px;width:auto;padding:0 14px;min-width:48px;font-weight:800;white-space:nowrap}"; document.head.appendChild(s); })();
 const DEMO = /\/demo\//.test(location.pathname);
 /* absolute (from this script's own URL) so the address bar can show /word-race/ without moving the Englishia link */
