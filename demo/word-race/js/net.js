@@ -1,4 +1,4 @@
-/* Word Race 1.0.14 — room transport (same proven stack as the Word Detective team game):
+/* Word Race 1.0.15 — room transport (same proven stack as the Word Detective team game):
    1) PeerJS WebRTC data channel (PeerJS cloud signaling over wss:443);
    2) if WebRTC can't connect (school Wi-Fi often blocks it): small messages relayed through the same
       PeerJS signaling websocket;
@@ -20,39 +20,91 @@ function usePublicNtfy() { return FORCE === "ntfy"; }
 /* onState(ev, arg): "open" | "ready" (arg = the relay says a host is in the room) | "closed" (arg = it had opened).
    A player only listens to the host: messages the relay forwards from other players are dropped here. */
 function relayConnect(code, role, cid, onMsg, onState) {
-  var R = { ws: null, closed: false, open: false, hasHost: null, everOpen: false };
-  var path = "/room/" + encodeURIComponent(NS + code) + "?role=" + encodeURIComponent(role) + "&cid=" + encodeURIComponent(cid);
+  var R = { ws: null, es: null, closed: false, open: false, hasHost: null, everOpen: false, via: "" };
+  var path = "/room/" + encodeURIComponent(NS + code), q = "?role=" + encodeURIComponent(role) + "&cid=" + encodeURIComponent(cid);
   function st(ev, a) { try { onState && onState(ev, a); } catch (e) {} }
-  function connect() {
-    if (R.closed) return;
+  function handle(raw) {
+    var m;
+    try { m = JSON.parse(raw); } catch (e2) { return; }
+    if (!m) return;
+    if (m.t === "_ready") { R.hasHost = !!m.hasHost; st("ready", R.hasHost); return; }
+    if (role === "player" && !(typeof m.cid === "string" && m.cid.indexOf("host-") === 0)) return;
+    onMsg(m);
+  }
+  function wsAttempt(base, done) {
     var opened = false, ws, guard;
-    var url = RELAY_URLS[relayIdx % RELAY_URLS.length] + path;
-    try { ws = new WebSocket(url); } catch (e) { relayIdx++; setTimeout(connect, 1200); return; }
-    R.ws = ws;
-    guard = setTimeout(function () { if (!opened) { try { ws.close(); } catch (e0) {} } }, 6000);
-    ws.onopen = function () { opened = true; clearTimeout(guard); R.open = true; R.everOpen = true; st("open"); };
-    ws.onmessage = function (ev) {
-      var m;
-      try { m = JSON.parse(ev.data); } catch (e2) { return; }
-      if (!m) return;
-      if (m.t === "_ready") { R.hasHost = !!m.hasHost; st("ready", R.hasHost); return; }
-      if (role === "player" && !(typeof m.cid === "string" && m.cid.indexOf("host-") === 0)) return;
-      onMsg(m);
-    };
-    ws.onclose = function () {
-      clearTimeout(guard);
-      if (R.ws !== ws) return;
-      R.open = false; if (!opened) relayIdx++;
-      st("closed", opened);
-      if (!R.closed) setTimeout(connect, opened ? 900 : 1200);
-    };
+    try { ws = new WebSocket(base + path + q); } catch (e) { done(false); return null; }
+    var A = { kind: "ws", ws: ws, dead: false, kill: function () { A.dead = true; clearTimeout(guard); try { ws.close(); } catch (e0) {} } };
+    guard = setTimeout(function () { if (!opened) { A.dead = true; try { ws.close(); } catch (e0) {} } }, 6000);
+    ws.onopen = function () { if (A.dead) { try { ws.close(); } catch (e4) {} return; } opened = true; clearTimeout(guard); done(true, A); };
+    ws.onmessage = function (ev) { if (R.cur === A) handle(ev.data); };
+    ws.onclose = function () { clearTimeout(guard); if (!opened) { if (!A.dead) A.dead = true; done(false, A); } else if (R.cur === A) lost(A, true); };
     ws.onerror = function () { try { ws.close(); } catch (e3) {} };
+    return A;
+  }
+  /* HTTPS fallback (needs Worker v2): EventSource for host -> player, small POSTs for player -> host. Used when the WebSocket
+     upgrade hangs or is dropped on the way (some mobile / filtered networks). */
+  function sseAttempt(base, done) {
+    if (typeof EventSource === "undefined") { done(false); return null; }
+    var opened = false, es, guard;
+    try { es = new EventSource(base.replace(/^wss:/, "https:").replace(/^ws:/, "http:") + path + q + "&transport=sse"); } catch (e) { done(false); return null; }
+    var A = { kind: "sse", es: es, dead: false, base: base, kill: function () { A.dead = true; clearTimeout(guard); try { es.close(); } catch (e0) {} } };
+    guard = setTimeout(function () { if (!opened) { A.dead = true; try { es.close(); } catch (e0) {} done(false, A); } }, 8000);
+    es.onopen = function () { if (A.dead) { try { es.close(); } catch (e4) {} return; } };
+    es.onmessage = function (ev) {
+      if (A.dead) return;
+      if (!opened) { var ok = false; try { ok = JSON.parse(ev.data).t === "_ready"; } catch (e5) {} if (!ok) return; opened = true; clearTimeout(guard); done(true, A); }
+      if (R.cur === A) handle(ev.data);
+    };
+    es.onerror = function () { try { es.close(); } catch (e3) {} if (!opened) { if (!A.dead) { A.dead = true; clearTimeout(guard); done(false, A); } } else if (R.cur === A) lost(A, true); };
+    return A;
+  }
+  function lost(A, wasOpen) {
+    if (R.cur !== A) return;
+    R.cur = null; R.open = false; R.via = ""; st("closed", wasOpen);
+    if (!R.closed) setTimeout(connect, 900);
+  }
+  function connect() {
+    if (R.closed || R.cur || R.busy) return;
+    R.busy = true;
+    var base = RELAY_URLS[relayIdx % RELAY_URLS.length], won = false, tried = [], pend = 0, sseT = null, sseDone = role !== "player";
+    function win(A) {
+      if (R.closed || won) { A.kill(); return; }
+      won = true; clearTimeout(sseT); R.busy = false;
+      tried.forEach(function (T) { if (T !== A) T.kill(); });
+      R.cur = A; R.open = true; R.everOpen = true; R.via = A.kind; R.ws = A.ws || null; R.es = A.es || null; st("open", A.kind);
+    }
+    function fail() {
+      if (won || R.closed) return;
+      pend--;
+      if (pend <= 0) {
+        if (!sseDone) { sseDone = true; clearTimeout(sseT); launch(sseAttempt, base); return; }   // WebSocket failed fast: try the HTTPS fallback now
+        clearTimeout(sseT); R.busy = false; relayIdx++; setTimeout(connect, 1200);
+      }
+    }
+    function launch(fn, base2) {
+      pend++;
+      var A = fn(base2, function (ok, X) { if (ok) win(X); else fail(); });
+      if (A) tried.push(A);
+    }
+    launch(wsAttempt, base);
+    /* a player whose WebSocket has not opened after 4 s also tries the HTTPS fallback in parallel; the first to open wins */
+    if (role === "player") sseT = setTimeout(function () { if (!won && !R.closed && !sseDone) { sseDone = true; launch(sseAttempt, base); } }, 4000);
   }
   R.send = function (m) {
-    if (R.ws && R.ws.readyState === 1) { try { R.ws.send(JSON.stringify(m)); return true; } catch (e) {} }
+    var A = R.cur; if (!A) return false;
+    if (A.kind === "ws") {
+      if (A.ws && A.ws.readyState === 1) { try { A.ws.send(JSON.stringify(m)); return true; } catch (e) {} }
+      return false;
+    }
+    try {
+      fetch(A.base.replace(/^wss:/, "https:").replace(/^ws:/, "http:") + path + "/send" + q, { method: "POST", body: JSON.stringify(m), headers: { "Content-Type": "text/plain" }, keepalive: true, mode: "cors" })
+        .then(function (r) { if (r.status === 410 && R.cur === A) { A.kill(); lost(A, true); } }).catch(function () {});
+      return true;
+    } catch (e) {}
     return false;
   };
-  R.close = function () { R.closed = true; try { R.ws && R.ws.close(); } catch (e) {} };
+  R.close = function () { R.closed = true; try { R.cur && R.cur.kill(); } catch (e) {} };
   connect();
   return R;
 }
