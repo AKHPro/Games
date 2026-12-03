@@ -635,6 +635,8 @@ export function initRoom(A) {
     PS.net = WBNet.join(code, CID, playerOnMsg, (k) => {
       if (k === "ready") { sendHello(); clearInterval(PS.helloT); PS.helloT = setInterval(() => { if (!PS.pid) sendHello(); }, 2000); }
       else if (k === "noroom") { if (!PS.pid) { LS.set("wb-join", null); joinScreen(code, "לא נמצא חדר עם הקוד הזה"); } }
+      else if (k === "noconn") { if (!PS.pid) banner("אין חיבור לשרת המשחק. בדקו את הרשת או נסו אינטרנט סלולרי"); }
+      else if (k === "online") clearBanner();
       else if (k === "lost") reconnectSoon();
     });
     PS.lastMsg = now();
@@ -644,7 +646,7 @@ export function initRoom(A) {
   function reconnectSoon() { if (PS._rc) return; PS._rc = setTimeout(() => { PS._rc = null; if (PS.code) { PS.pid = 0; connectPlayer(); } }, 1500); }
   const sendHello = () => {   // ntfy is rate limited per school IP: at most one hello every 5 s there
     if (!PS.net) return; const now = Date.now();
-    if (PS.net.via === "n" && now - (PS._hT || 0) < 5000) return;
+    if (PS.net.via === "n" && PS.net.ntfy && now - (PS._hT || 0) < 5000) return;   // 1.1.8: only the public-ntfy debug transport is rate limited, the relay is not
     PS._hT = now; PS.net.send({ t: "hello", name: PS.name, col: PS.col });
   };
   function banner(txt, ms) { let b = $("#rbanner"); if (!b) { b = document.createElement("div"); b.id = "rbanner"; b.className = "rbanner"; stage.appendChild(b); } b.textContent = T_(txt); clearTimeout(b._t); if (ms) b._t = setTimeout(() => b.remove(), ms); }

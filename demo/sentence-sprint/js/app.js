@@ -21,7 +21,7 @@ import { check, pretty, disp, gloss, knownWord, GEN, LENS, findOrder, diagnose }
 import { buildLevel } from "./level.js?v=1.3.4";
 import { createGame, loadImages, img, PU, PU_KEYS, DUR, F, CHAR_COLORS, BUBBLE, BUBBLE_GOLD } from "./game.js?v=1.3.7";
 
-const VERSION = "1.3.11", GAME_ID = "sentence-sprint", MAX_PLAYERS = 30;
+const VERSION = "1.3.12", GAME_ID = "sentence-sprint", MAX_PLAYERS = 30;
 const DEMO = /\/demo\//.test(location.pathname);
 const HUB = DEMO ? "../" : "../../";
 const URLP = new URLSearchParams(location.search);
@@ -508,13 +508,13 @@ const newCode = () => String(100000 + Math.floor(Math.random() * 900000));
 function createRoom(mode) {
   leaveAll();
   H = { code: newCode(), mode, set: Object.assign({}, PREF), ph: "lobby", players: new Map(), net: null, status: "", race: 0, seed: 0,
-    startAt: 0, endAt: 0, firstFin: 0, finCount: 0, feed: [], lastN: 0, lastSnN: 0, L: null, qid: 0, banned: new Set() };
+    startAt: 0, endAt: 0, firstFin: 0, finCount: 0, feed: [], lastN: 0, lastSnN: 0, L: null, qid: 0, banned: new Set(), presenter: true };   // 1.3.12: the room creator is the host/presenter, never a player and never a slot
   syncBugRoom();
   hostConnect();
   H.timer = setInterval(hostTick, 250);
   H.beat = setInterval(() => hostBroadcast(true), 2500);
   H.snapT = setInterval(hostSnap, 100);
-  if (mode === "online") characterScreen({ host: true }); else lobbyScreen();
+  if (mode === "online" && !H.presenter) characterScreen({ host: true }); else lobbyScreen();
 }
 function hostConnect() {
   try { H.net && H.net.close(); } catch (e) {}
@@ -619,7 +619,7 @@ function hostSentence(p, m) {
 }
 /* ---------- 1.1 Balloons / Translation: the host keeps every player's question and its answer ---------- */
 const pubQ = (q) => ({ t: "q", r: H.race, q: q.id, k: q.k, tx: q.tx, te: q.te, tc: q.tc, o: q.o, x: q.x, g: q.g });
-function projQ(p) { if (H && H.mode === "present" && PROJ) PROJ.setQ(p.pid, p.q && !p.q.done ? { id: p.q.id, o: p.q.o, x: p.q.x, g: p.q.g } : null); }
+function projQ(p) { if (H && (H.mode === "present" || H.presenter) && PROJ) PROJ.setQ(p.pid, p.q && !p.q.done ? { id: p.q.id, o: p.q.o, x: p.q.x, g: p.q.g } : null); }
 function hostNextQ(p, ax) {
   if (!QZ || !H || H.ph !== "race" || (H.set.md || "b") === "b") return;
   if (p.fin) { p.q = null; toPlayer(p, { t: "q", r: H.race, q: 0 }); projQ(p); return; }
@@ -655,7 +655,7 @@ function hostAnswer(p, m) {
     broadcastFx({ t: "fx", k: "yay", a: p.pid, b: p.pid, gd: q.g });
   } else p.combo = 0;
   toPlayer(p, { t: "ar", q: q.id, ok: ok ? 1 : 0, i, a: q.a, pts, pu, cm: comboMul(p.combo), c: p.combo, gd: q.g });
-  if (H.mode === "present" && PROJ) { const set = PROJ.qbs.get(p.pid); if (set && set.id === q.id) PROJ.popBalloons(set, ok ? null : i, ok); }
+  if ((H.mode === "present" || H.presenter) && PROJ) { const set = PROJ.qbs.get(p.pid); if (set && set.id === q.id) PROJ.popBalloons(set, ok ? null : i, ok); }
   // the next question floats in ahead of the runner (the device's own position, kept believable)
   let x = Number(m.x); x = isFinite(x) ? Math.max(p.x - 150, Math.min(p.x + 900, x)) : p.x;
   const race = H.race, qid = q.id;
@@ -732,7 +732,7 @@ function broadcastFx(m) {
   H.lastFx = m;
   if (H.net) H.net.broadcast(m, true);
   const me = [...H.players.values()].find((x) => x.local); if (me) playerOnMsg(m, true);
-  if (H.mode === "present" && PROJ) onFx(m, PROJ);
+  if ((H.mode === "present" || H.presenter) && PROJ) onFx(m, PROJ);
 }
 const rankOf = () => {
   const arr = [...H.players.values()];
@@ -801,10 +801,10 @@ function hostStart() {
   if ((H.set.md || "b") !== "b") { H.rnd = QZ.rng(H.seed ^ 0x51ab); for (const p of H.players.values()) hostNextQ(p, H.L.start + 560); }
 }
 function hostEnd() { if (!H || H.ph !== "race") return; H.ph = "end"; hostBroadcast(); hostView(); }
-function hostRematch() { if (!H) return; H.ph = "lobby"; for (const p of H.players.values()) resetStats(p); H.startAt = 0; H.endAt = 0; hostBroadcast(); hostView(); if (H.mode === "present" || !PS.local) lobbyScreen(); }
+function hostRematch() { if (!H) return; H.ph = "lobby"; for (const p of H.players.values()) resetStats(p); H.startAt = 0; H.endAt = 0; hostBroadcast(); hostView(); if ((H.mode === "present" || H.presenter) || !PS.local) lobbyScreen(); }
 function hostView() {
   if (!H) return;
-  if (H.mode === "online") { if (H.ph === "lobby" && VIEW.name === "lobby") renderLobbyPlayers(); return; }
+  if (H.mode === "online" && !H.presenter) { if (H.ph === "lobby" && VIEW.name === "lobby") renderLobbyPlayers(); return; }
   if (H.ph === "lobby") { if (VIEW.name === "lobby") renderLobbyPlayers(); else lobbyScreen(); return; }
   if (H.ph === "end") { if (VIEW.name !== "results") resultsScreen(H.lastState, true); return; }
   if (VIEW.name !== "game" || !PROJ || PROJ.race !== H.race) gameScreen(H.lastState, true); else gameState(H.lastState);
@@ -996,6 +996,8 @@ function connectPlayer() {
   PS.net = SSNet.join(code, CID, (m) => playerOnMsg(m, false), (k) => {
     if (k === "ready") { sendHello(); clearInterval(PS.helloT); PS.helloT = setInterval(() => { if (!PS.pid) sendHello(); }, 2000); }
     else if (k === "noroom") { if (!PS.pid) { LS.set("ss-join", null); joinScreen(code, T_("לא נמצא חדר עם הקוד הזה")); } }
+    else if (k === "noconn") { if (!PS.pid) banner("אין חיבור לשרת המירוץ. בדקו את הרשת או נסו אינטרנט סלולרי"); }
+    else if (k === "online") clearBanner();
     else if (k === "lost") reconnectSoon();
   });
   PS.lastMsg = now();
@@ -1666,7 +1668,7 @@ function playerInfo(pid) {
   for (const p of H.players.values()) if (p.pid === pid) {
     const racing = H.ph === "race";
     return { pid, name: p.name, ch: p.ch, local: !!p.local, cid: p.cid, sents: p.sents, rk: racing || H.ph === "end" ? rankOf().get(p.cid) : 0, pr: racing || H.ph === "end" ? progOf(p) : 0, fin: p.fin,
-      canWatch: racing && H.mode === "present" && !!PROJ, watching: !!(PROJ && PROJ.watch === pid), on: p.on || p.local };
+      canWatch: racing && (H.mode === "present" || H.presenter) && !!PROJ, watching: !!(PROJ && PROJ.watch === pid), on: p.on || p.local };
   }
   return null;
 }
@@ -1895,7 +1897,7 @@ function muStart(kind, key) {
 function musicState() {
   if (!musicActive() || document.visibilityState === "hidden") return null;
   const v = VIEW.name; let ph = "", race = 0;
-  if (H) { if (H.mode === "online" && ![...H.players.values()].some((p) => p.local)) return null; ph = H.ph; race = H.race; }
+  if (H) { if ((H.mode === "online" && !H.presenter) && ![...H.players.values()].some((p) => p.local)) return null; ph = H.ph; race = H.race; }
   else if (PS.code && PS.pid && PS.st) { ph = PS.st.ph; race = PS.st.race; }
   if (!ph) return null;
   if (ph === "lobby") return v === "lobby" ? { k: "lobby", key: "lobby" } : null;
@@ -1908,7 +1910,7 @@ function musicSync() {
   if (!st) { if (MU.cur || MU.key) muStop(0.3); return; }
   MU.tempo = st.k === "race" ? (GAME && GAME.leadProg >= 0.9 ? 1.25 : GAME && GAME.leadProg >= 0.7 ? 1.12 : 1) : 1;
   if (!MU.gest || st.key === MU.key) return;
-  MU.base = H && H.mode === "present" ? 0.5 : 0.36;   // phones / creator devices a little softer than the projector
+  MU.base = H && (H.mode === "present" || H.presenter) ? 0.5 : 0.36;   // phones / creator devices a little softer than the projector
   muStart(st.k, st.key);
 }
 ["pointerdown", "keydown", "touchend", "click"].forEach((ev) => document.addEventListener(ev, () => {

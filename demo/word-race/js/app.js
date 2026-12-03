@@ -4,7 +4,7 @@
    © 2026 Amir · Englishia · All rights reserved */
 import { LEVELS, levelOf, AGES, QTYPES, buildRace, publicQ, localize } from "./questions.js";
 
-const VERSION = "1.0.13", GAME_ID = "word-race", MAX_PLAYERS = 30;
+const VERSION = "1.0.14", GAME_ID = "word-race", MAX_PLAYERS = 30;
 (function(){ if (document.getElementById("eng-exit-style")) return; const s=document.createElement("style"); s.id="eng-exit-style"; s.textContent=".iconbtn.exitbtn,.exitbtn{display:inline-flex;align-items:center;gap:8px;width:auto;padding:0 14px;min-width:48px;font-weight:800;white-space:nowrap}"; document.head.appendChild(s); })();
 const DEMO = /\/demo\//.test(location.pathname);
 /* absolute (from this script's own URL) so the address bar can show /word-race/ without moving the Englishia link */
@@ -370,11 +370,12 @@ const newCode = () => String(100000 + Math.floor(Math.random() * 900000));
 function createRoom(mode, set) {
   if (window.EnglishiaTeacher && !EnglishiaTeacher.canHost()) return;
   leaveAll();
-  H = { code: newCode(), mode, set, ph: "lobby", qs: [], qi: -1, t0: 0, dur: 0, phEnd: 0, players: new Map(), banned: new Set(), net: null, status: "", race: 0, lastN: 0 };
+  H = { code: newCode(), mode, set, ph: "lobby", qs: [], qi: -1, t0: 0, dur: 0, phEnd: 0, players: new Map(), banned: new Set(), net: null, status: "", race: 0, lastN: 0, presenter: true };
+  /* 1.0.14: the room creator is the host/presenter (teacher). It never joins the race as a player and never takes one of the 30 slots. */
   hostConnect();
   H.timer = setInterval(hostTick, 250);
   H.beat = setInterval(() => hostBroadcast(true), 2500);
-  if (mode === "online") characterScreen({ host: true }); else lobbyScreen();
+  if (mode === "online" && !H.presenter) characterScreen({ host: true }); else lobbyScreen();
 }
 function hostConnect() {
   try { H.net && H.net.close(); } catch (e) {}
@@ -537,7 +538,7 @@ function hostApplySettings(S) {
   toast(T_("ההגדרות נשמרו"));
 }
 function hostView() {
-  if (!H || H.mode === "online") { if (H && H.ph === "lobby" && VIEW.name === "lobby") renderLobbyPlayers(); return; }
+  if (!H || (H.mode === "online" && !H.presenter)) { if (H && H.ph === "lobby" && VIEW.name === "lobby") renderLobbyPlayers(); return; }
   if (H.ph === "lobby") { if (VIEW.name === "lobby") renderLobbyPlayers(); else if (!H.editing) lobbyScreen(); return; }
   if (H.ph === "end") { if (VIEW.name !== "podium") podiumScreen(H.lastState, null); return; }
   if (VIEW.name !== "race") raceScreen(H.lastState, true); else raceUpdate(H.lastState, true);
@@ -711,6 +712,8 @@ function connectPlayer() {
   PS.net = WRNet.join(code, CID, (m) => playerOnMsg(m, false), (k) => {
     if (k === "ready") { sendHello(); clearInterval(PS.helloT); PS.helloT = setInterval(() => { if (!PS.pid) sendHello(); }, 2000); }
     else if (k === "noroom") { if (!PS.pid) { LS.set("wr-join", null); joinScreen(code, T_("לא נמצא חדר עם הקוד הזה")); } }
+    else if (k === "noconn") { if (!PS.pid) banner("אין חיבור לשרת המירוץ. בדקו את הרשת או נסו אינטרנט סלולרי"); }
+    else if (k === "online") clearBanner();
     else if (k === "lost") reconnectSoon();
   });
   PS.lastMsg = now();
@@ -1469,7 +1472,7 @@ function musicState() {
   if (!musicActive() || document.visibilityState === "hidden") return null;
   const v = VIEW.name; let st = null;
   if (H) {
-    if (H.mode === "online" && ![...H.players.values()].some((p) => p.local)) return null;   // creator still picking a runner
+    if (H.mode === "online" && !H.presenter && ![...H.players.values()].some((p) => p.local)) return null;   // creator still picking a runner
     st = { ph: H.ph, race: H.race, qi: H.qi, n: H.set.n };
   } else if (PS.code && PS.pid && PS.st) st = { ph: PS.st.ph, race: PS.st.race, qi: PS.st.qi, n: PS.st.n };
   if (!st) return null;
@@ -1488,7 +1491,7 @@ function musicSync() {
   if (!kind) { if (MU.cur || MU.key) muStop(0.3); return; }
   if (kind === "race") { const f = (st.qi + 1) / Math.max(1, st.n); MU.tempo = st.qi + 1 >= st.n ? 1.25 : f >= 0.7 ? 1.12 : 1; } else MU.tempo = 1;
   if (!MU.gest || key === MU.key) return;
-  MU.base = H && H.mode === "present" ? 0.5 : 0.36;   // phones / creator devices a little softer than the projector
+  MU.base = H && (H.mode === "present" || H.presenter) ? 0.5 : 0.36;   // phones / creator devices a little softer than the projector
   muStart(kind, key);
 }
 ["pointerdown", "keydown", "touchend", "click"].forEach((ev) => document.addEventListener(ev, () => {
