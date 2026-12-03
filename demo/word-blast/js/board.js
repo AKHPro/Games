@@ -1,4 +1,4 @@
-/* Word Blast 1.1 (includes the 1.0.2 board fixes) - the bubble board (canvas). Hex grid, aiming, shots, popping, falling, baskets.
+/* Word Blast 1.1.7 - the bubble board (canvas). Hex grid, aiming, shots, popping, falling, baskets.
    All sizes come from the layout object passed in, so bubble and cannon size are one constant each (see LAYOUT in app.js).
    (c) 2026 Amir - Englishia */
 import { sameWord } from "./content.js?v=1.1";
@@ -72,18 +72,83 @@ export function createBoard(canvas, IMG, hooks) {
     each((b, r, c) => { if (nbrs(r, c).some(([rr, cc]) => open.has(key(rr, cc)))) out.push({ r, c, b }); });
     return out;
   }
-  /* bubbles a shot can really reach (straight or off a wall), with how many aim angles hit each one */
-  function reach() {
+  /* 1.1.7: a cell is only "hittable" if the real shot tracer (straight or one wall bounce)
+     can hit it across a usable aim window — not a one-sample sliver a finger can't hold.
+     MIN_HIT_SPAN is in radians (~6°). */
+  const AIM_MIN = -1.34, AIM_MAX = 1.34, AIM_STEP = 0.004, MIN_HIT_SPAN = 0.10;
+  function reachStats() {
     const m = new Map();
-    for (let a = -1.34; a <= 1.34; a += 0.004) { const r = trace(a); if (r.hit) { const k = r.hit.r * 64 + r.hit.c; m.set(k, (m.get(k) || 0) + 1); } }
+    let prev = null, start = 0, n = 0;
+    const flush = (a) => {
+      if (prev == null) return;
+      const rec = m.get(prev) || { n: 0, span: 0 };
+      rec.n += n;
+      rec.span = Math.max(rec.span, a - start);
+      m.set(prev, rec);
+    };
+    for (let a = AIM_MIN; a <= AIM_MAX; a += AIM_STEP) {
+      const r = trace(a);
+      const k = r.hit ? r.hit.r * 64 + r.hit.c : null;
+      if (k !== prev) { flush(a); prev = k; start = a; n = 0; }
+      n++;
+    }
+    flush(AIM_MAX + AIM_STEP);
     return m;
   }
+  function reach() {
+    const m = new Map();
+    reachStats().forEach((v, k) => m.set(k, v.n));
+    return m;
+  }
+  const cellStat = (m, r, c) => m.get(r * 64 + c) || { n: 0, span: 0 };
+  const isHittable = (s) => !!(s && s.span >= MIN_HIT_SPAN);
   function targets(minAngles) {
-    const m = reach(), out = [];
-    each((b, r, c) => { const n = m.get(r * 64 + c) || 0; if (n >= minAngles) out.push({ r, c, b, n }); });
+    const m = reachStats(), out = [];
+    each((b, r, c) => {
+      const s = cellStat(m, r, c);
+      if (!isHittable(s)) return;
+      if (minAngles && s.n < minAngles) return;
+      out.push({ r, c, b, n: s.n, span: s.span });
+    });
     return out;
   }
-  /* 1.0.2: clear every leftover label, de-dupe distractors, and park the answer on a cell a shot can actually hit. */
+  /* Sort: widest aim window, then more angles, then lower on the board (closer to the cannon). */
+  const destScore = (e) => ((e.span || 0) * 1000 + (e.n || 0) * 2 + (e.r || 0) * 0.01);
+  function sortDests(list) { return list.slice().sort((a, b) => destScore(b) - destScore(a)); }
+  function hittableDests() { return sortDests(targets()); }
+  /* If the front row is a sparse blocker (common after many drop-rows in a 30-prompt
+     level), too few bubbles have a usable aim window and leftover words get buried.
+     Clear non-word balls on the lowest row so the row behind becomes the front. */
+  function openWordLanes(need) {
+    let dests = hittableDests();
+    let guard = 0;
+    while (dests.length < need && guard++ < 6) {
+      const low = lowestRow();
+      if (low < 0) break;
+      let cleared = 0;
+      const w = width(low);
+      for (let c = 0; c < w; c++) {
+        const b = B.grid[low][c];
+        if (!b || b.word) continue;
+        B.grid[low][c] = null;
+        cleared++;
+      }
+      if (!cleared) {
+        // lowest row is all words (or empty): punch non-word blockers on the row above
+        if (low < 1) break;
+        const w2 = width(low - 1);
+        for (let c = 0; c < w2; c++) {
+          const b = B.grid[low - 1][c];
+          if (!b || b.word) continue;
+          B.grid[low - 1][c] = null;
+          cleared++;
+        }
+      }
+      if (!cleared) break;
+      dests = hittableDests();
+    }
+    return dests;
+  }
   function uniqChoiceWords(answer, wrong) {
     const out = [], used = new Set([String(answer || "").trim().toLowerCase()]);
     for (const w of wrong || []) {
@@ -112,23 +177,39 @@ export function createBoard(canvas, IMG, hooks) {
     return false;
   }
   function answerReachable() {
-    const m = reach();
-    return answerCells().some((a) => (m.get(a.r * 64 + a.c) || 0) > 0);
+    const m = reachStats();
+    return answerCells().some((a) => isHittable(cellStat(m, a.r, a.c)));
+  }
+  function wordsReachable() {
+    if (!B.answer) return true;
+    const m = reachStats();
+    const need = new Set([String(B.answer).trim().toLowerCase(), ...(B.choices || []).map((w) => String(w).trim().toLowerCase())].filter(Boolean));
+    const found = new Set();
+    each((b, r, c) => {
+      if (!b.word) return;
+      const k = String(b.word).trim().toLowerCase();
+      if (!need.has(k)) return;
+      if (isHittable(cellStat(m, r, c))) found.add(k);
+    });
+    for (const k of need) if (!found.has(k)) return false;
+    return true;
   }
   function setChoices(answer, wrong, copies = 1) {
     wrong = uniqChoiceWords(answer, wrong);
-    let guard = 0;
-    while ((count() < B.cols + 2 || targets(1).length < wrong.length + copies + 1) && lowestRow() + 2 < B.maxR && guard++ < 3) insertRow();
     B.answer = answer;
     clearAllWords();
     const words = []; for (let i = 0; i < copies; i++) words.push(answer); words.push(...wrong);
-    let ex = targets(4).filter((e) => !e.b.shot);
-    if (ex.length < words.length) ex = targets(1).filter((e) => !e.b.shot);
-    if (ex.length < 1) ex = exposed().filter((e) => !e.b.shot);
-    // best cells first: most aim angles, then lower on the board (larger r)
-    ex = ex.slice().sort((a, b) => ((b.n || 0) - (a.n || 0)) || (b.r - a.r) || (Math.random() - 0.5));
+    // 1.1.7: only cells a real shot can hold a line on. Do not skip "shot" balls —
+    // stuck balls on the bottom row were being skipped, so words were parked a row
+    // higher and ended up enclosed. Do not fall back to graph-exposed cells.
+    // Prefer opening the front of the grid over adding more packed rows (30-round levels).
+    let guard = 0, ex = openWordLanes(words.length);
+    while (ex.length < words.length && guard++ < 4) {
+      if (lowestRow() + 2 < B.maxR) insertRow();
+      ex = openWordLanes(words.length);
+    }
     if (!ex.length) return false;
-    const picked = [ex[0]]; // reserve the most reachable cell for the answer
+    const picked = [ex[0]];
     const adj = (e) => picked.some((p) => nbrs(p.r, p.c).some(([r, c]) => r === e.r && c === e.c));
     const rest = ex.slice(1);
     for (const strict of [true, false]) for (const e of rest) {
@@ -136,57 +217,91 @@ export function createBoard(canvas, IMG, hooks) {
       if (picked.includes(e) || (strict && adj(e))) continue;
       picked.push(e);
     }
-    // answer always on picked[0]; distractors fill the rest (never shuffle the answer onto a worse cell)
     picked[0].b.word = answer; picked[0].b.flip = B.t;
     for (let i = 1; i < picked.length && i < words.length; i++) { picked[i].b.word = words[i]; picked[i].b.flip = B.t; }
     B.choices = words;
     if (Math.random() < 0.5) { const a = answerCells()[0]; if (a) { const nc = nbrs(a.r, a.c).map(([r, c]) => B.grid[r][c]).filter(Boolean).map((b) => b.color); if (nc.length) B.loaded = nc[Math.floor(Math.random() * nc.length)]; } }
-    ensureAnswerReachable();
-    return answerReachable() && !hasDuplicateWords();
+    ensureAllWordsReachable();
+    return answerReachable() && wordsReachable() && !hasDuplicateWords();
   }
   function estW(word) {
     const d = D(); ctx.font = `600 ${d * B.L.wordFs}px Fredoka, Heebo, sans-serif`;
     return Math.min(d * B.L.labelMax, Math.max(d * 0.86, ctx.measureText(String(word)).width + d * 0.2));
   }
   function answerCells() { const o = []; each((b, r, c) => { if (b.word && sameWord(b.word, B.answer)) o.push({ r, c, b }); }); return o; }
-  function ensureAnswerVisible() { return ensureAnswerReachable(); }
-  /* If the correct bubble is blocked (or a duplicate appeared), move it to a cell with a clear line of fire, including wall bounces. Never copy the answer onto a second bubble. */
-  function ensureAnswerReachable() {
-    if (!B.answer) return false;
-    // drop extra copies of any word (keep the first, prefer a reachable answer)
+  function ensureAnswerVisible() { return ensureAllWordsReachable(); }
+  function ensureAnswerReachable() { return ensureAllWordsReachable(); }
+  function dedupeWords(stats) {
     const seen = new Map();
     const inv = wordInventory();
-    const m0 = reach();
     inv.sort((a, b) => {
       const ar = sameWord(a.word, B.answer) ? 0 : 1, br = sameWord(b.word, B.answer) ? 0 : 1;
       if (ar !== br) return ar - br;
-      return (m0.get(b.r * 64 + b.c) || 0) - (m0.get(a.r * 64 + a.c) || 0);
+      return destScore({ span: cellStat(stats, b.r, b.c).span, n: cellStat(stats, b.r, b.c).n, r: b.r }) -
+             destScore({ span: cellStat(stats, a.r, a.c).span, n: cellStat(stats, a.r, a.c).n, r: a.r });
     });
     for (const x of inv) {
       const k = String(x.word).trim().toLowerCase();
       if (seen.has(k)) B.grid[x.r][x.c].word = null;
       else seen.set(k, x);
     }
-    if (answerReachable()) return true;
-    let dests = targets(1).filter((e) => !e.b.shot);
-    if (!dests.length) dests = exposed().filter((e) => !e.b.shot);
-    if (!dests.length) return false;
-    dests.sort((a, b) => ((b.n || 0) - (a.n || 0)) || (b.r - a.r));
-    // do not overwrite a different word if we can use a blank reachable cell
-    dests.sort((a, b) => (Number(!!a.b.word) - Number(!!b.b.word)) || ((b.n || 0) - (a.n || 0)) || (b.r - a.r));
-    const dest = dests[0];
-    const olds = answerCells();
-    const tmp = dest.b.word && !sameWord(dest.b.word, B.answer) ? dest.b.word : null;
-    dest.b.word = B.answer; dest.b.flip = B.t;
-    if (olds.length) {
-      let placedTmp = false;
-      for (const o of olds) {
-        if (o.r === dest.r && o.c === dest.c) continue;
-        if (tmp && !placedTmp) { o.b.word = tmp; placedTmp = true; }
-        else o.b.word = null;
+  }
+  /* Move any choice word that is no longer in a hittable window onto the best open hittable bubble.
+     Called after generation and after the grid changes (drop row, a stuck ball, pops). */
+  function ensureAllWordsReachable() {
+    if (!B.answer) return false;
+    let stats = reachStats();
+    dedupeWords(stats);
+    const need = [];
+    const seen = new Set();
+    const addNeed = (w) => {
+      const k = String(w || "").trim().toLowerCase();
+      if (!k || seen.has(k)) return;
+      seen.add(k); need.push(w);
+    };
+    addNeed(B.answer);
+    (B.choices || []).forEach(addNeed);
+    // locate each needed word; if missing, we will (re)place it
+    function locate(word) {
+      let found = null;
+      each((b, r, c) => { if (b.word && sameWord(b.word, word)) found = { r, c, b, word }; });
+      return found;
+    }
+    const taken = new Set();
+    const occupy = (r, c) => taken.add(r * 64 + c);
+    need.forEach((w) => {
+      const loc = locate(w);
+      if (loc && isHittable(cellStat(stats, loc.r, loc.c))) occupy(loc.r, loc.c);
+    });
+    const missing = need.filter((w) => {
+      const loc = locate(w);
+      return !(loc && isHittable(cellStat(stats, loc.r, loc.c)));
+    }).length;
+    if (missing) openWordLanes(need.length);
+    stats = reachStats();
+    need.forEach((w) => {
+      const loc = locate(w);
+      if (loc && isHittable(cellStat(stats, loc.r, loc.c))) occupy(loc.r, loc.c);
+    });
+    let dests = sortDests(targets().filter((e) => !taken.has(e.r * 64 + e.c)));
+    for (const word of need) {
+      const loc = locate(word);
+      if (loc && isHittable(cellStat(stats, loc.r, loc.c))) continue;
+      // prefer a cell that does not already carry another choice word
+      let dest = dests.find((e) => !e.b.word || (B.filler && e.b.word && !need.some((w) => sameWord(e.b.word, w))));
+      if (!dest) dest = dests[0];
+      if (!dest) break;
+      dests = dests.filter((e) => e !== dest);
+      occupy(dest.r, dest.c);
+      const tmp = dest.b.word && !need.some((w) => sameWord(dest.b.word, w)) ? dest.b.word : (dest.b.word && !sameWord(dest.b.word, word) ? dest.b.word : null);
+      dest.b.word = word; dest.b.flip = B.t;
+      if (loc && !(loc.r === dest.r && loc.c === dest.c)) {
+        loc.b.word = tmp && !sameWord(tmp, word) ? tmp : null;
       }
     }
-    return answerReachable();
+    stats = reachStats();
+    dedupeWords(stats);
+    return answerReachable() && wordsReachable();
   }
 
   /* ---------- flight ---------- */
@@ -430,7 +545,7 @@ export function createBoard(canvas, IMG, hooks) {
   }
   function floatText(x, y, txt, c, fs) { B.texts.push({ x, y, txt, t: B.t, c, fs }); }
   Object.assign(B, { layout, reset, setChoices, aimAt, fire, swap, step, draw, insertRow: addDropRow, canDrop: () => lowestRow() + 2 < B.maxR, danger, flashHint, floatText, exposed, reach, answerCells, pos, trace, count, clampAim, pivot,
-    ensureAnswerReachable, answerReachable, wordInventory, hasDuplicateWords, targets,
+    ensureAnswerReachable, ensureAllWordsReachable, answerReachable, wordsReachable, wordInventory, hasDuplicateWords, targets, hittableDests, reachStats, MIN_HIT_SPAN,
     get idle() { return !B.busy && !B.shot; } });
   return B;
 }

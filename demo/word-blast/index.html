@@ -5,7 +5,7 @@
 /* If this HTML is a stale cached copy, reload once with a unique query so the phone gets the live version.
    GitHub Pages caches HTML for 10 minutes; iPhone Safari can keep an older footer after a deploy. */
 (function(){
-  var V="1.1.6";
+  var V="1.1.7";
   try {
     if (/[?&]engbust=/.test(location.search)) return;
     fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():"";}).then(function(t){
@@ -32,7 +32,7 @@
 <link rel="stylesheet" href="css/blast.css?v=1.1">
 <link rel="stylesheet" href="css/room.css?v=1.1">
 <script src="../js/englishia-lang.js?v=1.1" data-nomount></script>
-<script src="../js/bug-report.js?v=1.5" data-game="word-blast" data-version="1.1.6"></script>
+<script src="../js/bug-report.js?v=1.5" data-game="word-blast" data-version="1.1.7"></script>
 <script src="../js/login-gate.js?v=1.1.4" data-game="word-blast"></script>
 <script src="../js/teacher-role.js?v=1.4.10" data-game="word-blast"></script>
 </head>
@@ -43,7 +43,7 @@
 <script src="../word-detective/lib/qrcode.js"></script>
 <script src="js/net.js?v=1.1.5"></script>
 <script src="../word-detective/js/data.js?v=1.4"></script>
-<script type="module" src="js/app.js?v=1.1.6"></script>
+<script type="module" src="js/app.js?v=1.1.7"></script>
 <script>
 /* Englishia account (one login for all games). Guests can play without it. */
 (function(){var s=document.createElement("script");s.src="../js/englishia-auth.js?v=12.14-wb1.1";
