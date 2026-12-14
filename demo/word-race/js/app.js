@@ -4,7 +4,7 @@
    © 2026 Amir · Englishia · All rights reserved */
 import { LEVELS, levelOf, AGES, QTYPES, buildRace, publicQ, localize } from "./questions.js";
 
-const VERSION = "1.0.16", GAME_ID = "word-race", MAX_PLAYERS = 30;
+const VERSION = "1.0.17", GAME_ID = "word-race", MAX_PLAYERS = 30;
 (function(){ if (document.getElementById("eng-exit-style")) return; const s=document.createElement("style"); s.id="eng-exit-style"; s.textContent=".iconbtn.exitbtn,.exitbtn{display:inline-flex;align-items:center;gap:8px;width:auto;padding:0 14px;min-width:48px;font-weight:800;white-space:nowrap}"; document.head.appendChild(s); })();
 const DEMO = /\/demo\//.test(location.pathname);
 /* absolute (from this script's own URL) so the address bar can show /word-race/ without moving the Englishia link */
@@ -554,7 +554,7 @@ function lobbyScreen() {
     QRSVG = qr;
     const digits = code.split("").map((c, i) => (i === 3 ? "<i></i>" : "") + `<span>${c}</span>`).join("");
     const present = H.mode === "present";
-    stage.innerHTML = `<section class="scr on" id="s-lobby"><style>#s-lobby .leavebtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:12px auto 0;min-height:52px;font-weight:800;max-width:640px}.d #s-lobby .leavebtn{position:absolute;right:32px;bottom:30px;width:auto;min-width:300px;height:104px;margin:0;z-index:7;max-width:none}.m #s-lobby .leavebtn{position:absolute;left:14px;right:14px;width:auto;bottom:96px;margin:0;z-index:7;max-width:none}</style>${LOW ? "" : clouds([[560, 40, 160, 0.7], [1120, 620, 150, 0.5]])}
+    stage.innerHTML = `<section class="scr on" id="s-lobby"><style>#s-lobby .leavebtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:12px auto 0;min-height:52px;font-weight:800;max-width:640px}.d #s-lobby .leavebtn{position:static;align-self:flex-end;width:auto;min-width:260px;height:64px;min-height:64px;margin:auto 0 0;font-size:24px;border-radius:20px;z-index:7;max-width:100%}.d #s-lobby .joincard{display:flex;flex-direction:column;overflow:auto;bottom:30px}.d #s-lobby .joincard>*{flex-shrink:0}.d #s-lobby .qr{flex-shrink:1;min-height:0;margin-top:clamp(8px,2.2vh,22px)}.d #s-lobby .qrbox{width:auto;height:100%;max-height:224px;aspect-ratio:1/1;max-width:224px}.m #s-lobby .leavebtn{position:absolute;left:14px;right:14px;width:auto;bottom:96px;margin:0;z-index:7;max-width:none}</style>${LOW ? "" : clouds([[560, 40, 160, 0.7], [1120, 620, 150, 0.5]])}
       <div class="topbar"><div class="tb-r"><button class="iconbtn" id="bBack" aria-label="חזרה">${ico(BACK, 30, 3)}</button>${MOBILE ? "" : logo(46, 7, 5)}
         <span class="hud" style="font-size:${MOBILE ? 16 : 20}px">${present ? ico("projector", 22, 2.6, "#ff4f8b") + "<span>מצב הצגה</span>" : ico("globe", 22, 2.6, "#2f7bff") + "<span>חדר אונליין</span>"}</span>${netBadge()}${musicBtn()}${MOBILE ? `<button class="iconbtn" id="bEditSet" aria-label="שינוי הגדרות" title="שינוי הגדרות">${ico("sliders", 24, 2.6)}</button>` : ""}</div>
         ${MOBILE ? "" : `<button class="hud hudedit" id="bEditSet" style="font-size:20px" aria-label="שינוי הגדרות" title="שינוי הגדרות">${ico("gauge", 22, 2.6, "#ff9a1f")}<span>${setSummary(H.set)}</span><span class="hudedit-i">${ico("pen", 18, 2.8, "#fff")}</span></button>`}</div>
@@ -571,6 +571,7 @@ function lobbyScreen() {
       <button type="button" class="btn leavebtn" id="bLeaveRoom">${ico("log-out", 28, 2.8)}<span>יציאה מהחדר</span></button>
     </section>`;
     if (MOBILE) $(".plcard").style.top = ($(".joincard").offsetHeight + 96) + "px";
+    if (!MOBILE) $(".joincard").appendChild($("#bLeaveRoom"));   // 1.0.17: desktop leave button lives at the bottom of the join card, below the QR, never on top of it
     $("#bBack").onclick = () => { if (!H.players.size || confirm(T_("לסגור את החדר?"))) homeScreen(); };
     $("#bStart").onclick = () => { SFX.go(); hostStart(); };
     $("#bLeaveRoom").onclick = () => { SFX.tap && SFX.tap(); if (!H.players.size) homeScreen(); else openExit(); };
