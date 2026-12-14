@@ -1,8 +1,8 @@
-/* Memory Game (זיכרון באנגלית) 1.0.1 - Englishia demo. Pairs of cards: word + Hebrew meaning, synonyms, opposites, definitions. */
+/* Memory Game (זיכרון באנגלית) 1.0.2 - Englishia demo. Pairs of cards: word + Hebrew meaning, synonyms, opposites, definitions. */
 (function () {
 "use strict";
-var VERSION = "1.0.1";
-var COLORS = ["#ff4f4f", "#2f7bff", "#22b573", "#ff9a1f", "#8b5cf6", "#14b8c9", "#ff4f8b", "#7a5c1e"];
+var VERSION = "1.0.2";
+var COLORS = ["#EF4E5E", "#3B7DEB", "#1FAE74", "#F08A24", "#8B5CF6", "#14B8C9", "#E5487D", "#8A6A3B"];
 var MAXP = Infinity; /* no fixed player limit (1.0.1) */
 /* Card numbers on the backs (presentation on the board). Future phone modes set this to false. */
 var CARD_NUMBERS = { class: true, solo: false };
@@ -32,7 +32,7 @@ function poolOf(type, level) {
 }
 function typeAvailable(type) { return poolOf(type, "easy").length >= 6; }
 function renderTypes() {
-  $("#oType").innerHTML = ["tr", "pic", "syn", "ant", "def"].filter(function (k) { return k !== "pic" || PICTURE_MODE_ENABLED; }).map(function (k) { var ok = typeAvailable(k); return '<button class="opt" data-v="' + k + '"' + (ok ? "" : " disabled") + '>' + TYPES[k].label + '<small>' + (ok ? TYPES[k].desc : "בקרוב") + '</small></button>'; }).join("");
+  $("#oType").innerHTML = ["tr", "pic", "syn", "ant", "def"].filter(function (k) { return k !== "pic" || PICTURE_MODE_ENABLED; }).map(function (k) { var ok = typeAvailable(k); return '<button class="chip" data-v="' + k + '"' + (ok ? "" : " disabled") + '><span class="box">' + IC.check + '</span><span>' + TYPES[k].label + '</span></button>'; }).join("");
 }
 var LV = {
   easy:   { label: "קל",     pairs: 6,  desc: "6 זוגות",           quota: { tr: 6 } },
@@ -78,48 +78,66 @@ var S = {
   t0: 0, elapsed: 0, tick: null, over: false, started: false
 };
 var app = $("#app");
+var IC = {
+  back: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M13 5l7 7-7 7"/></svg>',
+  sound: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>',
+  mute: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/></svg>',
+  restart: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>',
+  add: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-3.6 3.1-6 7-6 1.2 0 2.3.2 3.3.7"/><path d="M18 14v7M14.5 17.5h7"/></svg>',
+  remove: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-3.6 3.1-6 7-6 1.2 0 2.3.2 3.3.7"/><path d="M15 17.5h6"/></svg>',
+  x: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  check: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
+};
+var LOGO = '<img class="logo" src="assets/v2/logo.svg" alt="זיכרון באנגלית">';
 
 function build() {
   app.innerHTML =
-    '<section id="setup" class="screen"><div class="setwrap">' +
-    '<div style="text-align:start"><a class="pill" href="../" id="bBackS"><span class="fred" translate="no">Englishia</span><span>חזרה לאינגלישיה</span></a></div>' +
-    '<h1>זיכרון באנגלית</h1><p class="sub">מוצאים זוגות: מילה ותרגום, מילים נרדפות, הפכים והגדרות</p>' +
-    '<div class="setrow"><h2>איך משחקים?</h2><div class="opts" id="oMode">' +
-    '<button class="opt" data-v="class">הצגה על הלוח<small>1 עד 8 קבוצות, תור אחרי תור</small></button>' +
-    '<button class="opt" data-v="solo">שחקן יחיד<small>לבד, עם ספירת צעדים וזמן</small></button></div></div>' +
-    '<div class="setrow"><h2>סוגי זוגות <small style="font-weight:600;font-size:.7em">(אפשר לבחור כמה)</small></h2><div class="opts types" id="oType"></div><p class="tnote" id="tNote"></p></div>' +
-    '<div class="setrow"><h2>רמה</h2><div class="opts" id="oLevel"></div></div>' +
-    '<div class="setrow" id="rowPlayers"><h2>קבוצות או שחקנים <span id="pCount"></span></h2>' +
-    '<div class="addrow"><input id="newName" maxlength="18" placeholder="שם קבוצה או שחקן (אפשר להשאיר ריק)" aria-label="שם קבוצה או שחקן"><button class="btn sec addb" id="bAddP">הוספה</button></div>' +
-    '<div class="plist" id="setupList"></div></div>' +
-    '<div class="setrow"><label class="chk"><input type="checkbox" id="cTimer"><span>להציג שעון בזמן המשחק</span></label></div>' +
-    '<div class="startrow"><button class="btn" id="bStart">התחלת משחק</button></div>' +
-    '</div></section>' +
+    '<section id="setup" class="screen"><div class="setwrap"><div class="panel setpanel">' +
+    '<div class="sethead"><a class="btn btn-soft" href="../" id="bBackS">' + IC.back + '<span>חזרה לאינגלישיה</span></a>' + LOGO + '</div>' +
+    '<div class="setgrid"><div class="setmain">' +
+    '<div class="sec"><h2 class="h2"><span class="n">1</span>איך משחקים?</h2><div class="opts modes" id="oMode">' +
+    '<button class="opt" data-v="class"><b>הצגה על הלוח</b><small>קבוצות, תור אחרי תור</small></button>' +
+    '<button class="opt" data-v="solo"><b>שחקן יחיד</b><small>לבד, עם ספירת צעדים וזמן</small></button></div></div>' +
+    '<div class="sec"><h2 class="h2"><span class="n">2</span>רמה</h2><div class="opts levels" id="oLevel"></div></div>' +
+    '<div class="sec"><h2 class="h2"><span class="n">3</span>סוגי זוגות <small class="multi">(אפשר לבחור כמה)</small></h2><div class="opts types" id="oType"></div><p class="tnote" id="tNote"></p></div>' +
+    '<div class="sec timersec"><label class="chk"><input type="checkbox" id="cTimer"><span class="sw"></span><span>להציג שעון בזמן המשחק</span></label></div>' +
+    '</div>' +
+    '<aside class="setside" id="rowPlayers"><h2 class="h2"><span class="n" id="pCount">2</span>קבוצות ושחקנים</h2>' +
+    '<div class="plist" id="setupList"></div>' +
+    '<div class="addrow"><input id="newName" maxlength="18" placeholder="שם קבוצה או שחקן" aria-label="שם קבוצה או שחקן"><button class="btn btn-soft addb" id="bAddP">' + IC.add + '<span>הוספה</span></button></div>' +
+    '<p class="sidehint">אפשר להשאיר את השם ריק, ואז יינתן שם אוטומטי. אין הגבלה על מספר הקבוצות.</p>' +
+    '<button class="btn btn-primary btn-xl" id="bStart"><span>התחלת משחק</span>' + IC.back + '</button>' +
+    '</aside>' +
+    '<div class="startsolo"><button class="btn btn-primary btn-xl" id="bStartSolo"><span>התחלת משחק</span>' + IC.back + '</button></div>' +
+    '</div></div></div></section>' +
 
     '<section id="game" class="screen">' +
-    '<div class="top"><div class="tA"><a class="pill" href="../" id="bBack"><span class="fred" translate="no">Englishia</span><span class="bk">חזרה</span></a>' +
-    '<span class="ttl">זיכרון באנגלית</span>' +
-    '<div class="lv" id="lvBtns"></div></div><div class="tB">' +
-    '<button class="pill" id="bPlayers">קבוצות</button>' +
-    '<button class="pill" id="bTimer">שעון</button>' +
-    '<button class="pill" id="bMute">צליל</button>' +
-    '<button class="pill" id="bNew">משחק חדש</button>' +
-    '<button class="pill" id="bMenu">תפריט</button></div></div>' +
-    '<div class="stats"><span class="stat">צעדים: <b id="sMoves">0</b></span><span class="stat">זוגות: <b id="sPairs">0</b></span>' +
-    '<span class="stat" id="stTime">זמן: <b id="sTime">0:00</b></span><span class="stat" id="stBest">שיא: <b id="sBest">-</b></span>' +
-    '<span class="goal" id="goal"></span></div>' +
-    '<div class="score" id="score"></div>' +
+    '<div class="top topbar"><div class="tb-logo">' + LOGO + '</div>' +
+    '<div class="stats counters"><div class="counter"><span>צעדים</span><b id="sMoves">0</b></div><div class="counter"><span>זוגות</span><b><span id="sPairs">0</span></b></div>' +
+    '<div class="counter" id="stTime"><span>זמן</span><b id="sTime">0:00</b></div><div class="counter" id="stBest"><span>שיא</span><b id="sBest">-</b></div></div>' +
+    '<div class="controls">' +
+    '<button class="btn btn-soft" id="bMenu">' + IC.back + '<span>חזרה</span></button>' +
+    '<button class="btn btn-soft btn-round" id="bMute" aria-label="צליל"></button>' +
+    '<button class="btn btn-primary" id="bNew">' + IC.restart + '<span>משחק חדש</span></button>' +
+    '<div class="lv" id="lvBtns"></div>' +
+    '<button class="btn btn-soft" id="bPlayers">קבוצות</button>' +
+    '<button class="btn btn-soft" id="bTimer">שעון</button>' +
+    '<a class="btn btn-soft engback" href="../" id="bBack"><span translate="no">Englishia</span></a>' +
+    '</div></div>' +
+    '<p class="goal" id="goal"></p>' +
+    '<div class="score scoreboard" id="score"></div>' +
     '<div id="boardWrap"><div id="board"></div></div>' +
     '<div class="foot">© 2026 Amir · Englishia · All rights reserved · Memory Game Demo version ' + VERSION + '<br>© 2026 אמיר · אינגלישיה · כל הזכויות שמורות · גרסת דמו ' + VERSION + '</div>' +
     '</section>' +
     '<div class="ov" id="ov"><div class="dlg" id="dlg"></div></div>';
-  $("#oLevel").innerHTML = ["easy", "medium", "hard"].map(function (k) { return '<button class="opt" data-v="' + k + '">' + LV[k].label + '<small>' + LV[k].desc + '</small></button>'; }).join("");
+  $("#oLevel").innerHTML = ["easy", "medium", "hard"].map(function (k) { return '<button class="opt" data-v="' + k + '"><b>' + LV[k].label + '</b><small>' + LV[k].desc + '</small></button>'; }).join("");
   renderTypes();
   $("#lvBtns").innerHTML = ["easy", "medium", "hard"].map(function (k) { return '<button class="pill" data-v="' + k + '">' + LV[k].label + '</button>'; }).join("");
 }
 
 /* ---------- setup screen ---------- */
 function renderSetup() {
+  document.querySelectorAll(".setpanel").forEach(function (e) { e.classList.toggle("solo-mode", S.mode !== "class"); });
   [].forEach.call($("#oMode").children, function (b) { b.classList.toggle("on", b.dataset.v === S.mode); });
   [].forEach.call($("#oLevel").children, function (b) { b.classList.toggle("on", b.dataset.v === S.level); });
   [].forEach.call($("#oType").children, function (b) { b.classList.toggle("on", S.ptypes.indexOf(b.dataset.v) >= 0); b.setAttribute("aria-pressed", S.ptypes.indexOf(b.dataset.v) >= 0 ? "true" : "false"); });
@@ -130,9 +148,10 @@ function renderSetup() {
   renderSetupList();
 }
 function renderSetupList() {
-  $("#pCount").textContent = "(" + S.setup.length + ")";
+  $("#pCount").textContent = S.setup.length;
   $("#setupList").innerHTML = S.setup.map(function (p, i) {
-    return '<div class="pchip" style="--pc:' + p.color + '"><span class="dot"></span><input data-id="' + p.id + '" maxlength="18" value="' + esc(p.name) + '" aria-label="שם"><button class="x" data-id="' + p.id + '" aria-label="הסרת ' + esc(p.name) + '"' + (S.setup.length < 2 ? " disabled" : "") + '><svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg></button></div>';
+    return '<div class="prow" style="--pc:' + p.color + '"><button class="x rm" data-id="' + p.id + '" aria-label="הסרת ' + esc(p.name) + '" title="הסרה"' + (S.setup.length < 2 ? " disabled" : "") + '>' + IC.remove + '</button>' +
+      '<input data-id="' + p.id + '" maxlength="18" value="' + esc(p.name) + '" aria-label="שם"><span class="num-dot">' + (i + 1) + '</span></div>';
   }).join("");
 }
 function pickColor(list) {
@@ -215,7 +234,7 @@ function renderBoard() {
   S.cards.forEach(function (c, i) {
     var el = document.createElement("button");
     el.className = "card"; el.dataset.i = i; el.setAttribute("aria-label", "קלף " + (i + 1));
-    el.innerHTML = '<span class="inner"><span class="side back"><span class="qm">?</span>' + (CARD_NUMBERS[S.mode] ? '<span class="num">' + (i + 1) + '</span>' : "") + '</span><span class="side front ' + c.lang + (c.pic ? " pic" : "") + '">' + (c.pic ? '<img class="pimg" src="assets/pictures/' + esc(c.pic) + '" alt="">' : '<span>' + esc(c.text) + '</span>') + (S.mixed ? '<span class="tag">' + TAG[c.type] + '</span>' : "") + '</span></span>' + (CARD_NUMBERS[S.mode] ? '<span class="cnum">' + (i + 1) + '</span>' : "");
+    el.innerHTML = '<span class="inner"><span class="side back">' + (CARD_NUMBERS[S.mode] ? '<span class="medal">' + (i + 1) + '</span>' : '<span class="qm">?</span>') + '</span><span class="side front ' + c.lang + (c.pic ? " pic" : "") + '">' + (c.pic ? '<img class="pimg" src="assets/pictures/' + esc(c.pic) + '" alt="">' : '<span class="word">' + esc(c.text) + '</span>') + (S.mixed ? '<span class="tag">' + TAG[c.type] + '</span>' : "") + '</span></span><span class="badge" aria-hidden="true">' + IC.check + '</span>' + (CARD_NUMBERS[S.mode] ? '<span class="cnum">' + (i + 1) + '</span>' : "");
     b.appendChild(el); c.el = el;
   });
 }
@@ -226,12 +245,13 @@ function renderChrome() {
   $("#bPlayers").textContent = "קבוצות";
   $("#bTimer").classList.toggle("hide", !cls);
   $("#bTimer").classList.toggle("on", S.timer);
-  $("#bMute").textContent = muted ? "צליל כבוי" : "צליל";
-  $("#stTime").classList.toggle("hide", !(S.mode === "solo" || S.timer));
+  $("#bMute").innerHTML = muted ? IC.mute : IC.sound;
+  $("#bMute").classList.toggle("is-muted", muted);
+    $("#stTime").classList.toggle("hide", !(S.mode === "solo" || S.timer));
   $("#stBest").classList.toggle("hide", S.mode !== "solo");
   $("#score").classList.toggle("hide", !cls);
   $("#sMoves").textContent = S.moves;
-  $("#sPairs").textContent = S.matched + " / " + S.pairsTotal;
+  $("#sPairs").innerHTML = '<span class="ltr">' + S.matched + '<small> / ' + S.pairsTotal + "</small></span>";
   $("#sTime").textContent = fmt(S.elapsed);
   if (S.mode === "solo") { var b = getBest(S.level); $("#sBest").textContent = b ? b.moves + " צעדים, " + fmt(b.time) : "-"; }
   renderScore();
@@ -239,8 +259,9 @@ function renderChrome() {
 function renderScore() {
   if (S.mode !== "class") return;
   $("#score").innerHTML = S.players.map(function (p, i) {
-    return '<div class="chip' + (i === S.turn ? " now" : "") + '" style="--pc:' + p.color + '"><span class="dot"></span><span class="nm">' + esc(p.name) + '</span><span class="sc">' + p.score + '</span><span class="turn">התור</span>' +
-      (S.players.length > 1 ? '<button class="rx" data-id="' + p.id + '" aria-label="הסרת ' + esc(p.name) + '" title="הסרה"><svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg></button>' : "") + "</div>";
+    return '<div class="chip team' + (i === S.turn ? " now active" : "") + '" style="--pc:' + p.color + '"><span class="turn">התור שלכם</span>' +
+      (S.players.length > 1 ? '<button class="rx" data-id="' + p.id + '" aria-label="הסרת ' + esc(p.name) + '" title="הסרה">' + IC.x + '</button>' : "") +
+      '<span class="nm name">' + esc(p.name) + '</span><span class="dot"></span><span class="sc score-box">' + p.score + '</span></div>';
   }).join("");
   $("#score").classList.toggle("many", S.players.length > 4);
   $("#score").classList.toggle("lots", S.players.length > 8);
@@ -261,7 +282,7 @@ function flip(i) {
   if (a.pair === b.pair) {
     setTimeout(function () {
       var owner = S.mode === "class" ? S.players[S.turn] : null;
-      [a, b].forEach(function (x) { x.done = true; x.el.classList.add("done"); x.el.classList.remove("up"); if (owner) x.el.style.setProperty("--pc", owner.color); });
+      [a, b].forEach(function (x) { x.done = true; x.el.classList.add("done"); x.el.classList.remove("up"); if (owner) x.el.style.setProperty("--pc", owner.color); else x.el.classList.add("solo-found"); });
       S.matched++; if (owner) owner.score++;
       snd.match(); S.lock = false; renderChrome();
       if (S.matched === S.pairsTotal) finish();
@@ -284,26 +305,33 @@ function finish() {
 }
 function getBest(l) { try { return JSON.parse(localStorage.getItem("memgame.best." + l)); } catch (e) { return null; } }
 function showWin() {
-  var h;
+  var h = '<img class="trophy" src="assets/v2/trophy.svg" alt=""><h2>כל הכבוד!</h2>';
   if (S.mode === "class") {
     var sorted = S.players.slice().sort(function (a, b) { return b.score - a.score; });
     var top = sorted[0].score, winners = sorted.filter(function (p) { return p.score === top; });
-    h = "<h2>" + (winners.length === 1 ? "הזוכה: " + esc(winners[0].name) : "תיקו!") + "</h2>" +
-      (winners.length > 1 ? "<p>" + winners.map(function (p) { return esc(p.name); }).join(" ו") + "</p>" : "") +
-      '<ul class="res">' + sorted.map(function (p) { return '<li class="' + (p.score === top ? "top" : "") + '" style="--pc:' + p.color + '"><span class="dot"></span>' + esc(p.name) + '<span class="sc">' + p.score + ' זוגות</span></li>'; }).join("") + "</ul>";
+    var max = Math.max(1, top);
+    h += '<p class="wsub">מצאתם את כל ' + S.pairsTotal + ' הזוגות</p>' +
+      '<div class="wpill" style="--pc:' + winners[0].color + '">' + (winners.length === 1 ? "הזוכה: " + esc(winners[0].name) : "תיקו: " + winners.map(function (p) { return esc(p.name); }).join(" ו")) + "</div>" +
+      '<ul class="res">' + sorted.map(function (p, i) {
+        return '<li class="' + (p.score === top ? "top" : "") + '" style="--pc:' + p.color + '"><span class="rk">' + (i + 1) + '</span><span class="dot"></span><span class="rn">' + esc(p.name) + '</span>' +
+          '<span class="bar"><i style="width:' + Math.round(p.score / max * 100) + '%"></i></span><span class="sc">' + p.score + ' זוגות</span></li>';
+      }).join("") + "</ul>";
   } else {
     var best = getBest(S.level), rec = !best || S.moves < best.moves || (S.moves === best.moves && S.elapsed < best.time);
     if (rec) { try { localStorage.setItem("memgame.best." + S.level, JSON.stringify({ moves: S.moves, time: S.elapsed })); } catch (e) {} }
-    h = "<h2>כל הכבוד! מצאתם את כל הזוגות</h2><p>" + S.moves + " צעדים, זמן " + fmt(S.elapsed) + "</p>" +
+    h += '<p class="wsub">מצאתם את כל ' + S.pairsTotal + ' הזוגות</p>' +
+      "<p>" + S.moves + " צעדים, זמן " + fmt(S.elapsed) + "</p>" +
       "<p>" + (rec ? "שיא חדש ברמה " + LV[S.level].label + "!" : "השיא שלכם ברמה " + LV[S.level].label + ": " + best.moves + " צעדים, " + fmt(best.time)) + "</p>";
     renderChrome();
   }
-  h += '<div class="acts"><button class="btn" id="dAgain">משחק חדש</button><button class="btn sec" id="dMenu">תפריט</button></div>';
+  h += '<div class="wstats"><span class="counter"><span>צעדים</span><b>' + S.moves + '</b></span><span class="counter"><span>זמן</span><b>' + fmt(S.elapsed) + "</b></span></div>";
+  h += '<div class="acts"><button class="btn btn-primary" id="dAgain">' + IC.restart + '<span>משחק חדש</span></button><button class="btn btn-soft" id="dMenu"><span>תפריט</span></button></div>';
   dialog(h);
+  $("#dlg").classList.add("win");
   $("#dAgain").onclick = function () { startGame(); };
   $("#dMenu").onclick = toMenu;
 }
-function dialog(h) { $("#dlg").innerHTML = h; $("#ov").classList.add("on"); }
+function dialog(h) { $("#dlg").classList.remove("win"); $("#dlg").innerHTML = h; $("#ov").classList.add("on"); }
 function closeDlg() { $("#ov").classList.remove("on"); }
 function confirmDlg(text, yes) {
   dialog("<p>" + text + '</p><div class="acts"><button class="btn" id="dYes">כן, להמשיך</button><button class="btn sec" id="dNo">ביטול</button></div>');
@@ -367,42 +395,44 @@ function openPlayers() {
 /* ---------- layout: cards stay near-square or mildly landscape and fill the board area ---------- */
 function layout() {
   var wrap = $("#boardWrap"), n = S.cards.length; if (!wrap || !n || !wrap.clientWidth) return;
-  var W = wrap.clientWidth - 16, H = wrap.clientHeight - 16, gap = Math.max(8, Math.min(18, Math.round(Math.min(W, H) * 0.025)));
+  var W = wrap.clientWidth - 16, H = wrap.clientHeight - 16, gap = Math.max(8, Math.min(20, Math.round(Math.min(W, H) * 0.026)));
   /* Balanced, full grids (no partial row). Landscape screens: easy 4x3, medium 4x4, hard 6x4. Portrait screens: easy 3x4, medium 4x4, hard 4x6. */
   var PREF = { 12: { land: [4, 3], port: [3, 4] }, 16: { land: [4, 4], port: [4, 4] }, 20: { land: [5, 4], port: [4, 5] }, 24: { land: [6, 4], port: [4, 6] } };
-  function size(cols, rows) {
+  var AR = W >= H ? 1.58 : 1.25;   /* v2 cards are wide (about 287x181 at 1920x1080) */
+  function fit(cols, rows) {
     var w = (W - gap * (cols - 1)) / cols, h = (H - gap * (rows - 1)) / rows;
-    return Math.floor(Math.min(w, h));
+    if (w / h > AR) w = h * AR; else h = w / AR;
+    return { w: Math.floor(w), h: Math.floor(h) };
   }
-  var best = null, pref = PREF[n] && PREF[n][H > W ? "port" : "land"];
-  if (pref && pref[0] * pref[1] === n) { var ps = size(pref[0], pref[1]); if (ps >= 30) best = { cols: pref[0], rows: pref[1], s: ps }; }
+  var best = null, pref = PREF[n] && PREF[n][H > W ? "port" : "land"], c;
+  if (pref && pref[0] * pref[1] === n) { c = fit(pref[0], pref[1]); if (c.h >= 28) best = { cols: pref[0], rows: pref[1], w: c.w, h: c.h }; }
   if (!best) {
     for (var cols = 2; cols <= 8; cols++) {
       if (n % cols !== 0) continue;
-      var rows = n / cols, s = size(cols, rows);
-      if (s < 30) continue;
-      if (!best || s > best.s) best = { cols: cols, rows: rows, s: s };
+      var rows = n / cols; c = fit(cols, rows);
+      if (c.h < 28) continue;
+      if (!best || c.w * c.h > best.w * best.h) best = { cols: cols, rows: rows, w: c.w, h: c.h };
     }
   }
-  if (!best) best = { cols: 4, rows: Math.ceil(n / 4), s: 50 };
+  if (!best) best = { cols: 4, rows: Math.ceil(n / 4), w: 80, h: 52 };
   var b = $("#board");
   b.style.gap = gap + "px";
-  b.style.width = (best.cols * best.s + (best.cols - 1) * gap) + "px";
-  b.style.height = (best.rows * best.s + (best.rows - 1) * gap) + "px";
+  b.style.width = (best.cols * best.w + (best.cols - 1) * gap) + "px";
+  b.style.height = (best.rows * best.h + (best.rows - 1) * gap) + "px";
   b.dataset.cols = best.cols; b.dataset.rows = best.rows;
-  S.cards.forEach(function (c) {
-    var el = c.el; el.style.width = best.s + "px"; el.style.height = best.s + "px";
-    var L = c.text.length, area = best.s * best.s * 0.6, mw = Math.max.apply(null, c.text.split(/\s+/).map(function (x) { return x.length; }));
-    var fs = Math.min(best.s * 0.24, Math.sqrt(area / (L * 0.62 * 1.2)), best.s * 0.82 / (mw * (c.lang === 'he' ? 0.62 : 0.6)));
+  S.cards.forEach(function (card) {
+    var el = card.el; el.style.width = best.w + "px"; el.style.height = best.h + "px";
+    var L = card.text.length, cw = best.w, ch = best.h, area = cw * ch * 0.62, mw = Math.max.apply(null, card.text.split(/\s+/).map(function (x) { return x.length; }));
+    var fs = Math.min(ch * 0.34, cw * 0.2, Math.sqrt(area / (L * 0.6 * 1.15)), cw * 0.84 / (mw * (card.lang === 'he' ? 0.6 : 0.56)), 60 * Math.max(1, Math.min(cw / 287, 1.3)));
     el.querySelector(".front").style.fontSize = Math.max(10, Math.floor(fs)) + "px";
-    el.querySelector(".back").style.setProperty("--qfs", Math.floor(best.s * 0.42) + "px");
+    el.style.setProperty("--u", (Math.min(cw / 287, ch / 181)).toFixed(3));
   });
 }
 
 /* ---------- wiring ---------- */
 function wire() {
   $("#oMode").onclick = function (e) { var b = e.target.closest(".opt"); if (b) { S.mode = b.dataset.v; renderSetup(); } };
-  $("#oType").onclick = function (e) { var b = e.target.closest(".opt"); if (b && !b.disabled) { var k = b.dataset.v, at = S.ptypes.indexOf(k); if (at >= 0) { if (S.ptypes.length > 1) S.ptypes.splice(at, 1); } else S.ptypes.push(k); renderSetup(); } };
+  $("#oType").onclick = function (e) { var b = e.target.closest(".chip"); if (b && !b.disabled) { var k = b.dataset.v, at = S.ptypes.indexOf(k); if (at >= 0) { if (S.ptypes.length > 1) S.ptypes.splice(at, 1); } else S.ptypes.push(k); renderSetup(); } };
   $("#oLevel").onclick = function (e) { var b = e.target.closest(".opt"); if (b) { S.level = b.dataset.v; renderSetup(); } };
   function setupAdd() { var inp = $("#newName"); addSetupPlayer(inp.value); inp.value = ""; inp.focus(); }
   $("#bAddP").onclick = setupAdd;
@@ -416,6 +446,7 @@ function wire() {
     S.setup = S.setup.filter(function (x) { return x.id !== +b.dataset.id; }); renderSetupList();
   };
   $("#cTimer").onchange = function (e) { S.timer = e.target.checked; };
+  $("#bStartSolo").onclick = function () { startGame(); };
   $("#bStart").onclick = function () { if (S.mode === "class") newPlayersFromSetup(); startGame(); };
   $("#board").onclick = function (e) { var el = e.target.closest(".card"); if (el) flip(+el.dataset.i); };
   $("#score").onclick = function (e) { var b = e.target.closest(".rx"); if (b) confirmRemove(+b.dataset.id); };
