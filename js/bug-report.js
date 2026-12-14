@@ -9,7 +9,7 @@
   "use strict";
   if (global.EnglishiaBugReport && global.EnglishiaBugReport._v) return;
 
-  var VERSION = "1.5";
+  var VERSION = "1.5.2";
   var MAX_DESC = 300;
   var MAX_EDGE = 960;
   var MAX_DATA_URL = 700000;
@@ -512,7 +512,78 @@
   function sameOriginPath() {
     try { return location.pathname + location.search + location.hash; } catch (e) { return ""; }
   }
+  /* 1.5.1: the owner's bottom-right button (and the menu's report lists) open the reports page in an in-page overlay,
+     so a live classroom room is never left or reloaded. Closing the overlay returns to the same game state. */
+  var reportsOv = null, reportsPrevFocus = null;
+  function reportsCss() {
+    if ($("eng-br-reports-css")) return;
+    var st = document.createElement("style"); st.id = "eng-br-reports-css";
+    st.textContent = ""
+      + "#eng-br-reports{position:fixed;inset:0;z-index:2147483700;background:rgba(8,8,10,.66);display:flex;align-items:center;justify-content:center;"
+      + "padding:max(10px,env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) max(10px,env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px));"
+      + "font:18px/1.4 'Segoe UI','Noto Sans Hebrew',Arial,sans-serif;direction:rtl;box-sizing:border-box}"
+      + "#eng-br-reports *{box-sizing:border-box}"
+      + "#eng-br-reports .eng-br-reports-card{display:flex;flex-direction:column;width:min(1180px,100%);height:min(900px,100%);background:#fffaf0;border-radius:16px;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.5)}"
+      + "#eng-br-reports .eng-br-reports-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:#1c1612;color:#fff;flex:none}"
+      + "#eng-br-reports .eng-br-reports-head h2{margin:0;font-size:20px;color:#fff;-webkit-text-fill-color:#fff}"
+      + "#eng-br-reports .eng-br-reports-x{border:0;border-radius:10px;background:#ffd43b;color:#1c1612;font:700 17px/1 'Segoe UI',Arial,sans-serif;padding:10px 16px;cursor:pointer;min-height:40px}"
+      + "#eng-br-reports iframe{flex:1;width:100%;border:0;background:#fffaf0}";
+    (document.head || document.documentElement).appendChild(st);
+  }
+  function closeReportsOverlay() {
+    if (!reportsOv) return;
+    var ov = reportsOv; reportsOv = null;
+    if (ov.parentNode) ov.parentNode.removeChild(ov);
+    document.removeEventListener("keydown", reportsKey, true);
+    try { if (reportsPrevFocus && reportsPrevFocus.focus) reportsPrevFocus.focus({ preventScroll: true }); } catch (e) {}
+    reportsPrevFocus = null;
+  }
+  function reportsKey(e) { if (e.key === "Escape" && reportsOv) { e.preventDefault(); e.stopPropagation(); closeReportsOverlay(); } }
+  function openReportsOverlay(cat, reportId) {
+    return openPageOverlay("reports", cat, reportId);
+  }
+  /* 1.5.2: the same overlay can show the teacher page or the admin page (kind "teacher" / "admin"). */
+  function pageOverlayUrl(kind) {
+    var src = (script && script.src) ? script.src.replace(/[#?].*$/, "") : (scriptDir + "bug-report.js");
+    return new URL(kind === "teacher" ? "../teacher/" : "../admin/", src).href;
+  }
+  function openPageOverlay(kind, cat, reportId, pageUrl) {
+    try {
+      if (reportsOv) closeReportsOverlay();
+      reportsCss();
+      var isReports = !kind || kind === "reports";
+      var title = isReports ? "דיווחי תקלות" : (kind === "teacher" ? "דף המורה" : "ניהול");
+      var url = isReports ? adminBugsUrl() : (pageUrl || pageOverlayUrl(kind));
+      var q = ["embed=1"];
+      if (cat) q.push("cat=" + encodeURIComponent(cat));
+      if (reportId) q.push("id=" + encodeURIComponent(reportId));
+      var from = sameOriginPath();
+      if (from) q.push("from=" + encodeURIComponent(from));
+      if (isReports && localHost() && /[?&]engmock=1\b/.test(location.search)) q.push("mock=1");   /* local tests only: bugs.html mock data */
+      url += (url.indexOf("?") >= 0 ? "&" : "?") + q.join("&");
+      reportsPrevFocus = document.activeElement;
+      var ov = document.createElement("div");
+      ov.id = "eng-br-reports"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", title); ov.dir = "rtl"; ov.lang = "he";
+      ov.innerHTML = '<div class="eng-br-reports-card"><div class="eng-br-reports-head"><h2>' + title + '</h2>'
+        + '<button type="button" class="eng-br-reports-x">סגירה</button></div>'
+        + '<iframe title="' + title + '" src="' + url.replace(/"/g, "%22") + '"></iframe></div>';
+      ov.addEventListener("click", function (e) { if (e.target === ov) closeReportsOverlay(); });
+      ov.querySelector(".eng-br-reports-x").addEventListener("click", function () { closeReportsOverlay(); });
+      (document.body || document.documentElement).appendChild(ov);
+      reportsOv = ov;
+      document.addEventListener("keydown", reportsKey, true);
+      try { ov.querySelector(".eng-br-reports-x").focus({ preventScroll: true }); } catch (e) {}
+      return true;
+    } catch (e) { return false; }
+  }
+  try {
+    window.addEventListener("message", function (e) {
+      if (!reportsOv || e.origin !== location.origin) return;
+      if (e.data && e.data.type === "eng-reports-close") closeReportsOverlay();
+    });
+  } catch (e) {}
   function goToAdmin() {
+    if (openReportsOverlay()) return;
     try {
       var url = adminBugsUrl();
       var from = sameOriginPath();
@@ -1273,6 +1344,9 @@
     },
     placeButton: placeButton,
     adminBugsUrl: adminBugsUrl,
+    openReports: function (cat, reportId) { return openReportsOverlay(cat, reportId); },
+    openPage: function (kind, url) { return openPageOverlay(kind, null, null, url); },
+    closeReports: closeReportsOverlay,
     openCount: function () { return lastBugCount; },
     openBugCount: function () { return lastBugCount; },
     openTeacherCount: function () { return lastTeacherCount; },

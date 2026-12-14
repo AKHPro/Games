@@ -102,6 +102,22 @@
       "level": "בחירת גיל בהגדרות",
       "path": "games/sentence-sprint/",
       "thumbnail": "assets/thumbs/sentence-sprint.jpg"
+    },
+    {
+      "id": "memory-game",
+      "title": "Memory Game",
+      "subtitleHe": "זיכרון באנגלית",
+      "description": "A matching-pairs memory game for English vocabulary. Find a word and its Hebrew meaning, and at higher levels synonyms, opposites and word-definition pairs. Three levels. Projector mode for 1 to 4 teams taking turns, or solo play with moves, time and a personal best.",
+      "category": "Vocabulary",
+      "tags": [
+        "Words",
+        "Memory",
+        "Teams",
+        "Projector"
+      ],
+      "level": "קל, בינוני וקשה",
+      "path": "games/memory-game/",
+      "thumbnail": "assets/thumbs/memory-game.jpg"
     }
   ]
 }

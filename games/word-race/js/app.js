@@ -4,7 +4,7 @@
    © 2026 Amir · Englishia · All rights reserved */
 import { LEVELS, levelOf, AGES, QTYPES, buildRace, publicQ, localize } from "./questions.js";
 
-const VERSION = "1.0.13", GAME_ID = "word-race", MAX_PLAYERS = 30;
+const VERSION = "1.0.18", GAME_ID = "word-race", MAX_PLAYERS = 30;
 (function(){ if (document.getElementById("eng-exit-style")) return; const s=document.createElement("style"); s.id="eng-exit-style"; s.textContent=".iconbtn.exitbtn,.exitbtn{display:inline-flex;align-items:center;gap:8px;width:auto;padding:0 14px;min-width:48px;font-weight:800;white-space:nowrap}"; document.head.appendChild(s); })();
 const DEMO = /\/demo\//.test(location.pathname);
 /* absolute (from this script's own URL) so the address bar can show /word-race/ without moving the Englishia link */
@@ -370,11 +370,12 @@ const newCode = () => String(100000 + Math.floor(Math.random() * 900000));
 function createRoom(mode, set) {
   if (window.EnglishiaTeacher && !EnglishiaTeacher.canHost()) return;
   leaveAll();
-  H = { code: newCode(), mode, set, ph: "lobby", qs: [], qi: -1, t0: 0, dur: 0, phEnd: 0, players: new Map(), banned: new Set(), net: null, status: "", race: 0, lastN: 0 };
+  H = { code: newCode(), mode, set, ph: "lobby", qs: [], qi: -1, t0: 0, dur: 0, phEnd: 0, players: new Map(), banned: new Set(), net: null, status: "", race: 0, lastN: 0, presenter: true };
+  /* 1.0.14: the room creator is the host/presenter (teacher). It never joins the race as a player and never takes one of the 30 slots. */
   hostConnect();
   H.timer = setInterval(hostTick, 250);
   H.beat = setInterval(() => hostBroadcast(true), 2500);
-  if (mode === "online") characterScreen({ host: true }); else lobbyScreen();
+  if (mode === "online" && !H.presenter) characterScreen({ host: true }); else lobbyScreen();
 }
 function hostConnect() {
   try { H.net && H.net.close(); } catch (e) {}
@@ -537,7 +538,7 @@ function hostApplySettings(S) {
   toast(T_("ההגדרות נשמרו"));
 }
 function hostView() {
-  if (!H || H.mode === "online") { if (H && H.ph === "lobby" && VIEW.name === "lobby") renderLobbyPlayers(); return; }
+  if (!H || (H.mode === "online" && !H.presenter)) { if (H && H.ph === "lobby" && VIEW.name === "lobby") renderLobbyPlayers(); return; }
   if (H.ph === "lobby") { if (VIEW.name === "lobby") renderLobbyPlayers(); else if (!H.editing) lobbyScreen(); return; }
   if (H.ph === "end") { if (VIEW.name !== "podium") podiumScreen(H.lastState, null); return; }
   if (VIEW.name !== "race") raceScreen(H.lastState, true); else raceUpdate(H.lastState, true);
@@ -553,7 +554,7 @@ function lobbyScreen() {
     QRSVG = qr;
     const digits = code.split("").map((c, i) => (i === 3 ? "<i></i>" : "") + `<span>${c}</span>`).join("");
     const present = H.mode === "present";
-    stage.innerHTML = `<section class="scr on" id="s-lobby"><style>#s-lobby .leavebtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:12px auto 0;min-height:52px;font-weight:800;max-width:640px}.d #s-lobby .leavebtn{position:absolute;right:32px;bottom:30px;width:auto;min-width:300px;height:104px;margin:0;z-index:7;max-width:none}.m #s-lobby .leavebtn{position:absolute;left:14px;right:14px;width:auto;bottom:96px;margin:0;z-index:7;max-width:none}</style>${LOW ? "" : clouds([[560, 40, 160, 0.7], [1120, 620, 150, 0.5]])}
+    stage.innerHTML = `<section class="scr on" id="s-lobby"><style>#s-lobby .leavebtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:12px auto 0;min-height:52px;font-weight:800;max-width:640px}.d #s-lobby .leavebtn{position:static;align-self:flex-end;width:auto;min-width:260px;height:64px;min-height:64px;margin:auto 0 0;font-size:24px;border-radius:20px;z-index:7;max-width:100%}.d #s-lobby .joincard{display:flex;flex-direction:column;overflow:auto;bottom:30px}.d #s-lobby .joincard>*{flex-shrink:0}.d #s-lobby .qr{flex-shrink:1;min-height:0;margin-top:clamp(8px,2.2vh,22px)}.d #s-lobby .qrbox{width:auto;height:100%;max-height:224px;aspect-ratio:1/1;max-width:224px}.m #s-lobby .leavebtn{position:absolute;left:14px;right:14px;width:auto;bottom:96px;margin:0;z-index:7;max-width:none}</style>${LOW ? "" : clouds([[560, 40, 160, 0.7], [1120, 620, 150, 0.5]])}
       <div class="topbar"><div class="tb-r"><button class="iconbtn" id="bBack" aria-label="חזרה">${ico(BACK, 30, 3)}</button>${MOBILE ? "" : logo(46, 7, 5)}
         <span class="hud" style="font-size:${MOBILE ? 16 : 20}px">${present ? ico("projector", 22, 2.6, "#ff4f8b") + "<span>מצב הצגה</span>" : ico("globe", 22, 2.6, "#2f7bff") + "<span>חדר אונליין</span>"}</span>${netBadge()}${musicBtn()}${MOBILE ? `<button class="iconbtn" id="bEditSet" aria-label="שינוי הגדרות" title="שינוי הגדרות">${ico("sliders", 24, 2.6)}</button>` : ""}</div>
         ${MOBILE ? "" : `<button class="hud hudedit" id="bEditSet" style="font-size:20px" aria-label="שינוי הגדרות" title="שינוי הגדרות">${ico("gauge", 22, 2.6, "#ff9a1f")}<span>${setSummary(H.set)}</span><span class="hudedit-i">${ico("pen", 18, 2.8, "#fff")}</span></button>`}</div>
@@ -570,6 +571,7 @@ function lobbyScreen() {
       <button type="button" class="btn leavebtn" id="bLeaveRoom">${ico("log-out", 28, 2.8)}<span>יציאה מהחדר</span></button>
     </section>`;
     if (MOBILE) $(".plcard").style.top = ($(".joincard").offsetHeight + 96) + "px";
+    if (!MOBILE) $(".joincard").appendChild($("#bLeaveRoom"));   // 1.0.17: desktop leave button lives at the bottom of the join card, below the QR, never on top of it
     $("#bBack").onclick = () => { if (!H.players.size || confirm(T_("לסגור את החדר?"))) homeScreen(); };
     $("#bStart").onclick = () => { SFX.go(); hostStart(); };
     $("#bLeaveRoom").onclick = () => { SFX.tap && SFX.tap(); if (!H.players.size) homeScreen(); else openExit(); };
@@ -711,6 +713,8 @@ function connectPlayer() {
   PS.net = WRNet.join(code, CID, (m) => playerOnMsg(m, false), (k) => {
     if (k === "ready") { sendHello(); clearInterval(PS.helloT); PS.helloT = setInterval(() => { if (!PS.pid) sendHello(); }, 2000); }
     else if (k === "noroom") { if (!PS.pid) { LS.set("wr-join", null); joinScreen(code, T_("לא נמצא חדר עם הקוד הזה")); } }
+    else if (k === "noconn") { if (!PS.pid) banner("אין חיבור לשרת המירוץ. בדקו את הרשת או נסו אינטרנט סלולרי"); }
+    else if (k === "online") clearBanner();
     else if (k === "lost") reconnectSoon();
   });
   PS.lastMsg = now();
@@ -1469,7 +1473,7 @@ function musicState() {
   if (!musicActive() || document.visibilityState === "hidden") return null;
   const v = VIEW.name; let st = null;
   if (H) {
-    if (H.mode === "online" && ![...H.players.values()].some((p) => p.local)) return null;   // creator still picking a runner
+    if (H.mode === "online" && !H.presenter && ![...H.players.values()].some((p) => p.local)) return null;   // creator still picking a runner
     st = { ph: H.ph, race: H.race, qi: H.qi, n: H.set.n };
   } else if (PS.code && PS.pid && PS.st) st = { ph: PS.st.ph, race: PS.st.race, qi: PS.st.qi, n: PS.st.n };
   if (!st) return null;
@@ -1488,7 +1492,7 @@ function musicSync() {
   if (!kind) { if (MU.cur || MU.key) muStop(0.3); return; }
   if (kind === "race") { const f = (st.qi + 1) / Math.max(1, st.n); MU.tempo = st.qi + 1 >= st.n ? 1.25 : f >= 0.7 ? 1.12 : 1; } else MU.tempo = 1;
   if (!MU.gest || key === MU.key) return;
-  MU.base = H && H.mode === "present" ? 0.5 : 0.36;   // phones / creator devices a little softer than the projector
+  MU.base = H && (H.mode === "present" || H.presenter) ? 0.5 : 0.36;   // phones / creator devices a little softer than the projector
   muStart(kind, key);
 }
 ["pointerdown", "keydown", "touchend", "click"].forEach((ev) => document.addEventListener(ev, () => {

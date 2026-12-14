@@ -6,7 +6,7 @@
 */
 (function (global) {
   "use strict";
-  var VERSION = "1.4.10";
+  var VERSION = "1.4.12";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var TITLE = "מורה";
   var PROTECTED_RANK_UIDS = {
@@ -1967,6 +1967,7 @@
     if (act === "rename") { ev.preventDefault(); clickProfileAction("name"); return; }
     if (act === "password") { ev.preventDefault(); clickProfileAction("pass"); return; }
     if (act === "logout") { ev.preventDefault(); doLogout(); return; }
+    if (act === "teacher" || act === "admin") { if (openPageInOverlay(act, t.getAttribute("href"), ev)) return; }
     if (act === "bugs-list") { ev.preventDefault(); openBugsList(); return; }
     if (act === "bugs") { ev.preventDefault(); openBugsDialog(); return; }
     if (act === "teachers") { ev.preventDefault(); openTeacherRequestsList(); return; }
@@ -2933,9 +2934,33 @@
     if (reportId) q.push("id=" + encodeURIComponent(reportId));
     return base + (q.length ? ("?" + q.join("&")) : "");
   }
+  /* 1.4.12: report lists, the teacher page and the admin page open in the in-page overlay so a live room is never left.
+     If the overlay is not available the link keeps its normal behaviour. */
+  function openPageInOverlay(kind, href, ev) {
+    if (ev && (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button === 1)) return false;
+    var BR = global.EnglishiaBugReport;
+    if (!(BR && typeof BR.openPage === "function")) return false;
+    var ok = false;
+    try { ok = !!BR.openPage(kind, href || undefined); } catch (e) { ok = false; }
+    if (!ok) return false;
+    if (ev) ev.preventDefault();
+    closeLayer();
+    closeAuthModals();
+    return true;
+  }
+  document.addEventListener("click", function (ev) {
+    var a = ev.target && ev.target.closest && ev.target.closest("a.eng-tr-link");
+    if (!a) return;
+    openPageInOverlay("teacher", a.getAttribute("href"), ev);
+  });
+  function openReportsOverlayOrTab(cat, reportId) {
+    var BR = global.EnglishiaBugReport;
+    if (BR && typeof BR.openReports === "function") { try { if (BR.openReports(cat, reportId)) return; } catch (e) {} }
+    try { global.open(adminBugsUrl(cat, reportId), "_blank", "noopener"); } catch (e) {}
+  }
   function openTeacherRequestsList() {
     closeLayer();
-    location.href = adminBugsUrl("teachers");
+    openReportsOverlayOrTab("teachers");
   }
   function bugReportSrc() {
     var sel = document.querySelector("script[src*='bug-report.js']") || document.querySelector("script[src*='teacher-role.js']");
@@ -2968,7 +2993,7 @@
   function openBugsList(reportId) {
     closeLayer();
     closeAuthModals();
-    location.href = adminBugsUrl("bugs", reportId);
+    openReportsOverlayOrTab("bugs", reportId);
   }
   function openBugsDialog() {
     closeLayer();

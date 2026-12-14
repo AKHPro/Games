@@ -1,5 +1,5 @@
 "use strict";
-/* Englishia home v1.5 (official; same as demo home 1.4.7) (design: Imagina). Reads games.json (schema unchanged), renders the hero's featured
+/* Englishia home v1.5.1 (official; same as demo home 1.4.7) (design: Imagina). Reads games.json (schema unchanged), renders the hero's featured
    game and the "all games" cards, wires search, category chips, the mobile menu, the leaderboard buttons and the info dialog.
    Config: window.HOME_CFG = { mode, games: <games.json url>, base: <prefix for paths in that json>, site: <site root prefix> }.
    Official copy: short game URLs, no (Demo) labels, owner/tester Demo button. */
@@ -13,10 +13,10 @@
   var ART_DIR = "assets/home/art/";
   var CATEGORY_HE = { All: "הכל", Grammar: "דקדוק", Vocabulary: "אוצר מילים", Reading: "קריאה", Quiz: "בוחן" };
   // Illustrated art made for the home, per game id (WebP, 512 and 768). Games without art fall back to their games.json thumbnail.
-  var ART = { "grammar-maze": 1, "mila-quest": 1, "word-detective": 1, "word-race": 1, "sentence-sprint": 1, "word-blast": 1 };
+  var ART = { "grammar-maze": 1, "mila-quest": 1, "word-detective": 1, "word-race": 1, "sentence-sprint": 1, "word-blast": 1, "memory-game": 1 };
   var COLORS = {
     "grammar-maze": ["#ff9a2e", "#ff5e3a"], "mila-quest": ["#3ddc84", "#14b8a6"], "word-detective": ["#4f8bff", "#7c5cff"],
-    "word-race": ["#ff4f6d", "#ff9a2e"], "word-blast": ["#b35cff", "#ff4fd8"], "sentence-sprint": ["#22c3ee", "#3ddc84"]
+    "word-race": ["#ff4f6d", "#ff9a2e"], "word-blast": ["#b35cff", "#ff4fd8"], "sentence-sprint": ["#22c3ee", "#3ddc84"], "memory-game": ["#7c5cff", "#4B2186"]
   };
   var PALETTE = [["#ffd23a", "#ff8a1e"], ["#7fe3ff", "#4f8bff"], ["#ff7ab6", "#b35cff"], ["#3ddc84", "#22c3ee"]];
   var LINE_HE = {
@@ -25,7 +25,8 @@
     "word-detective": "חלקי דיבור, זמנים ובגרות",
     "word-race": "חידון מירוץ חי לכל הכיתה",
     "sentence-sprint": "מירוץ פלטפורמות לבניית משפטים",
-    "word-blast": "יורים בועות עם התשובה הנכונה"
+    "word-blast": "יורים בועות עם התשובה הנכונה",
+    "memory-game": "משחק זוגות למילים באנגלית"
   };
   var LINE_EN = {
     "grammar-maze": "A 3D maze where every fork is a question",
@@ -33,7 +34,8 @@
     "word-detective": "Parts of speech, tenses and Bagrut prep",
     "word-race": "A live race quiz for the whole class",
     "sentence-sprint": "A platform race for building sentences",
-    "word-blast": "Shoot the bubble with the right answer"
+    "word-blast": "Shoot the bubble with the right answer",
+    "memory-game": "A matching-pairs game for English words"
   };
   var NUM_HE = ["", "משחק אחד", "שני משחקים", "שלושה משחקים", "ארבעה משחקים", "חמישה משחקים", "שישה משחקים", "שבעה משחקים", "שמונה משחקים", "תשעה משחקים", "עשרה משחקים"];
   var NUM_EN = ["", "One game", "Two games", "Three games", "Four games", "Five games", "Six games", "Seven games", "Eight games", "Nine games", "Ten games"];
