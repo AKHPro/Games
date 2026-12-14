@@ -5,7 +5,7 @@
 /* If this HTML is a stale cached copy, reload once with a unique query so the phone gets the live version.
    GitHub Pages caches HTML for 10 minutes; iPhone Safari can keep an older footer after a deploy. */
 (function(){
-  var V="1.0.3";
+  var V="1.1.0";
   try {
     if (/[?&]engbust=/.test(location.search)) return;
     fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():"";}).then(function(t){
@@ -22,19 +22,27 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Memory Game · זיכרון באנגלית · Englishia</title>
-<meta name="description" content="זיכרון באנגלית: משחק זוגות עם מילים בשלוש רמות. מצב הצגה על הלוח עם קבוצות, או שחקן יחיד.">
+<meta name="description" content="זיכרון באנגלית: משחק זוגות עם מילים בשלוש רמות. הצגה על הלוח, שחקן יחיד עם נקודות, חדר עם חברים, לוח וטלפונים, וכל אחד לבד עם צפייה במקרן.">
 <meta name="theme-color" content="#4B2186">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='14' fill='%232f7d6d'/%3E%3Ctext x='32' y='44' font-size='34' font-family='Arial' font-weight='700' fill='%23fff' text-anchor='middle'%3E%3F%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/memory.css?v=1.0.3">
+<link rel="stylesheet" href="css/memory.css?v=1.1.0">
 <script src="../js/englishia-lang.js?v=1.0.7" data-nomount></script>
-<script src="../js/bug-report.js?v=1.5.2" data-game="memory-game" data-version="1.0.3"></script>
+<script src="../js/bug-report.js?v=1.5.2" data-game="memory-game" data-version="1.1.0"></script>
 <script src="../js/login-gate.js?v=1.1.4" data-game="memory-game"></script>
 <script src="../js/teacher-role.js?v=1.4.12" data-game="memory-game"></script>
 </head>
 <body>
 <div id="app"></div>
 <noscript><p style="padding:24px;font:700 20px Arial">Memory Game needs JavaScript.</p></noscript>
-<script src="js/data.js?v=1.0.3"></script>
-<script src="js/app.js?v=1.0.3"></script>
+<script src="../word-detective/lib/qrcode.js"></script>
+<script src="js/net.js?v=1.1.0"></script>
+<script src="js/data.js?v=1.1.0"></script>
+<script src="js/app.js?v=1.1.0"></script>
+<script>
+/* Englishia account (one login for all games). A logged-in player's solo score is saved like the other games; guests play without saving. */
+(function(){var s=document.createElement("script");s.src="../js/englishia-auth.js?v=12.14";
+s.onload=function(){try{EnglishiaAuth.init({gameId:"memory-game",gameTitle:"זיכרון באנגלית",mount:false});}catch(e){console.warn(e);}};
+s.onerror=function(){};document.head.appendChild(s);})();
+</script>
 </body>
 </html>
