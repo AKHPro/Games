@@ -164,8 +164,8 @@
 })();
 </script>
 <script src="../js/englishia-auth.js?v=12.14"></script>
-<script src="../js/bug-report.js?v=1.5"></script>
-<script src="../js/teacher-role.js?v=1.4.10"></script>
+<script src="../js/bug-report.js?v=1.5.1"></script>
+<script src="../js/teacher-role.js?v=1.4.11"></script>
 <script>
 (function () {
   "use strict";
@@ -480,7 +480,15 @@
     if (/\/demo\/?$/.test(p) || /\/demo\/index\.html$/.test(p)) return false;
     return /\/demo\//.test(p);
   }
+  /* embed=1: this page runs inside the in-page reports overlay of a game. Back/close only close the overlay
+     (message to the parent); they never navigate, so the game and its room stay as they were. */
+  var EMBED = false;
+  try { EMBED = window.self !== window.top && /[?&]embed=1\b/.test(location.search); } catch (e0) { EMBED = false; }
+  function closeEmbed() {
+    try { window.parent.postMessage({ type: "eng-reports-close" }, location.origin); } catch (e) {}
+  }
   function goBack() {
+    if (EMBED) { closeEmbed(); return; }
     var dest = safeReturnUrl();
     if (dest) { location.href = dest; return; }
     try {
@@ -508,8 +516,19 @@
       goBack();
     });
   }
+  if (EMBED) {
+    document.addEventListener("click", function (e) {
+      var a = e.target && e.target.closest && e.target.closest("a[href]");
+      if (!a || a === back || a.target === "_blank") return;
+      var h = a.getAttribute("href") || "";
+      if (!h || h.charAt(0) === "#") return;
+      e.preventDefault();
+      try { window.open(a.href, "_blank", "noopener"); } catch (x) {}
+    }, true);
+  }
   if (closeBtn) {
-    closeBtn.hidden = !(dest || isGamePath(dest));
+    if (EMBED) closeBtn.hidden = false;
+    else closeBtn.hidden = !(dest || isGamePath(dest));
     if (dest) closeBtn.hidden = false;
     closeBtn.addEventListener("click", function () { goBack(); });
   }

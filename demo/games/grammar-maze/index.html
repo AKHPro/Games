@@ -5,7 +5,7 @@
 /* If this HTML is a stale cached copy, reload once with a unique query so the phone gets the live version.
    GitHub Pages caches HTML for 10 minutes; iPhone Safari can keep an older footer after a deploy. */
 (function(){
-  var V="2.7.0";
+  var V="2.7.1";
   try {
     if (/[?&]engbust=/.test(location.search)) return;
     fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():"";}).then(function(t){
@@ -26,9 +26,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Grammar Maze 2 – Classroom Edition</title>
 <script src="../../js/englishia-lang.js?v=1.0" data-mount="#startScreen .card" data-prepend></script>
-<script src="../../js/bug-report.js?v=1.5" data-game="grammar-maze" data-version="2.7.0"></script>
+<script src="../../js/bug-report.js?v=1.5.1" data-game="grammar-maze" data-version="2.7.1"></script>
 <script src="../../js/login-gate.js?v=1.1.4" data-game="grammar-maze"></script>
-<script src="../../js/teacher-role.js?v=1.4.10" data-game="grammar-maze"></script>
+<script src="../../js/teacher-role.js?v=1.4.11" data-game="grammar-maze"></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
