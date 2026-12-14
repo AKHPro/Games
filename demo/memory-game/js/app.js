@@ -1,13 +1,43 @@
-/* Memory Game (זיכרון באנגלית) 1.0.0 - Englishia demo. Pairs of cards: word + Hebrew meaning, synonyms, opposites, definitions. */
+/* Memory Game (זיכרון באנגלית) 1.0.1 - Englishia demo. Pairs of cards: word + Hebrew meaning, synonyms, opposites, definitions. */
 (function () {
 "use strict";
-var VERSION = "1.0.0";
-var COLORS = ["#e8453c", "#2f6fed", "#1f9d55", "#c97a00"];
-var MAXP = 4;
+var VERSION = "1.0.1";
+var COLORS = ["#ff4f4f", "#2f7bff", "#22b573", "#ff9a1f", "#8b5cf6", "#14b8c9", "#ff4f8b", "#7a5c1e"];
+var MAXP = Infinity; /* no fixed player limit (1.0.1) */
+/* Card numbers on the backs (presentation on the board). Future phone modes set this to false. */
+var CARD_NUMBERS = { class: true, solo: false };
+var TYPES = {
+  tr:  { label: "עברית-אנגלית", desc: "מילה והתרגום שלה" },
+  pic: { label: "תמונה ואנגלית", desc: "תמונה והמילה שלה" },
+  syn: { label: "מילים נרדפות",  desc: "שתי מילים באותה משמעות" },
+  ant: { label: "הפכים",         desc: "שתי מילים הפוכות" },
+  def: { label: "מילה והגדרה",   desc: "מילה וההגדרה שלה" }
+};
+var TGOAL = {
+  mix: "", tr: "מצאו מילה באנגלית ואת התרגום שלה בעברית.", pic: "מצאו תמונה ואת המילה שלה באנגלית.",
+  syn: "מצאו שתי מילים נרדפות.", ant: "מצאו שתי מילים הפוכות.", def: "מצאו מילה ואת ההגדרה שלה."
+};
+var TAG = { tr: "תרגום", pic: "תמונה", syn: "נרדפות", ant: "הפכים", def: "הגדרה" };
+var PICTURE_MODE_ENABLED = true; /* 1.0.1: Amir approved the 36 pictures. Set to false to hide Picture-English. */
+var PIC = null; /* picture manifest: [{word, he, file}], loaded from assets/pictures/manifest.json */
+function poolOf(type, level) {
+  var B = window.MEM_BANK, out = [], seen = {};
+  if (type === "pic") { (PIC || []).forEach(function (p) { out.push([p.word, p.file, p.he]); }); return out; }
+  /* Difficulty by source level: easy = easy words; medium = medium, topped up with easy; hard = hard, topped up with medium then easy. */
+  var order = level === "easy" ? ["easy", "medium", "hard"] : level === "medium" ? ["medium", "easy", "hard"] : ["hard", "medium", "easy"]; /* own level first; a type without words at that level borrows from the nearest level */
+  order.forEach(function (l) {
+    shuffle((B[l] && B[l][type]) || []).forEach(function (p) { var k = (p[0] + "|" + p[1]).toLowerCase(); if (!seen[k]) { seen[k] = 1; out.push(p); } });
+  });
+  return out;
+}
+function typeAvailable(type) { return poolOf(type, "easy").length >= 6; }
+function renderTypes() {
+  $("#oType").innerHTML = ["tr", "pic", "syn", "ant", "def"].filter(function (k) { return k !== "pic" || PICTURE_MODE_ENABLED; }).map(function (k) { var ok = typeAvailable(k); return '<button class="opt" data-v="' + k + '"' + (ok ? "" : " disabled") + '>' + TYPES[k].label + '<small>' + (ok ? TYPES[k].desc : "בקרוב") + '</small></button>'; }).join("");
+}
 var LV = {
-  easy:   { label: "קל",     pairs: 6,  desc: "6 זוגות: מילה ותרגום",           quota: { tr: 6 } },
-  medium: { label: "בינוני", pairs: 8,  desc: "8 זוגות: תרגום ומילים נרדפות",    quota: { tr: 6, syn: 2 } },
-  hard:   { label: "קשה",    pairs: 12, desc: "12 זוגות: גם הפכים והגדרות",      quota: { tr: 5, syn: 3, ant: 2, def: 2 } }
+  easy:   { label: "קל",     pairs: 6,  desc: "6 זוגות",           quota: { tr: 6 } },
+  medium: { label: "בינוני", pairs: 8,  desc: "8 זוגות",    quota: { tr: 6, syn: 2 } },
+  hard:   { label: "קשה",    pairs: 12, desc: "12 זוגות",      quota: { tr: 5, syn: 3, ant: 2, def: 2 } }
 };
 var GOAL = {
   easy: "מצאו מילה באנגלית ואת התרגום שלה בעברית.",
@@ -42,7 +72,7 @@ var snd = {
 
 /* ---------- state ---------- */
 var S = {
-  mode: "class", level: "easy", nPlayers: 2, names: ["", "", "", ""], timer: false,
+  mode: "class", level: "easy", ptypes: ["tr"], setup: [], setupNext: 1, timer: false,
   players: [], turn: 0, nextId: 1,
   cards: [], first: null, lock: false, moves: 0, matched: 0, pairsTotal: 0,
   t0: 0, elapsed: 0, tick: null, over: false, started: false
@@ -55,12 +85,13 @@ function build() {
     '<div style="text-align:start"><a class="pill" href="../" id="bBackS"><span class="fred" translate="no">Englishia</span><span>חזרה לאינגלישיה</span></a></div>' +
     '<h1>זיכרון באנגלית</h1><p class="sub">מוצאים זוגות: מילה ותרגום, מילים נרדפות, הפכים והגדרות</p>' +
     '<div class="setrow"><h2>איך משחקים?</h2><div class="opts" id="oMode">' +
-    '<button class="opt" data-v="class">הצגה על הלוח<small>1 עד 4 קבוצות, תור אחרי תור</small></button>' +
+    '<button class="opt" data-v="class">הצגה על הלוח<small>1 עד 8 קבוצות, תור אחרי תור</small></button>' +
     '<button class="opt" data-v="solo">שחקן יחיד<small>לבד, עם ספירת צעדים וזמן</small></button></div></div>' +
+    '<div class="setrow"><h2>סוגי זוגות <small style="font-weight:600;font-size:.7em">(אפשר לבחור כמה)</small></h2><div class="opts types" id="oType"></div><p class="tnote" id="tNote"></p></div>' +
     '<div class="setrow"><h2>רמה</h2><div class="opts" id="oLevel"></div></div>' +
-    '<div class="setrow" id="rowPlayers"><h2>כמה קבוצות או שחקנים?</h2><div class="opts" id="oN">' +
-    [1, 2, 3, 4].map(function (n) { return '<button class="opt" data-v="' + n + '" style="flex:1 1 80px">' + n + '</button>'; }).join("") +
-    '</div><div class="names" id="names"></div></div>' +
+    '<div class="setrow" id="rowPlayers"><h2>קבוצות או שחקנים <span id="pCount"></span></h2>' +
+    '<div class="addrow"><input id="newName" maxlength="18" placeholder="שם קבוצה או שחקן (אפשר להשאיר ריק)" aria-label="שם קבוצה או שחקן"><button class="btn sec addb" id="bAddP">הוספה</button></div>' +
+    '<div class="plist" id="setupList"></div></div>' +
     '<div class="setrow"><label class="chk"><input type="checkbox" id="cTimer"><span>להציג שעון בזמן המשחק</span></label></div>' +
     '<div class="startrow"><button class="btn" id="bStart">התחלת משחק</button></div>' +
     '</div></section>' +
@@ -83,6 +114,7 @@ function build() {
     '</section>' +
     '<div class="ov" id="ov"><div class="dlg" id="dlg"></div></div>';
   $("#oLevel").innerHTML = ["easy", "medium", "hard"].map(function (k) { return '<button class="opt" data-v="' + k + '">' + LV[k].label + '<small>' + LV[k].desc + '</small></button>'; }).join("");
+  renderTypes();
   $("#lvBtns").innerHTML = ["easy", "medium", "hard"].map(function (k) { return '<button class="pill" data-v="' + k + '">' + LV[k].label + '</button>'; }).join("");
 }
 
@@ -90,37 +122,68 @@ function build() {
 function renderSetup() {
   [].forEach.call($("#oMode").children, function (b) { b.classList.toggle("on", b.dataset.v === S.mode); });
   [].forEach.call($("#oLevel").children, function (b) { b.classList.toggle("on", b.dataset.v === S.level); });
-  [].forEach.call($("#oN").children, function (b) { b.classList.toggle("on", +b.dataset.v === S.nPlayers); });
+  [].forEach.call($("#oType").children, function (b) { b.classList.toggle("on", S.ptypes.indexOf(b.dataset.v) >= 0); b.setAttribute("aria-pressed", S.ptypes.indexOf(b.dataset.v) >= 0 ? "true" : "false"); });
+  var pool = S.ptypes.reduce(function (a, t) { return a + poolOf(t, S.level).length; }, 0);
+  $("#tNote").textContent = pool < LV[S.level].pairs ? "בסוג הזה יש " + pool + " זוגות, ולכן הלוח יכלול " + pool + " זוגות." : "";
   $("#rowPlayers").classList.toggle("hide", S.mode !== "class");
   $("#cTimer").checked = S.timer;
-  var h = "";
-  for (var i = 0; i < S.nPlayers; i++) {
-    h += '<label style="--pc:' + COLORS[i] + '"><span class="dot"></span><input data-i="' + i + '" maxlength="18" placeholder="קבוצה ' + (i + 1) + '" value="' + esc(S.names[i]) + '" aria-label="שם קבוצה ' + (i + 1) + '"></label>';
-  }
-  $("#names").innerHTML = h;
+  renderSetupList();
+}
+function renderSetupList() {
+  $("#pCount").textContent = "(" + S.setup.length + ")";
+  $("#setupList").innerHTML = S.setup.map(function (p, i) {
+    return '<div class="pchip" style="--pc:' + p.color + '"><span class="dot"></span><input data-id="' + p.id + '" maxlength="18" value="' + esc(p.name) + '" aria-label="שם"><button class="x" data-id="' + p.id + '" aria-label="הסרת ' + esc(p.name) + '"' + (S.setup.length < 2 ? " disabled" : "") + '><svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg></button></div>';
+  }).join("");
+}
+function pickColor(list) {
+  var used = list.map(function (p) { return p.color; });
+  var free = COLORS.filter(function (c) { return used.indexOf(c) < 0; });
+  if (free.length) return free[0];
+  var h = (list.length * 137.5 + 20) % 360; return "hsl(" + Math.round(h) + ",70%,45%)";
+}
+function addSetupDefaults() { S.setup = []; S.setupNext = 1; addSetupPlayer(""); addSetupPlayer(""); }
+function addSetupPlayer(name) {
+  name = (name || "").trim() || ("קבוצה " + (S.setup.length + 1));
+  S.setup.push({ id: S.setupNext++, name: name, color: pickColor(S.setup) });
+  renderSetupList();
 }
 function show(id) { [].forEach.call(document.querySelectorAll(".screen"), function (s) { s.classList.toggle("on", s.id === id); }); }
 
 /* ---------- deck ---------- */
 function buildDeck(level) {
-  var bank = window.MEM_BANK[level], quota = LV[level].quota, used = {}, pairs = [];
+  var used = {}, pairs = [], cards = [];
   function key(s) { return String(s).toLowerCase(); }
-  function take(type, n) {
-    var c = 0, pool = shuffle(bank[type] || []);
+  function takeFrom(pool, type, n) {
+    var c = 0; /* pool is difficulty-ordered; shuffle only inside */
     for (var i = 0; i < pool.length && c < n; i++) {
       var p = pool[i];
       if (used[key(p[0])] || used[key(p[1])]) continue;
-      used[key(p[0])] = used[key(p[1])] = 1; pairs.push({ type: type, a: p[0], b: p[1] }); c++;
+      used[key(p[0])] = used[key(p[1])] = 1; pairs.push({ type: type, a: p[0], b: p[1], he: p[2] }); c++;
     }
   }
-  Object.keys(quota).forEach(function (t) { take(t, quota[t]); });
-  var types = Object.keys(bank), g = 0;
-  while (pairs.length < LV[level].pairs && g++ < 20) take(types[g % types.length], LV[level].pairs - pairs.length);
-  var cards = [];
+  /* Categories: only the selected ones, roughly even share each (round robin). A pair is always two cards of the same category. */
+  var sel = S.ptypes.filter(function (t) { return poolOf(t, level).length > 0; });
+  if (!sel.length) sel = ["tr"];
+  var pools = {}; sel.forEach(function (t) { pools[t] = poolOf(t, level); });
+  var want = LV[level].pairs, guard = 0;
+  while (pairs.length < want && guard++ < 50) {
+    var progressed = false;
+    for (var q = 0; q < sel.length && pairs.length < want; q++) {
+      var before = pairs.length; takeFrom(pools[sel[q]], sel[q], 1);
+      if (pairs.length > before) progressed = true;
+    }
+    if (!progressed) break;
+  }
+  S.mixed = sel.length > 1;
+
   pairs.forEach(function (p, i) {
-    var tr = p.type === "tr";
-    cards.push({ pair: i, text: p.a, lang: "en" });
-    cards.push({ pair: i, text: p.b, lang: tr ? "he" : "en" });
+    if (p.type === "pic") {
+      cards.push({ pair: i, pic: p.b, text: p.a, lang: "en", type: "pic" });
+      cards.push({ pair: i, text: p.a, lang: "en", type: "pic" });
+    } else {
+      cards.push({ pair: i, text: p.a, lang: "en", type: p.type });
+      cards.push({ pair: i, text: p.b, lang: p.type === "tr" ? "he" : "en", type: p.type });
+    }
   });
   return shuffle(cards);
 }
@@ -137,12 +200,14 @@ function startGame() {
   }
   show("game");
   $("#ov").classList.remove("on");
-  $("#goal").textContent = GOAL[S.level];
+  var TG = { tr: "מילה ותרגום", pic: "תמונה ומילה", syn: "מילים נרדפות", ant: "מילים הפוכות", def: "מילה והגדרה" };
+  $("#goal").textContent = S.ptypes.length === 1 ? TGOAL[S.ptypes[0]] : "מצאו זוגות: " + S.ptypes.map(function (t) { return TG[t]; }).join(", ") + ".";
   renderBoard(); renderChrome(); layout();
 }
 function newPlayersFromSetup() {
   S.players = []; S.nextId = 1;
-  for (var i = 0; i < S.nPlayers; i++) S.players.push({ id: S.nextId++, name: (S.names[i] || "").trim() || ("קבוצה " + (i + 1)), score: 0, color: COLORS[i] });
+  S.setup.forEach(function (p) { S.players.push({ id: S.nextId++, name: p.name, score: 0, color: p.color }); });
+  if (!S.players.length) S.players.push({ id: S.nextId++, name: "קבוצה 1", score: 0, color: COLORS[0] });
   S.turn = 0;
 }
 function renderBoard() {
@@ -150,7 +215,7 @@ function renderBoard() {
   S.cards.forEach(function (c, i) {
     var el = document.createElement("button");
     el.className = "card"; el.dataset.i = i; el.setAttribute("aria-label", "קלף " + (i + 1));
-    el.innerHTML = '<span class="inner"><span class="side back">?</span><span class="side front ' + c.lang + '"><span>' + esc(c.text) + '</span></span></span>';
+    el.innerHTML = '<span class="inner"><span class="side back"><span class="qm">?</span>' + (CARD_NUMBERS[S.mode] ? '<span class="num">' + (i + 1) + '</span>' : "") + '</span><span class="side front ' + c.lang + (c.pic ? " pic" : "") + '">' + (c.pic ? '<img class="pimg" src="assets/pictures/' + esc(c.pic) + '" alt="">' : '<span>' + esc(c.text) + '</span>') + (S.mixed ? '<span class="tag">' + TAG[c.type] + '</span>' : "") + '</span></span>' + (CARD_NUMBERS[S.mode] ? '<span class="cnum">' + (i + 1) + '</span>' : "");
     b.appendChild(el); c.el = el;
   });
 }
@@ -174,8 +239,11 @@ function renderChrome() {
 function renderScore() {
   if (S.mode !== "class") return;
   $("#score").innerHTML = S.players.map(function (p, i) {
-    return '<div class="chip' + (i === S.turn ? " now" : "") + '" style="--pc:' + p.color + '"><span class="dot"></span><span class="nm">' + esc(p.name) + '</span><span class="sc">' + p.score + '</span><span class="turn">התור</span></div>';
+    return '<div class="chip' + (i === S.turn ? " now" : "") + '" style="--pc:' + p.color + '"><span class="dot"></span><span class="nm">' + esc(p.name) + '</span><span class="sc">' + p.score + '</span><span class="turn">התור</span>' +
+      (S.players.length > 1 ? '<button class="rx" data-id="' + p.id + '" aria-label="הסרת ' + esc(p.name) + '" title="הסרה"><svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg></button>' : "") + "</div>";
   }).join("");
+  $("#score").classList.toggle("many", S.players.length > 4);
+  $("#score").classList.toggle("lots", S.players.length > 8);
 }
 function startClock() {
   if (S.started) return; S.started = true; S.t0 = Date.now();
@@ -245,17 +313,35 @@ function confirmDlg(text, yes) {
 function inProgress() { return !S.over && (S.moves > 0 || S.first !== null); }
 function toMenu() { clearInterval(S.tick); S.tick = null; closeDlg(); renderSetup(); show("setup"); }
 
+/* ---------- removing a team: never touches the board; the next team takes the turn ---------- */
+function removePlayerById(id) {
+  if (S.players.length < 2) return false;
+  var idx = S.players.findIndex(function (x) { return x.id === id; }); if (idx < 0) return false;
+  S.players.splice(idx, 1);
+  if (idx < S.turn) S.turn--;
+  if (S.turn >= S.players.length) S.turn = 0;
+  renderScore();
+  return true;
+}
+function confirmRemove(id) {
+  var p = S.players.filter(function (x) { return x.id === id; })[0];
+  if (!p || S.players.length < 2) return;
+  dialog("<p>להסיר את <b>" + esc(p.name) + "</b>? הקלפים לא ישתנו.</p><div class=\"acts\"><button class=\"btn\" id=\"dYes\">כן, להסיר</button><button class=\"btn sec\" id=\"dNo\">ביטול</button></div>");
+  $("#dYes").onclick = function () { closeDlg(); removePlayerById(id); };
+  $("#dNo").onclick = closeDlg;
+}
+
 /* ---------- players panel: never touches the board ---------- */
 function openPlayers() {
   var h = "<h2>קבוצות ושמות</h2><div id='plist'></div>" +
-    '<div class="acts"><button class="btn sec" id="pAdd">הוספת קבוצה</button><button class="btn" id="pDone">סיום</button></div>' +
+    '<div class="addrow"><input id="pName" maxlength="18" placeholder="שם קבוצה או שחקן (אפשר להשאיר ריק)" aria-label="שם"><button class="btn sec addb" id="pAdd">הוספה</button></div>' +
+    '<div class="acts"><button class="btn" id="pDone">סיום</button></div>' +
     '<p style="font-size:16px;color:#4f7069">שינויים כאן לא מאפסים את הקלפים.</p>';
   dialog(h);
   function list() {
     $("#plist").innerHTML = S.players.map(function (p, i) {
       return '<div class="prow" style="--pc:' + p.color + '"><span class="dot"></span><input data-id="' + p.id + '" maxlength="18" value="' + esc(p.name) + '" aria-label="שם"><span class="pts">' + p.score + ' נק׳</span><button class="x" data-id="' + p.id + '" aria-label="הסרה"' + (S.players.length < 2 ? " disabled" : "") + ">&times;</button></div>";
     }).join("");
-    $("#pAdd").classList.toggle("hide", S.players.length >= MAXP);
   }
   list();
   $("#plist").oninput = function (e) {
@@ -264,19 +350,17 @@ function openPlayers() {
   };
   $("#plist").onclick = function (e) {
     var b = e.target.closest(".x"); if (!b || S.players.length < 2) return;
-    var idx = S.players.findIndex(function (x) { return x.id === +b.dataset.id; }); if (idx < 0) return;
-    S.players.splice(idx, 1);
-    if (idx < S.turn) S.turn--;
-    if (S.turn >= S.players.length) S.turn = 0;      /* removed current player: the next one now holds the turn */
+    removePlayerById(+b.dataset.id);
     list(); renderScore();
   };
-  $("#pAdd").onclick = function () {
-    if (S.players.length >= MAXP) return;
-    var used = S.players.map(function (p) { return p.color; });
-    var color = COLORS.filter(function (c) { return used.indexOf(c) < 0; })[0] || COLORS[0];
-    S.players.push({ id: S.nextId++, name: "קבוצה " + (S.players.length + 1), score: 0, color: color });
-    list(); renderScore();
-  };
+  function panelAdd() {
+    var inp = $("#pName"), nm = (inp.value || "").trim() || ("קבוצה " + (S.players.length + 1)); inp.value = "";
+    S.players.push({ id: S.nextId++, name: "קבוצה " + (S.players.length + 1), score: 0, color: pickColor(S.players), nm: 1 });
+    S.players[S.players.length - 1].name = nm;
+    list(); renderScore(); inp.focus();
+  }
+  $("#pAdd").onclick = panelAdd;
+  $("#pName").onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); panelAdd(); } };
   $("#pDone").onclick = closeDlg;
 }
 
@@ -284,39 +368,57 @@ function openPlayers() {
 function layout() {
   var wrap = $("#boardWrap"), n = S.cards.length; if (!wrap || !n || !wrap.clientWidth) return;
   var W = wrap.clientWidth - 16, H = wrap.clientHeight - 16, gap = Math.max(8, Math.min(18, Math.round(Math.min(W, H) * 0.025)));
-  var best = null;
-  for (var cols = 2; cols <= 8; cols++) {
-    var rows = Math.ceil(n / cols);
+  /* Balanced, full grids (no partial row). Landscape screens: easy 4x3, medium 4x4, hard 6x4. Portrait screens: easy 3x4, medium 4x4, hard 4x6. */
+  var PREF = { 12: { land: [4, 3], port: [3, 4] }, 16: { land: [4, 4], port: [4, 4] }, 20: { land: [5, 4], port: [4, 5] }, 24: { land: [6, 4], port: [4, 6] } };
+  function size(cols, rows) {
     var w = (W - gap * (cols - 1)) / cols, h = (H - gap * (rows - 1)) / rows;
-    if (w < 40 || h < 40) continue;
-    if (w / h > 1.45) w = h * 1.45;
-    if (w / h < 0.95) h = w / 0.95;
-    var score = w * h * (n === cols * rows ? 1 : 0.55);
-    if (!best || score > best.score) best = { cols: cols, rows: rows, w: Math.floor(w), h: Math.floor(h), score: score };
+    return Math.floor(Math.min(w, h));
   }
-  if (!best) best = { cols: 4, rows: Math.ceil(n / 4), w: 60, h: 60 };
+  var best = null, pref = PREF[n] && PREF[n][H > W ? "port" : "land"];
+  if (pref && pref[0] * pref[1] === n) { var ps = size(pref[0], pref[1]); if (ps >= 30) best = { cols: pref[0], rows: pref[1], s: ps }; }
+  if (!best) {
+    for (var cols = 2; cols <= 8; cols++) {
+      if (n % cols !== 0) continue;
+      var rows = n / cols, s = size(cols, rows);
+      if (s < 30) continue;
+      if (!best || s > best.s) best = { cols: cols, rows: rows, s: s };
+    }
+  }
+  if (!best) best = { cols: 4, rows: Math.ceil(n / 4), s: 50 };
   var b = $("#board");
   b.style.gap = gap + "px";
-  b.style.width = (best.cols * best.w + (best.cols - 1) * gap) + "px";
-  b.style.height = (best.rows * best.h + (best.rows - 1) * gap) + "px";
+  b.style.width = (best.cols * best.s + (best.cols - 1) * gap) + "px";
+  b.style.height = (best.rows * best.s + (best.rows - 1) * gap) + "px";
+  b.dataset.cols = best.cols; b.dataset.rows = best.rows;
   S.cards.forEach(function (c) {
-    var el = c.el; el.style.width = best.w + "px"; el.style.height = best.h + "px";
-    var L = c.text.length, area = best.w * best.h * 0.62, mw = Math.max.apply(null, c.text.split(/\s+/).map(function (x) { return x.length; }));
-    var fs = Math.min(best.w * 0.24, best.h * 0.3, Math.sqrt(area / (L * 0.62 * 1.2)), best.w * 0.84 / (mw * (c.lang === 'he' ? 0.62 : 0.6)));
-    el.querySelector(".front").style.fontSize = Math.max(11, Math.floor(fs)) + "px";
-    el.querySelector(".back").style.setProperty("--qfs", Math.floor(best.h * 0.4) + "px");
+    var el = c.el; el.style.width = best.s + "px"; el.style.height = best.s + "px";
+    var L = c.text.length, area = best.s * best.s * 0.6, mw = Math.max.apply(null, c.text.split(/\s+/).map(function (x) { return x.length; }));
+    var fs = Math.min(best.s * 0.24, Math.sqrt(area / (L * 0.62 * 1.2)), best.s * 0.82 / (mw * (c.lang === 'he' ? 0.62 : 0.6)));
+    el.querySelector(".front").style.fontSize = Math.max(10, Math.floor(fs)) + "px";
+    el.querySelector(".back").style.setProperty("--qfs", Math.floor(best.s * 0.42) + "px");
   });
 }
 
 /* ---------- wiring ---------- */
 function wire() {
   $("#oMode").onclick = function (e) { var b = e.target.closest(".opt"); if (b) { S.mode = b.dataset.v; renderSetup(); } };
+  $("#oType").onclick = function (e) { var b = e.target.closest(".opt"); if (b && !b.disabled) { var k = b.dataset.v, at = S.ptypes.indexOf(k); if (at >= 0) { if (S.ptypes.length > 1) S.ptypes.splice(at, 1); } else S.ptypes.push(k); renderSetup(); } };
   $("#oLevel").onclick = function (e) { var b = e.target.closest(".opt"); if (b) { S.level = b.dataset.v; renderSetup(); } };
-  $("#oN").onclick = function (e) { var b = e.target.closest(".opt"); if (b) { S.nPlayers = +b.dataset.v; renderSetup(); } };
-  $("#names").oninput = function (e) { if (e.target.dataset.i) S.names[+e.target.dataset.i] = e.target.value; };
+  function setupAdd() { var inp = $("#newName"); addSetupPlayer(inp.value); inp.value = ""; inp.focus(); }
+  $("#bAddP").onclick = setupAdd;
+  $("#newName").onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); setupAdd(); } };
+  $("#setupList").oninput = function (e) {
+    var p = S.setup.filter(function (x) { return x.id === +e.target.dataset.id; })[0];
+    if (p) p.name = e.target.value.trim() || ("קבוצה " + (S.setup.indexOf(p) + 1));
+  };
+  $("#setupList").onclick = function (e) {
+    var b = e.target.closest(".x"); if (!b || S.setup.length < 2) return;
+    S.setup = S.setup.filter(function (x) { return x.id !== +b.dataset.id; }); renderSetupList();
+  };
   $("#cTimer").onchange = function (e) { S.timer = e.target.checked; };
   $("#bStart").onclick = function () { if (S.mode === "class") newPlayersFromSetup(); startGame(); };
   $("#board").onclick = function (e) { var el = e.target.closest(".card"); if (el) flip(+el.dataset.i); };
+  $("#score").onclick = function (e) { var b = e.target.closest(".rx"); if (b) confirmRemove(+b.dataset.id); };
   $("#lvBtns").onclick = function (e) {
     var b = e.target.closest(".pill"); if (!b || b.dataset.v === S.level) return;
     function go() { S.level = b.dataset.v; startGame(); }
@@ -332,6 +434,11 @@ function wire() {
   window.addEventListener("orientationchange", function () { setTimeout(layout, 200); });
 }
 
-build(); wire(); renderSetup(); show("setup");
+build(); wire(); addSetupDefaults(); renderSetup(); show("setup");
+try {
+  fetch("assets/pictures/manifest.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
+    if (PICTURE_MODE_ENABLED && m && m.length >= 6) { PIC = m; renderTypes(); renderSetup(); }
+  }).catch(function () {});
+} catch (e) {}
 if (/[?&]debug=1/.test(location.search)) window.__mem = { S: S, flip: flip, layout: layout };
 })();

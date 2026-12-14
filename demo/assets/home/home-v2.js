@@ -9,7 +9,7 @@
   var ART_DIR = "assets/home/art/";
   var CATEGORY_HE = { All: "הכל", Grammar: "דקדוק", Vocabulary: "אוצר מילים", Reading: "קריאה", Quiz: "בוחן" };
   // Illustrated art made for the home, per game id (WebP, 512 and 768). Games without art fall back to their games.json thumbnail.
-  var ART = { "grammar-maze": 1, "mila-quest": 1, "word-detective": 1, "word-race": 1, "sentence-sprint": 1, "word-blast": 1 };
+  var ART = { "grammar-maze": 1, "mila-quest": 1, "word-detective": 1, "word-race": 1, "sentence-sprint": 1, "word-blast": 1, "memory-game": 1 };
   var COLORS = {
     "grammar-maze": ["#ff9a2e", "#ff5e3a"], "mila-quest": ["#3ddc84", "#14b8a6"], "word-detective": ["#4f8bff", "#7c5cff"],
     "word-race": ["#ff4f6d", "#ff9a2e"], "word-blast": ["#b35cff", "#ff4fd8"], "sentence-sprint": ["#22c3ee", "#3ddc84"]
