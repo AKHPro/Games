@@ -9,7 +9,7 @@
   "use strict";
   if (global.EnglishiaBugReport && global.EnglishiaBugReport._v) return;
 
-  var VERSION = "1.5.1";
+  var VERSION = "1.5.2";
   var MAX_DESC = 300;
   var MAX_EDGE = 960;
   var MAX_DATA_URL = 700000;
@@ -540,23 +540,33 @@
   }
   function reportsKey(e) { if (e.key === "Escape" && reportsOv) { e.preventDefault(); e.stopPropagation(); closeReportsOverlay(); } }
   function openReportsOverlay(cat, reportId) {
+    return openPageOverlay("reports", cat, reportId);
+  }
+  /* 1.5.2: the same overlay can show the teacher page or the admin page (kind "teacher" / "admin"). */
+  function pageOverlayUrl(kind) {
+    var src = (script && script.src) ? script.src.replace(/[#?].*$/, "") : (scriptDir + "bug-report.js");
+    return new URL(kind === "teacher" ? "../teacher/" : "../admin/", src).href;
+  }
+  function openPageOverlay(kind, cat, reportId, pageUrl) {
     try {
       if (reportsOv) closeReportsOverlay();
       reportsCss();
-      var url = adminBugsUrl();
+      var isReports = !kind || kind === "reports";
+      var title = isReports ? "דיווחי תקלות" : (kind === "teacher" ? "דף המורה" : "ניהול");
+      var url = isReports ? adminBugsUrl() : (pageUrl || pageOverlayUrl(kind));
       var q = ["embed=1"];
       if (cat) q.push("cat=" + encodeURIComponent(cat));
       if (reportId) q.push("id=" + encodeURIComponent(reportId));
       var from = sameOriginPath();
       if (from) q.push("from=" + encodeURIComponent(from));
-      if (localHost() && /[?&]engmock=1\b/.test(location.search)) q.push("mock=1");   /* local tests only: bugs.html mock data */
+      if (isReports && localHost() && /[?&]engmock=1\b/.test(location.search)) q.push("mock=1");   /* local tests only: bugs.html mock data */
       url += (url.indexOf("?") >= 0 ? "&" : "?") + q.join("&");
       reportsPrevFocus = document.activeElement;
       var ov = document.createElement("div");
-      ov.id = "eng-br-reports"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", "דיווחי תקלות"); ov.dir = "rtl"; ov.lang = "he";
-      ov.innerHTML = '<div class="eng-br-reports-card"><div class="eng-br-reports-head"><h2>דיווחי תקלות</h2>'
+      ov.id = "eng-br-reports"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", title); ov.dir = "rtl"; ov.lang = "he";
+      ov.innerHTML = '<div class="eng-br-reports-card"><div class="eng-br-reports-head"><h2>' + title + '</h2>'
         + '<button type="button" class="eng-br-reports-x">סגירה</button></div>'
-        + '<iframe title="דיווחי תקלות" src="' + url.replace(/"/g, "%22") + '"></iframe></div>';
+        + '<iframe title="' + title + '" src="' + url.replace(/"/g, "%22") + '"></iframe></div>';
       ov.addEventListener("click", function (e) { if (e.target === ov) closeReportsOverlay(); });
       ov.querySelector(".eng-br-reports-x").addEventListener("click", function () { closeReportsOverlay(); });
       (document.body || document.documentElement).appendChild(ov);
@@ -1335,6 +1345,7 @@
     placeButton: placeButton,
     adminBugsUrl: adminBugsUrl,
     openReports: function (cat, reportId) { return openReportsOverlay(cat, reportId); },
+    openPage: function (kind, url) { return openPageOverlay(kind, null, null, url); },
     closeReports: closeReportsOverlay,
     openCount: function () { return lastBugCount; },
     openBugCount: function () { return lastBugCount; },

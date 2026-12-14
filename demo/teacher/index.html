@@ -257,8 +257,54 @@
 </main>
 <footer>Englishia · Amir Khoury · Demo version 1.4.9 · דף המורה. <span lang="he">גרסת ניסיון · ניהול תלמידים וקבוצות לימוד.</span></footer>
 <script src="../js/englishia-auth.js?v=12.14"></script>
-<script src="../js/bug-report.js?v=1.5.1"></script>
-<script src="../js/teacher-role.js?v=1.4.11"></script>
+<script src="../js/bug-report.js?v=1.5.2"></script>
+<script src="../js/teacher-role.js?v=1.4.12"></script>
 <script src="page.js?v=1.4.5.4"></script>
+<script>
+/* embed=1: this page runs inside the in-page overlay of a game (teacher-role 1.4.12). Back / close only close the
+   overlay (message to the parent) and never navigate, so the game and its room stay as they were. Links to the
+   teacher, admin and reports pages stay inside the overlay; links to the site home or a game close the overlay;
+   anything else opens in a new tab. Standalone pages (no embed=1) are unchanged. */
+(function () {
+  var EMBED = false;
+  try { EMBED = window.self !== window.top && /[?&]embed=1\b/.test(location.search); } catch (e) { EMBED = false; }
+  if (!EMBED) return;
+  function closeEmbed() { try { window.parent.postMessage({ type: "eng-reports-close" }, location.origin); } catch (e) {} }
+  function withEmbed(u) {
+    try { var x = new URL(u, location.href); if (!/[?&]embed=1\b/.test(x.search)) x.search += (x.search ? "&" : "?") + "embed=1"; return x.href; } catch (e) { return u; }
+  }
+  function isOverlayPage(u) { return /\/teacher(\/|$|\/index\.html$)/.test(u.pathname) || /\/admin(\/|$|\/index\.html$|\/bugs\.html$)/.test(u.pathname); }
+  function isHomeOrGame(u) { return !isOverlayPage(u) && !/\/teacher\/|\/admin\//.test(u.pathname); }
+  document.addEventListener("click", function (e) {
+    var a = e.target && e.target.closest && e.target.closest("a[href]");
+    if (!a || a.target === "_blank" || e.defaultPrevented) return;
+    var h = a.getAttribute("href") || "";
+    if (!h || h.charAt(0) === "#") return;
+    var u; try { u = new URL(a.href, location.href); } catch (x) { return; }
+    if (u.origin !== location.origin) { e.preventDefault(); try { window.open(u.href, "_blank", "noopener"); } catch (x2) {} return; }
+    if (isOverlayPage(u)) { e.preventDefault(); location.href = withEmbed(u.href); return; }
+    e.preventDefault(); closeEmbed();
+  }, true);
+  /* script navigations such as location.href = "..." (admin: teacher cards) keep embed=1 */
+  try {
+    var P = Location.prototype, oa = P.assign, orp = P.replace;
+    P.assign = function (u) { return oa.call(this, withEmbed(u)); };
+    P.replace = function (u) { return orp.call(this, withEmbed(u)); };
+    var d = Object.getOwnPropertyDescriptor(P, "href");
+    if (d && d.set) Object.defineProperty(P, "href", { get: d.get, set: function (v) { d.set.call(this, withEmbed(v)); }, configurable: true });
+  } catch (e) {}
+  function addClose() {
+    if (document.getElementById("eng-embed-close")) return;
+    var row = document.querySelector("header .row") || document.querySelector("header");
+    if (!row) return;
+    var b = document.createElement("button");
+    b.type = "button"; b.id = "eng-embed-close"; b.textContent = "סגירה";
+    b.style.cssText = "font:inherit;font-weight:800;border:0;border-radius:12px;background:#ffd43b;color:#1c1612;padding:8px 16px;cursor:pointer";
+    b.addEventListener("click", closeEmbed);
+    row.appendChild(b);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", addClose); else addClose();
+})();
+</script>
 </body>
 </html>

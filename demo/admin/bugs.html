@@ -164,8 +164,8 @@
 })();
 </script>
 <script src="../js/englishia-auth.js?v=12.14"></script>
-<script src="../js/bug-report.js?v=1.5.1"></script>
-<script src="../js/teacher-role.js?v=1.4.11"></script>
+<script src="../js/bug-report.js?v=1.5.2"></script>
+<script src="../js/teacher-role.js?v=1.4.12"></script>
 <script>
 (function () {
   "use strict";
@@ -523,6 +523,15 @@
       var h = a.getAttribute("href") || "";
       if (!h || h.charAt(0) === "#") return;
       e.preventDefault();
+      /* 1.4.12: admin / teacher pages stay inside the overlay; the site home closes the overlay */
+      try {
+        var u = new URL(a.href, location.href);
+        if (u.origin === location.origin && /\/teacher(\/|$)|\/admin(\/|$|\/bugs\.html$)/.test(u.pathname)) {
+          if (!/[?&]embed=1\b/.test(u.search)) u.search += (u.search ? "&" : "?") + "embed=1";
+          location.href = u.href; return;
+        }
+        if (u.origin === location.origin) { closeEmbed(); return; }
+      } catch (x0) {}
       try { window.open(a.href, "_blank", "noopener"); } catch (x) {}
     }, true);
   }

@@ -6,7 +6,7 @@
 */
 (function (global) {
   "use strict";
-  var VERSION = "1.4.11";
+  var VERSION = "1.4.12";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var TITLE = "מורה";
   var PROTECTED_RANK_UIDS = {
@@ -270,7 +270,7 @@
     /* also inject into open auth/profile boxes */
     var boxes = document.querySelectorAll(".eng-box");
     var html = chipHtml();
-    var link = canHost() ? '<a class="eng-tr-link" target="_blank" rel="noopener" href="' + teacherPageHref() + '">' + svg("users") + "<span>דף המורה</span></a>" : "";
+    var link = canHost() ? '<a class="eng-tr-link" href="' + teacherPageHref() + '">' + svg("users") + "<span>דף המורה</span></a>" : "";
     function put(box, asProfile) {
       if (!box) return;
       var hold = box.querySelector(".eng-tr-slot");
@@ -1755,8 +1755,8 @@
         + menuBtn("password", "lock", "שינוי סיסמה")
         + menuBtn("request-teacher", "users", "בקש הרשאת מורה")
         + menuBtn("settings", "gear", "הגדרות")
-        + '<a class="eng-tr-item" data-act="teacher" data-teacher-host target="_blank" rel="noopener" href="' + teacherHref() + '">' + menuIco("teacher") + "<span>דף המורה</span></a>"
-        + '<a class="eng-tr-item" data-act="admin" target="_blank" rel="noopener" href="' + adminHref() + '">' + menuIco("admin") + "<span>ניהול</span></a>"
+        + '<a class="eng-tr-item" data-act="teacher" data-teacher-host href="' + teacherHref() + '">' + menuIco("teacher") + "<span>דף המורה</span></a>"
+        + '<a class="eng-tr-item" data-act="admin" href="' + adminHref() + '">' + menuIco("admin") + "<span>ניהול</span></a>"
         + '<button type="button" class="eng-tr-item eng-tr-logout" data-act="logout">' + menuIco("out") + "<span>יציאה מהחשבון</span></button>"
         + "</nav>"
         + '<div class="eng-tr-modal" id="eng-tr-panel-notifs"><div class="eng-tr-card" id="eng-tr-notifs-card"></div></div>'
@@ -1950,6 +1950,7 @@
     if (act === "rename") { ev.preventDefault(); clickProfileAction("name"); return; }
     if (act === "password") { ev.preventDefault(); clickProfileAction("pass"); return; }
     if (act === "logout") { ev.preventDefault(); doLogout(); return; }
+    if (act === "teacher" || act === "admin") { if (openPageInOverlay(act, t.getAttribute("href"), ev)) return; }
     if (act === "bugs-list") { ev.preventDefault(); openBugsList(); return; }
     if (act === "bugs") { ev.preventDefault(); openBugsDialog(); return; }
     if (act === "teachers") { ev.preventDefault(); openTeacherRequestsList(); return; }
@@ -2918,6 +2919,26 @@
   }
   /* 1.4.11: report lists open in an in-page overlay (bug-report.js) so a live room is never left. If that is not
      possible the page opens in a new tab, never in this one. */
+  /* 1.4.12: "דף המורה" and "ניהול" open in the same in-page overlay as the reports (bug-report.js openPage),
+     never in a new tab and never leaving the game. If the overlay is not available the link keeps its normal behaviour. */
+  function openPageInOverlay(kind, href, ev) {
+    if (ev && (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button === 1)) return false;
+    var BR = global.EnglishiaBugReport;
+    if (!(BR && typeof BR.openPage === "function")) return false;
+    var ok = false;
+    try { ok = !!BR.openPage(kind, href || undefined); } catch (e) { ok = false; }
+    if (!ok) return false;
+    if (ev) ev.preventDefault();
+    closeLayer();
+    closeAuthModals();
+    return true;
+  }
+  document.addEventListener("click", function (ev) {
+    var a = ev.target && ev.target.closest && ev.target.closest("a.eng-tr-link");
+    if (!a) return;
+    openPageInOverlay("teacher", a.getAttribute("href"), ev);
+  });
+
   function openReportsOverlayOrTab(cat, reportId) {
     var BR = global.EnglishiaBugReport;
     if (BR && typeof BR.openReports === "function") { try { if (BR.openReports(cat, reportId)) return; } catch (e) {} }
