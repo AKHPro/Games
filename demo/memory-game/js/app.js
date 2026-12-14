@@ -1,7 +1,7 @@
-/* Memory Game (זיכרון באנגלית) 1.0.2 - Englishia demo. Pairs of cards: word + Hebrew meaning, synonyms, opposites, definitions. */
+/* Memory Game (זיכרון באנגלית) 1.0.2 - Englishia demo. 1.0.3: phone portrait layout (portrait grid, taller cards, compact top bar). Pairs of cards: word + Hebrew meaning, synonyms, opposites, definitions. */
 (function () {
 "use strict";
-var VERSION = "1.0.2";
+var VERSION = "1.0.3";
 var COLORS = ["#EF4E5E", "#3B7DEB", "#1FAE74", "#F08A24", "#8B5CF6", "#14B8C9", "#E5487D", "#8A6A3B"];
 var MAXP = Infinity; /* no fixed player limit (1.0.1) */
 /* Card numbers on the backs (presentation on the board). Future phone modes set this to false. */
@@ -56,7 +56,7 @@ function tone(f, t0, d, type, vol) {
   if (muted) return;
   try {
     ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-    if (ac.state === "suspended") ac.resume();
+    if (ac.state === "suspended") { var rp = ac.resume(); if (rp && rp.catch) rp.catch(function () {}); }
     var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + t0;
     o.type = type || "sine"; o.frequency.value = f;
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.15, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
@@ -242,7 +242,7 @@ function renderChrome() {
   var cls = S.mode === "class";
   [].forEach.call($("#lvBtns").children, function (b) { b.classList.toggle("on", b.dataset.v === S.level); });
   $("#bPlayers").classList.toggle("hide", !cls);
-  $("#bPlayers").textContent = "קבוצות";
+  $("#bPlayers").innerHTML = IC.add + "<span>קבוצות</span>";
   $("#bTimer").classList.toggle("hide", !cls);
   $("#bTimer").classList.toggle("on", S.timer);
   $("#bMute").innerHTML = muted ? IC.mute : IC.sound;
@@ -398,13 +398,18 @@ function layout() {
   var W = wrap.clientWidth - 16, H = wrap.clientHeight - 16, gap = Math.max(8, Math.min(20, Math.round(Math.min(W, H) * 0.026)));
   /* Balanced, full grids (no partial row). Landscape screens: easy 4x3, medium 4x4, hard 6x4. Portrait screens: easy 3x4, medium 4x4, hard 4x6. */
   var PREF = { 12: { land: [4, 3], port: [3, 4] }, 16: { land: [4, 4], port: [4, 4] }, 20: { land: [5, 4], port: [4, 5] }, 24: { land: [6, 4], port: [4, 6] } };
-  var AR = W >= H ? 1.58 : 1.25;   /* v2 cards are wide (about 287x181 at 1920x1080) */
+  /* 1.0.3: orientation comes from the screen, not from the space left under the top bar (on a phone that space can be wider than tall).
+     Landscape screens keep the wide v2 cards; portrait phones get a portrait grid with taller cards that fill the height
+     (between square and 0.52 width:height, so nothing is stretched past that). */
+  var portrait = window.innerHeight > window.innerWidth * 1.05;
+  var AR = portrait ? null : 1.58;   /* v2 cards are wide (about 287x181 at 1920x1080) */
   function fit(cols, rows) {
     var w = (W - gap * (cols - 1)) / cols, h = (H - gap * (rows - 1)) / rows;
-    if (w / h > AR) w = h * AR; else h = w / AR;
+    if (AR) { if (w / h > AR) w = h * AR; else h = w / AR; }
+    else { if (w / h > 1) w = h; else if (w / h < 0.52) h = w / 0.52; }
     return { w: Math.floor(w), h: Math.floor(h) };
   }
-  var best = null, pref = PREF[n] && PREF[n][H > W ? "port" : "land"], c;
+  var best = null, pref = PREF[n] && PREF[n][portrait ? "port" : "land"], c;
   if (pref && pref[0] * pref[1] === n) { c = fit(pref[0], pref[1]); if (c.h >= 28) best = { cols: pref[0], rows: pref[1], w: c.w, h: c.h }; }
   if (!best) {
     for (var cols = 2; cols <= 8; cols++) {
@@ -416,6 +421,7 @@ function layout() {
   }
   if (!best) best = { cols: 4, rows: Math.ceil(n / 4), w: 80, h: 52 };
   var b = $("#board");
+  b.classList.toggle("port", !!portrait && best.h > best.w * 0.98);
   b.style.gap = gap + "px";
   b.style.width = (best.cols * best.w + (best.cols - 1) * gap) + "px";
   b.style.height = (best.rows * best.h + (best.rows - 1) * gap) + "px";
@@ -425,7 +431,7 @@ function layout() {
     var L = card.text.length, cw = best.w, ch = best.h, area = cw * ch * 0.62, mw = Math.max.apply(null, card.text.split(/\s+/).map(function (x) { return x.length; }));
     var fs = Math.min(ch * 0.34, cw * 0.2, Math.sqrt(area / (L * 0.6 * 1.15)), cw * 0.84 / (mw * (card.lang === 'he' ? 0.6 : 0.56)), 60 * Math.max(1, Math.min(cw / 287, 1.3)));
     el.querySelector(".front").style.fontSize = Math.max(10, Math.floor(fs)) + "px";
-    el.style.setProperty("--u", (Math.min(cw / 287, ch / 181)).toFixed(3));
+    el.style.setProperty("--u", (portrait && ch > cw ? Math.min(cw / 200, ch / 260) : Math.min(cw / 287, ch / 181)).toFixed(3));
   });
 }
 

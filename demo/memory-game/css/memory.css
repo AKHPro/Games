@@ -264,3 +264,55 @@ svg.i{width:1em;height:1em;flex:none}
   .scoreboard.lots .chip.team .dot{width:12px;height:12px}
   .scoreboard.lots .chip.team .turn{font-size:9px;top:-9px;padding:0 5px}
 }
+
+/* ===== 1.0.3 ===== */
+/* Safari/WebKit: keep the face hidden while the card is face down */
+.inner{-webkit-transform-style:preserve-3d}
+.side.back{transform:rotateY(0deg) translateZ(1px);-webkit-transform:rotateY(0deg) translateZ(1px)}
+.side.front{transform:rotateY(180deg) translateZ(1px);-webkit-transform:rotateY(180deg) translateZ(1px)}
+/* Fallback when backface-visibility is not honored (seen in WebKit): swap visibility at the middle of the 450 ms flip */
+.side.front,.side.back{transition:visibility 0s linear .22s}
+.side.front{visibility:hidden}
+.card.up .side.front,.card.done .side.front{visibility:visible}
+.card.up .side.back,.card.done .side.back{visibility:hidden}
+/* portrait cards: the same back drawn in CSS (purple gradient, gold dots, double gold frame) so the wide art is never stretched */
+#board.port .back{background:radial-gradient(circle,rgba(242,190,73,.42) 1.6px,transparent 2.2px) 0 0/13px 13px,radial-gradient(ellipse at 50% 45%,rgba(255,255,255,.13),transparent 70%),linear-gradient(150deg,#6331AE,#4B2186 52%,#3A1870)}
+#board.port .back::before,#board.port .back::after{content:"";position:absolute;pointer-events:none;border-radius:calc(var(--r, 16px) - 4px)}
+#board.port .back::before{inset:5px;border:2.5px solid rgba(242,190,73,.9);border-radius:12px}
+#board.port .back::after{inset:10px;border:1.5px solid rgba(242,190,73,.45);border-radius:8px}
+#board.port .side{border-radius:16px}
+#board.port .front::before{border-radius:10px;inset:6px}
+/* phones in portrait: one compact row, small turn pill, the board gets the rest */
+@media (max-width:760px) and (orientation:portrait){
+  #game .topbar{flex-wrap:nowrap;justify-content:flex-start;gap:5px;padding:6px 8px 2px;padding-inline-start:112px;min-height:0}
+  #game .tb-logo{display:none}
+  #game .counters{order:2;gap:4px;flex:none;margin-inline-start:auto}
+  #game .counter{height:34px;padding:0 .45em;gap:3px;border-radius:12px}
+  #game .counter span{font-size:10px}
+  #game .counter b{font-size:15px}
+  #game #stBest{display:none!important}
+  #game .controls{order:1;flex-wrap:nowrap;gap:4px;padding:0}
+  #game .controls .btn{height:34px;width:34px;padding:0;justify-content:center;border-radius:12px}
+  #game .controls .btn span{display:none}
+  #game .controls .btn .i{width:18px;height:18px;margin:0}
+  #game .lv,#game #bTimer,#game .engback{display:none!important}
+  #game .goal{font-size:12px;margin:2px 8px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #game .scoreboard{padding:14px 6px 4px;gap:6px;max-height:24vh}
+  #game .chip.team{height:34px;min-width:0;font-size:14px;padding:0 8px;border-radius:12px;gap:5px;box-shadow:0 3px 0 var(--line)}
+  #game .chip.team .dot{width:14px;height:14px;box-shadow:none}
+  #game .chip.team .sc{font-size:15px;height:22px}
+  #game .chip.team.active{transform:none}
+  #game .chip.team.active .dot{box-shadow:0 0 0 2px #fff}
+  #game .chip.team.active .turn{font-size:10px;height:16px;top:-11px;padding:0 6px}
+  #game .foot{min-height:30px;font-size:8px}
+}
+#board.port .card.done .badge{top:-6px;left:-3px}
+@media (max-width:760px) and (orientation:portrait){
+  #game .topbar{flex-wrap:wrap;row-gap:4px;padding-inline-start:106px}
+  #game .counters{flex-wrap:nowrap}
+  #game .counter{flex-direction:column;justify-content:center;height:36px;min-width:40px;padding:0 6px;gap:0;line-height:1}
+  #game .counter span{font-size:9px}
+  #game .counter b{font-size:14px}
+  #game .counter b small{font-size:10px}
+  #game .controls .btn{width:32px;height:32px}
+}
