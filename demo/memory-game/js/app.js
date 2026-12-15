@@ -1,7 +1,7 @@
-/* Memory Game (זיכרון באנגלית) 1.1.1 - Englishia demo. 1.0.3: phone portrait layout. 1.1.0: solo with points, friends room, board + phones, spectator (relay v2). Pairs of cards: word + Hebrew meaning, synonyms, opposites, definitions. */
+/* Memory Game (זיכרון באנגלית) 1.1.2 - Englishia demo. 1.0.3: phone portrait layout. 1.1.0: solo with points, friends room, board + phones, spectator (relay v2). Pairs of cards: word + Hebrew meaning, synonyms, opposites, definitions. */
 (function () {
 "use strict";
-var VERSION = "1.1.1";
+var VERSION = "1.1.2";
 var COLORS = ["#EF4E5E", "#3B7DEB", "#1FAE74", "#F08A24", "#8B5CF6", "#14B8C9", "#E5487D", "#8A6A3B"];
 var MAXP = Infinity; /* no fixed player limit (1.0.1) */
 /* Card numbers on the backs (presentation on the board). Future phone modes set this to false. */
@@ -162,6 +162,7 @@ function build() {
     '<div class="score scoreboard" id="score"></div>' +
     '<div id="boardWrap"><div id="board"></div></div>' +
     '<div id="specWrap"><div id="specGrid"></div></div>' +
+    '<div class="endbar hide" id="endBar" role="status"><span id="endBarTxt"></span><button type="button" class="btn btn-soft" id="endBarRes"><span>תוצאות</span></button><button type="button" class="btn btn-primary" id="endBarBtn"><span>סיבוב חדש באותו חדר</span></button></div>' +
     '<div class="foot">© 2026 Amir · Englishia · All rights reserved · Memory Game Demo version ' + VERSION + '<br>© 2026 אמיר · אינגלישיה · כל הזכויות שמורות · גרסת דמו ' + VERSION + '</div>' +
     '</section>' +
     NET_SCREENS() +
@@ -260,7 +261,7 @@ function startGame() {
     S.turn = 0;
   }
   show("game");
-  $("#ov").classList.remove("on");
+  $("#ov").classList.remove("on"); hideEndBar();
   var TG = { tr: "מילה ותרגום", pic: "תמונה ומילה", syn: "מילים נרדפות", ant: "מילים הפוכות", def: "מילה והגדרה" };
   $("#goal").textContent = S.ptypes.length === 1 ? TGOAL[S.ptypes[0]] : "מצאו זוגות: " + S.ptypes.map(function (t) { return TG[t]; }).join(", ") + ".";
   renderBoard(); renderChrome(); layout();
@@ -406,12 +407,16 @@ function showWin() {
     renderChrome();
   }
   h += '<div class="wstats"><span class="counter"><span>צעדים</span><b>' + S.moves + '</b></span><span class="counter"><span>זמן</span><b>' + fmt(S.elapsed) + "</b></span></div>";
+  if (S.role !== "player") h += totalsHtml();
   h += S.role === "player" ? '<div class="acts"><button class="btn btn-soft" id="dClose"><span>סגירה</span></button></div>' :
-    '<div class="acts"><button class="btn btn-primary" id="dAgain">' + IC.restart + '<span>משחק חדש</span></button><button class="btn btn-soft" id="dMenu"><span>תפריט</span></button></div>';
+    S.mode === "class" ? '<div class="acts"><button class="btn btn-primary" id="dAgain">' + IC.restart + '<span>משחק חדש</span></button><button class="btn btn-soft" id="dMenu"><span>תפריט</span></button></div>' :
+    '<div class="acts"><button class="btn btn-primary" id="dAgain">' + IC.restart + '<span>' + (S.role === "host" ? "סיבוב חדש באותו חדר" : "משחק חדש") + '</span></button><button class="btn btn-soft" id="dMenu"><span>תפריט</span></button></div>' +
+    (S.role === "host" ? '<p class="ptsline">אפשר לשנות את סוגי הזוגות ואת מספר הקלפים. הקוד נשאר, והשחקנים לא צריכים לסרוק שוב.</p>' : '<p class="ptsline">אפשר לשנות את סוגי הזוגות ואת מספר הקלפים.</p>');
   dialog(h);
   $("#dlg").classList.add("win");
-  if ($("#dClose")) { $("#dClose").onclick = closeDlg; return; }
-  $("#dAgain").onclick = function () { startGame(); };
+  showEndBar();
+  if ($("#dClose")) { $("#dClose").onclick = function () { closeDlg(); showEndBar(); }; return; }
+  $("#dAgain").onclick = function () { if (S.mode === "class") startGame(); else openRoundSetup(); };
   $("#dMenu").onclick = toMenu;
 }
 function dialog(h) { $("#dlg").classList.remove("win"); $("#dlg").innerHTML = h; $("#ov").classList.add("on"); }
@@ -422,7 +427,7 @@ function confirmDlg(text, yes) {
   $("#dNo").onclick = closeDlg;
 }
 function inProgress() { return !S.over && (S.moves > 0 || S.first !== null); }
-function toMenu() { clearInterval(S.tick); S.tick = null; closeDlg(); netClose(); S.role = "local"; if (S.mode === "class") { S.players = []; } renderSetup(); show("setup"); }
+function toMenu() { S.round = 1; S.total = 0; hideEndBar(); closeQR(); clearInterval(S.tick); S.tick = null; closeDlg(); netClose(); S.role = "local"; if (S.mode === "class") { S.players = []; } renderSetup(); show("setup"); }
 
 /* ---------- removing a team: never touches the board; the next team takes the turn ---------- */
 function removePlayerById(id) {
@@ -619,7 +624,7 @@ function remoteCount() { return netRecs().filter(function (p) { return p.cid !==
 function hostOpen() {
   if (!window.MemNet) { dialog('<p>רכיב החיבור לא נטען. נסו לרענן את הדף.</p><div class="acts"><button class="btn" id="dNo">סגירה</button></div>'); $("#dNo").onclick = closeDlg; return; }
   netClose(); closeDlg();
-  S.role = "host"; S.phase = "lobby"; S.gen = 0; S.over = false; S.cards = []; S.players = []; S.turn = 0;
+  S.role = "host"; S.phase = "lobby"; S.gen = 0; S.round = 1; S.total = 0; S.over = false; S.cards = []; S.players = []; S.turn = 0;
   NET.code = genCode(); NET.kicked = {}; NET.nextPid = 1; NET.qrFor = ""; NET.hostSt = "";
   if (S.mode === "room") {
     S.hostName = cleanName($("#hostName").value) || defaultName() || "מארח";
@@ -727,7 +732,7 @@ function hostQrDialog() {
 /* ---------- host: each on their own (spectator view) ---------- */
 function specFinished() { return netRecs().filter(function (p) { return p.prog && p.prog.fin; }).length; }
 function specMaybeEnd() { if (S.mode === "spec" && S.role === "host" && S.phase === "play" && netRecs().length && specFinished() === netRecs().length) setTimeout(function () { if (S.phase === "play" && specFinished() === netRecs().length && netRecs().length) specEnd(); }, 1200); }
-function specNewRound() { confirmDlg("סבב חדש? כל אחד יקבל לוח חדש והנקודות יתאפסו.", startGame); }
+function specNewRound() { if (S.phase === "over" || S.over) { openRoundSetup(); return; } confirmDlg("סבב חדש? כל אחד יקבל לוח חדש והנקודות יתאפסו.", startGame); }
 function specEnd() {
   S.phase = "over"; S.over = true; clearInterval(S.tick); S.tick = null; sync(true); renderSpec();
   var r = specRanking(), top = r[0];
@@ -735,9 +740,11 @@ function specEnd() {
     (top ? '<div class="wpill" style="--pc:' + top.color + '">המקום הראשון: ' + esc(top.name) + "</div>" : "") +
     '<ul class="res">' + r.map(function (p, i) { var g = p.prog || {}; var max = Math.max(1, (top && top.prog && top.prog.sc) || 1);
       return '<li class="' + (i === 0 ? "top" : "") + '" style="--pc:' + p.color + '"><span class="rk">' + (i + 1) + '</span><span class="dot"></span><span class="rn">' + esc(p.name) + '</span><span class="bar"><i style="width:' + Math.round((g.sc || 0) / max * 100) + '%"></i></span><span class="sc">' + (g.sc || 0) + " נק׳" + (g.fin ? "" : " (לא סיים)") + "</span></li>"; }).join("") + "</ul>" +
-    '<div class="acts"><button class="btn btn-primary" id="dAgain">' + IC.restart + '<span>סבב חדש</span></button><button class="btn btn-soft" id="dMenu"><span>תפריט</span></button></div>';
+    totalsHtml() +
+    '<div class="acts"><button class="btn btn-primary" id="dAgain">' + IC.restart + '<span>סיבוב חדש באותו חדר</span></button><button class="btn btn-soft" id="dMenu"><span>תפריט</span></button></div>' +
+    '<p class="ptsline">אפשר לשנות את סוגי הזוגות ואת מספר הקלפים. הקוד נשאר, והשחקנים לא צריכים לסרוק שוב.</p>';
   snd.win(); dialog(h); $("#dlg").classList.add("win");
-  $("#dAgain").onclick = function () { startGame(); }; $("#dMenu").onclick = toMenu;
+  $("#dAgain").onclick = function () { openRoundSetup(); }; $("#dMenu").onclick = toMenu;
 }
 function specRanking() { return netRecs().slice().sort(function (a, b) { var x = a.prog || {}, y = b.prog || {}; return (y.sc || 0) - (x.sc || 0) || (y.ma || 0) - (x.ma || 0) || (x.el || 1e9) - (y.el || 1e9); }); }
 function scheduleSpec() { if (NET.specT) return; NET.specT = setTimeout(function () { NET.specT = null; renderSpec(); renderChrome(); }, 150); }
@@ -803,6 +810,7 @@ function playerMsg(m) {
   if (m.t !== "st" || !NET.joined) return;
   S.mode = m.m; S.level = m.lv; S.mixed = !!m.mx;
   if (m.ph === "lobby") { S.phase = "lobby"; renderWait(m); show("wait"); return; }
+  if (m.ph === "next") { S.phase = "next"; hideEndBar(); renderWait(m); $("#wStat").textContent = "מחכים למארח... הסבב הבא יתחיל מיד, בלי לסרוק שוב."; show("wait"); return; }
   if (m.m === "spec") applySpecState(m); else applyTurnState(m);
 }
 function renderWait(m) {
@@ -852,8 +860,8 @@ function playerTurnResult() {
     (winners.length ? '<div class="wpill" style="--pc:' + winners[0].color + '">' + (winners.length === 1 ? "הזוכה: " + esc(winners[0].name) : "תיקו: " + winners.map(function (p) { return esc(p.name); }).join(" ו")) + "</div>" : "") +
     (me >= 0 ? '<p class="wsub">המקום שלך: ' + (me + 1) + " מתוך " + sorted.length + "</p>" : "") +
     '<ul class="res">' + sorted.map(function (p, i) { return '<li class="' + (p.score === top ? "top" : "") + '" style="--pc:' + p.color + '"><span class="rk">' + (i + 1) + '</span><span class="dot"></span><span class="rn">' + esc(p.name) + '</span><span class="bar"><i style="width:' + Math.round(p.score / max * 100) + '%"></i></span><span class="sc">' + p.score + " זוגות</span></li>"; }).join("") + "</ul>" +
-    '<div class="acts"><button class="btn btn-soft" id="dClose"><span>סגירה</span></button></div><p class="ptsline">משחק חדש יתחיל כשהמארח יחליט.</p>';
-  snd.win(); dialog(h); $("#dlg").classList.add("win"); $("#dClose").onclick = closeDlg;
+    '<div class="acts"><button class="btn btn-soft" id="dClose"><span>סגירה</span></button></div><p class="ptsline">מחכים למארח... הסבב הבא יתחיל באותו חדר, בלי לסרוק שוב.</p>';
+  snd.win(); dialog(h); $("#dlg").classList.add("win"); $("#dClose").onclick = function () { closeDlg(); showEndBar(); }; showEndBar();
 }
 function applySpecState(m) {
   if (m.ph === "over" && NET.g !== m.g) { renderWait(m); $("#wStat").textContent = "הסבב הזה נגמר. מחכים לסבב הבא…"; show("wait"); return; }
@@ -873,8 +881,8 @@ function applySpecState(m) {
     var h = '<img class="trophy" src="assets/v2/trophy.svg" alt=""><h2>התוצאות</h2>' +
       (me >= 0 ? '<div class="wpill" style="--pc:' + r[me][2] + '">המקום שלך: ' + (me + 1) + " מתוך " + r.length + "</div>" : "") +
       '<ul class="res">' + r.slice(0, 10).map(function (p, i) { return '<li class="' + (i === 0 ? "top" : "") + (p[0] === NET.pid ? " me" : "") + '" style="--pc:' + p[2] + '"><span class="rk">' + (i + 1) + '</span><span class="dot"></span><span class="rn">' + esc(p[1]) + '</span><span class="sc">' + p[3] + " נק׳</span></li>"; }).join("") + "</ul>" +
-      '<div class="acts"><button class="btn btn-soft" id="dClose"><span>סגירה</span></button></div>';
-    dialog(h); $("#dlg").classList.add("win"); $("#dClose").onclick = closeDlg;
+      '<div class="acts"><button class="btn btn-soft" id="dClose"><span>סגירה</span></button></div><p class="ptsline">מחכים למארח... הסבב הבא יתחיל באותו חדר, בלי לסרוק שוב.</p>';
+    dialog(h); $("#dlg").classList.add("win"); $("#dClose").onclick = function () { closeDlg(); showEndBar(); }; showEndBar();
   }
 }
 function specReport(now) {
@@ -926,6 +934,82 @@ function gateJoinWatch() {
   gateJoinBox();
   try { new MutationObserver(gateJoinBox).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
 }
+
+/* ---------- 1.1.2: new round in the same room (host changes categories / level, players stay connected) ---------- */
+var TG112 = { tr: "מילה ותרגום", pic: "תמונה ומילה", syn: "מילים נרדפות", ant: "מילים הפוכות", def: "מילה והגדרה" };
+function addTotals() {
+  if (S.role === "host") {
+    if (isTurnMode(S.mode)) S.players.forEach(function (p) { p.total = (p.total || 0) + (p.score || 0); });
+    else netRecs().forEach(function (p) { p.total = (p.total || 0) + ((p.prog && p.prog.sc) || 0); });
+  } else if (S.mode === "solo") S.total = (S.total || 0) + (S.points || 0);
+  S.round = (S.round || 1) + 1;
+}
+function totalsHtml() {
+  if ((S.round || 1) < 2) return "";
+  var list;
+  if (isTurnMode(S.mode)) list = S.players.map(function (p) { return { name: p.name, color: p.color, t: (p.total || 0) + (p.score || 0), u: " זוגות" }; });
+  else if (S.mode === "spec" && S.role === "host") list = netRecs().map(function (p) { return { name: p.name, color: p.color, t: (p.total || 0) + ((p.prog && p.prog.sc) || 0), u: " נק׳" }; });
+  else return "";
+  list.sort(function (a, b) { return b.t - a.t; });
+  return '<p class="totline">סך הכול אחרי ' + S.round + ' סבבים: ' + list.map(function (p) { return '<span class="totchip" style="--pc:' + p.color + '"><span class="totdot"></span>' + esc(p.name) + " " + p.t + p.u + "</span>"; }).join("") + "</p>";
+}
+function showEndBar() {
+  var b = $("#endBar"); if (!b) return;
+  var ended = S.role === "player" ? S.phase === "over" : !!S.over;
+  var on = ended && $("#game").classList.contains("on") && S.mode !== "class";
+  if (S.role === "player" && S.phase !== "over") on = false;
+  b.classList.toggle("hide", !on);
+  document.body.classList.toggle("endbar-on", on);
+  if (!on) return;
+  var host = S.role !== "player";
+  $("#endBarTxt").textContent = host ? "הסבב נגמר." : "הסבב נגמר. מחכים למארח...";
+  $("#endBarBtn").classList.toggle("hide", !host);
+  $("#endBarBtn span").textContent = S.role === "host" ? "סיבוב חדש באותו חדר" : "משחק חדש";
+  $("#endBarRes").classList.remove("hide");
+}
+function hideEndBar() { var b = $("#endBar"); if (b) b.classList.add("hide"); document.body.classList.remove("endbar-on"); }
+function openRoundSetup() {
+  var host = S.role === "host";
+  if (host) { S.phase = "next"; sync(true); }
+  var types = ["tr", "pic", "syn", "ant", "def"].filter(function (k) { return k !== "pic" || PICTURE_MODE_ENABLED; });
+  var h = '<h2>' + (host ? "סיבוב חדש באותו חדר" : "משחק חדש") + '</h2>' +
+    (host ? '<p class="rnote">קוד החדר נשאר <b class="ltr">' + NET.code + '</b>, והשחקנים נשארים מחוברים. לא צריך לסרוק שוב.</p>' : "") +
+    '<h3 class="rh">סוגי זוגות <small>(אפשר לבחור כמה)</small></h3><div class="opts types rtypes" id="rType">' +
+    types.map(function (k) { var ok = typeAvailable(k); return '<button type="button" class="chip" data-v="' + k + '"' + (ok ? "" : " disabled") + '><span class="box">' + IC.check + '</span><span>' + TYPES[k].label + '</span></button>'; }).join("") + "</div>" +
+    '<h3 class="rh">רמה ומספר קלפים</h3><div class="opts levels rlevels" id="rLevel">' +
+    ["easy", "medium", "hard"].map(function (k) { return '<button type="button" class="opt" data-v="' + k + '"><b>' + LV[k].label + '</b><small>' + (LV[k].pairs * 2) + ' קלפים</small></button>'; }).join("") + "</div>" +
+    '<p class="tnote" id="rNote"></p>' +
+    '<div class="acts"><button class="btn btn-primary btn-xl" id="rGo">' + IC.restart + '<span>' + (host ? "התחלת סבב חדש" : "התחלת משחק חדש") + '</span></button>' +
+    '<button class="btn btn-soft" id="rBack"><span>חזרה לתוצאות</span></button></div>';
+  dialog(h);
+  function paint() {
+    [].forEach.call($("#rType").children, function (b) { var on = S.ptypes.indexOf(b.dataset.v) >= 0; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+    [].forEach.call($("#rLevel").children, function (b) { b.classList.toggle("on", b.dataset.v === S.level); });
+    var pool = S.ptypes.reduce(function (a, t) { return a + poolOf(t, S.level).length; }, 0);
+    $("#rNote").textContent = pool < LV[S.level].pairs ? "בסוגים שנבחרו יש " + pool + " זוגות, ולכן הלוח יכלול " + pool + " זוגות." : "";
+  }
+  $("#rType").onclick = function (e) { var b = e.target.closest(".chip"); if (b && !b.disabled) { var k = b.dataset.v, at = S.ptypes.indexOf(k); if (at >= 0) { if (S.ptypes.length > 1) S.ptypes.splice(at, 1); } else S.ptypes.push(k); paint(); renderSetup(); } };
+  $("#rLevel").onclick = function (e) { var b = e.target.closest(".opt"); if (b) { S.level = b.dataset.v; paint(); renderSetup(); } };
+  $("#rGo").onclick = function () { addTotals(); startGame(); };
+  $("#rBack").onclick = function () { if (S.mode === "spec" && host) specEnd(); else showWin(); };
+  paint();
+}
+/* QR lightbox, same pattern as Word Race / Word Blast: click anywhere, Esc or X closes */
+function openQR() {
+  if (!NET.code) return;
+  closeQR();
+  var el = document.createElement("div");
+  el.id = "qrlb"; el.className = "qrlb"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "קוד QR להצטרפות");
+  el.innerHTML = '<div class="qrlb-card"><button type="button" class="qrlb-x" id="qrlbX" aria-label="סגירה" title="סגירה">&times;</button>' +
+    '<div class="qrlb-qr">' + qrSvg(joinURL()) + '</div><div class="qrlb-l">קוד החדר</div>' +
+    '<div class="qrlb-code ltr" translate="no">' + esc(NET.code) + '</div>' +
+    '<div class="qrlb-url ltr" translate="no">' + esc(location.host + location.pathname) + '</div>' +
+    '<div class="qrlb-hint">לחצו בכל מקום כדי לסגור</div></div>';
+  el.onclick = closeQR;
+  document.body.appendChild(el);
+  try { $("#qrlbX").focus({ preventScroll: true }); } catch (e) {}
+}
+function closeQR() { var el = $("#qrlb"); if (el) el.remove(); }
 function wireNet() {
   $("#bJoinOpen").onclick = function () { openJoin(); };
   $("#bJoin").onclick = playerJoin;
@@ -936,7 +1020,11 @@ function wireNet() {
   $("#bLobStart").onclick = function () { if (remoteCount() < 1) return; startGame(); };
   $("#lobPlayers").onclick = function (e) { var b = e.target.closest(".rx"); if (b) confirmRemove(+b.dataset.id); };
   $("#specGrid").onclick = function (e) { var b = e.target.closest(".rx"); if (b) confirmRemove(+b.dataset.id); };
-  $("#stCode").onclick = hostQrDialog;
+  $("#stCode").onclick = openQR;
+  $("#lobQr").onclick = openQR; $("#lobQr").setAttribute("title", "להגדלת ה-QR"); $("#lobQr").setAttribute("role", "button");
+  $("#endBarBtn").onclick = openRoundSetup;
+  $("#endBarRes").onclick = function () { if (S.mode === "spec" && S.role === "host") specEnd(); else if (S.role === "player" && S.mode !== "spec") playerTurnResult(); else showWin(); };
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeQR(); });
   $("#bEnd").onclick = function () { if (S.phase === "play") confirmDlg("לסיים את הסבב ולהציג תוצאות?", specEnd); };
   window.addEventListener("resize", function () { if (S.role === "host" && S.mode === "spec") scheduleSpec(); });
   window.addEventListener("pagehide", function () { try { if (S.role === "player" && NET.n) NET.n.send({ t: "bye" }); } catch (e) {} });
