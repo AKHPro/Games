@@ -73,7 +73,7 @@ a.gbtn:active,button.gbtn:active{transform:translateY(4px);box-shadow:0 2px 0 rg
 .how-steps b{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font:700 24px var(--fred);background:linear-gradient(180deg,var(--b1),var(--b2))}
 .how-steps span:nth-child(2) b{background:linear-gradient(180deg,var(--u1),var(--u2))}.how-steps span:nth-child(3) b{background:linear-gradient(180deg,var(--o1),var(--o2))}
 .d .menu .panel{position:absolute;right:56px;top:116px;width:800px;bottom:46px;padding:24px 34px;display:flex;flex-direction:column;gap:12px;z-index:5}
-.types{display:flex;flex-direction:column;gap:12px}
+.types{display:grid;grid-template-columns:1fr;gap:12px}
 .tcard{display:flex;align-items:center;gap:20px;padding:9px 22px;border-radius:24px;background:rgba(255,255,255,.07);border:2px solid rgba(175,200,255,.25);text-align:start;direction:inherit}
 .tcard.on{background:linear-gradient(180deg,rgba(108,186,255,.32),rgba(47,107,255,.22));border-color:#7cc4ff;box-shadow:0 0 0 3px rgba(108,186,255,.25),0 0 30px rgba(57,225,255,.25)}
 .tcard .radio{width:28px;height:28px;border-radius:50%;border:3px solid rgba(255,255,255,.6);flex:none;position:relative}
@@ -300,3 +300,29 @@ a.gbtn:active,button.gbtn:active{transform:translateY(4px);box-shadow:0 2px 0 rg
 .agebtn small{font:700 15px var(--ui);opacity:.75;margin-inline-start:6px;direction:ltr}
 .gradecredit{font:600 13px var(--ui);opacity:.6;margin-top:8px;line-height:1.35}
 .m .gradecredit{font-size:11px}
+
+
+/* 1.1.14: the solo start button must stay inside the panel. The 6 grade chips with CEFR labels wrapped to 2 lines and the credit line
+   pushed it below the panel, and the desktop stage does not scroll. Grade chips stay on one line, the credit is one small line. */
+.d .agerow{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 12px}
+.d .agerow .kick.sm{white-space:nowrap}
+.d .ages{flex-wrap:nowrap;gap:8px;justify-content:flex-start}
+.d .agebtn{padding:7px 13px;font-size:21px;white-space:nowrap}
+.d .agebtn small{font-size:14px;margin-inline-start:5px}
+.d .gradecredit{grid-column:1/-1;margin-top:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d .menu .panel{gap:10px}
+/* Arabic / Russian: translated labels are taller (Arabic headings, Russian difficulty names wrap), so the menu is more compact there */
+html[lang=ar] .d .menu .panel,html[lang=ru] .d .menu .panel{gap:8px;padding-top:16px;padding-bottom:16px}
+html[lang=ar] .d .menu .types,html[lang=ru] .d .menu .types{gap:8px}
+html[lang=ar] .d .menu .tcard,html[lang=ru] .d .menu .tcard{padding-top:5px;padding-bottom:5px}
+html[lang=ar] .d .menu .kick,html[lang=ru] .d .menu .kick{font-size:24px}
+html[lang=ru] .d .menu .lvbtn{padding-top:7px;padding-bottom:7px}
+/* Arabic: the 4 task cards go in a 2 x 2 grid, which frees the height the longer Arabic text needs */
+html[lang=ar] .d .menu .types{grid-template-columns:1fr 1fr;gap:8px}
+html[lang=ar] .d .menu .tcard{gap:10px;padding-left:12px;padding-right:12px}
+html[lang=ar] .d .menu .tc-t{font-size:25px}
+html[lang=ar] .d .menu .tc-ex{font-size:17px}
+html[lang=ar] .d .menu .tc-ic{width:44px;height:44px}
+/* phone: the menu scrolls; the start button stays on screen at the bottom while its place is below the fold */
+.m .menu .btn.play.pin{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;margin:0;box-shadow:0 8px 0 #b5560c,0 0 0 6px rgba(13,10,43,.55)}
+.m .menu.pinpad{padding-bottom:120px}

@@ -6,7 +6,7 @@ import { LEVELS, levelOf, AGES, TYPES, typeOf, buildLevel, parseTeacher, TEACHER
 import { createBoard, COLORS } from "./board.js?v=1.1.7";
 import { initRoom, speedBonus, roomScore, SCORE } from "./room.js?v=1.1.13";
 
-const VERSION = "1.1.13";
+const VERSION = "1.1.14";
 const GAME_ID = "word-blast";
 const DEMO = /\/demo\//.test(location.pathname);
 const HUB = DEMO ? "../" : "../../";
@@ -174,6 +174,23 @@ const bokeh = () => `<div class="bokeh b1"></div><div class="bokeh b2"></div><di
 function toast(msg, kind = "") { const t = document.createElement("div"); t.className = "toast " + kind; t.textContent = msg; stage.appendChild(t); setTimeout(() => t.classList.add("out"), 2200); setTimeout(() => t.remove(), 2700); }
 const deco = (w, c, x, y, s, r) => `<div class="deco" style="left:${x}px;top:${y}px;width:${s}px;height:${s}px;transform:rotate(${r}deg)"><img src="img/ball-${c}.png?v=${VERSION}" alt=""><span class="en" style="font-size:${s * 0.2}px">${w}</span></div>`;
 
+/* 1.1.14: on phones the menu is taller than the screen; keep the start button pinned to the bottom of the screen until its place scrolls into view */
+let PIN_OFF = null;
+function pinPlay() {
+  if (PIN_OFF) { PIN_OFF(); PIN_OFF = null; }
+  const b = $("#bPlay"), scr = $("#s-menu");
+  if (!MOBILE || !b || !scr) return;
+  const upd = () => {
+    if (!b.isConnected) return;
+    b.classList.remove("pin");
+    const below = b.getBoundingClientRect().bottom > window.innerHeight - 6;
+    b.classList.toggle("pin", below); scr.classList.toggle("pinpad", below);
+  };
+  stage.addEventListener("scroll", upd, { passive: true }); window.addEventListener("resize", upd);
+  PIN_OFF = () => { stage.removeEventListener("scroll", upd); window.removeEventListener("resize", upd); };
+  requestAnimationFrame(upd); setTimeout(upd, 300);
+}
+
 /* ================= MENU ================= */
 function menuScreen() {
   if (RM && RM.inRoom()) RM.leaveAll();
@@ -210,6 +227,7 @@ function menuScreen() {
       ${credit()}
     </section>`;
     mountShared(); wireSound(); paintBest();
+    pinPlay();
     $$(".tcard").forEach((b) => (b.onclick = () => { SFX.tap(); if (b.dataset.type === "teacher" && !teacherList().items.length) { teacherScreen(); return; } PREF.type = b.dataset.type; savePref(); VIEW.render(); }));
     $$(".lvbtn").forEach((b) => (b.onclick = () => { SFX.tap(); PREF.level = b.dataset.lv; savePref(); VIEW.render(); }));
     $$(".agebtn").forEach((b) => (b.onclick = () => { SFX.tap(); PREF.age = b.dataset.age; savePref(); VIEW.render(); }));
