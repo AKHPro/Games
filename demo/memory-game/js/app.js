@@ -1,7 +1,7 @@
-/* Memory Game (זיכרון באנגלית) 1.1.0 - Englishia demo. 1.0.3: phone portrait layout. 1.1.0: solo with points, friends room, board + phones, spectator (relay v2). Pairs of cards: word + Hebrew meaning, synonyms, opposites, definitions. */
+/* Memory Game (זיכרון באנגלית) 1.1.1 - Englishia demo. 1.0.3: phone portrait layout. 1.1.0: solo with points, friends room, board + phones, spectator (relay v2). Pairs of cards: word + Hebrew meaning, synonyms, opposites, definitions. */
 (function () {
 "use strict";
-var VERSION = "1.1.0";
+var VERSION = "1.1.1";
 var COLORS = ["#EF4E5E", "#3B7DEB", "#1FAE74", "#F08A24", "#8B5CF6", "#14B8C9", "#E5487D", "#8A6A3B"];
 var MAXP = Infinity; /* no fixed player limit (1.0.1) */
 /* Card numbers on the backs (presentation on the board). Future phone modes set this to false. */
@@ -124,8 +124,9 @@ function build() {
     '<section id="setup" class="screen"><div class="setwrap"><div class="panel setpanel">' +
     '<div class="sethead"><a class="btn btn-soft" href="../" id="bBackS">' + IC.back + '<span>חזרה לאינגלישיה</span></a>' + LOGO + '</div>' +
     '<div class="setgrid"><div class="setmain">' +
-    '<div class="sec"><h2 class="h2"><span class="n">1</span>איך משחקים? <button class="btn btn-soft joinb" id="bJoinOpen">הצטרפות עם קוד</button></h2><div class="opts modes" id="oMode">' +
-    Object.keys(MODES).map(function (k) { return '<button class="opt" data-v="' + k + '"' + (MODES[k].gate ? ' data-teacher-host="1"' : "") + '><b>' + MODES[k].label + '</b><small>' + MODES[k].desc + '</small></button>'; }).join("") + '</div></div>' +
+    '<div class="sec"><h2 class="h2"><span class="n">1</span>איך משחקים?</h2><div class="opts modes" id="oMode">' +
+    Object.keys(MODES).map(function (k) { return '<button class="opt" data-v="' + k + '"' + (MODES[k].gate ? ' data-teacher-host="1"' : "") + '><b>' + MODES[k].label + '</b><small>' + MODES[k].desc + '</small></button>'; }).join("") + '</div>' +
+    '<button type="button" class="joinbig" id="bJoinOpen"><span class="jb-hash" aria-hidden="true">#</span><span class="jb-txt"><b>הצטרפות עם קוד</b><small>קיבלתם קוד מחבר או מהמורה? כתבו אותו כאן והצטרפו לחדר</small></span></button></div>' +
     '<div class="sec"><h2 class="h2"><span class="n">2</span>רמה</h2><div class="opts levels" id="oLevel"></div></div>' +
     '<div class="sec"><h2 class="h2"><span class="n">3</span>סוגי זוגות <small class="multi">(אפשר לבחור כמה)</small></h2><div class="opts types" id="oType"></div><p class="tnote" id="tNote"></p></div>' +
     '<div class="sec timersec"><label class="chk"><input type="checkbox" id="cTimer"><span class="sw"></span><span>להציג שעון בזמן המשחק</span></label></div>' +
@@ -580,7 +581,7 @@ function NET_SCREENS() {
   return '<section id="lobby" class="screen"><div class="setwrap"><div class="panel lobpanel">' +
     '<div class="sethead"><div class="hbtns"><button class="btn btn-soft" id="bLobBack">' + IC.back + '<span>חזרה</span></button><a class="btn btn-soft engback" href="../"><span translate="no">Englishia</span></a></div>' + LOGO + '</div>' +
     '<h1 class="lobtitle" id="lobTitle"></h1>' +
-    '<div class="lobgrid"><div class="lobjoin"><p class="lobhint">סורקים את הקוד, או נכנסים לכתובת <b id="lobUrl" class="ltr"></b> ומקלידים:</p>' +
+    '<div class="lobgrid"><div class="lobjoin"><p class="lobhint">סורקים את הקוד, או נכנסים לכתובת <b id="lobUrl" class="ltr"></b> ולוחצים על ״הצטרפות עם קוד״:</p>' +
     '<div class="bigcode ltr" id="lobCode"></div><div class="qr" id="lobQr"></div><p class="lobstat" id="lobStat"></p></div>' +
     '<div class="lobside"><h2 class="h2"><span class="n" id="lobCount">0</span>מחוברים</h2><div class="lobplayers" id="lobPlayers"></div>' +
     '<p class="sidehint" id="lobNote"></p><button class="btn btn-primary btn-xl" id="bLobStart"><span>התחלת המשחק</span>' + IC.back + '</button></div></div>' +
@@ -891,8 +892,42 @@ function playerFlip(i) {
   if (S.phase !== "play" || !c || c.up || c.done || !cur || cur.id !== NET.pid || !NET.n) return;
   NET.n.send({ t: "flip", i: i, g: NET.g });
 }
+function openJoin(code) {
+  if (code) $("#jCode").value = code;
+  $("#jName").value = $("#jName").value || defaultName(); jstat(""); show("join");
+  setTimeout(function () { (code ? $("#jName") : $("#jCode")).focus(); }, 50);
+}
+/* 1.1.1: a student who is not logged in sees the shared login screen first, which has no code entry for this game.
+   Add our own "join with code" box there (login-gate.js itself is not changed). Submitting opens the join screen. */
+function gateJoinBox() {
+  var gate = document.getElementById("eng-login-gate"), box = gate && gate.querySelector(".lg-box");
+  if (!box || box.querySelector("#mgGateJoin")) return;
+  var d = document.createElement("div");
+  d.id = "mgGateJoin"; d.className = "mggate";
+  d.innerHTML = '<h3><span class="jb-hash" aria-hidden="true">#</span> יש לכם קוד מחבר או מהמורה?</h3>' +
+    '<p>אפשר להצטרף לחדר בלי חשבון.</p>' +
+    '<input id="mgGateCode" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" dir="ltr" placeholder="12345" aria-label="קוד החדר">' +
+    '<button type="button" id="mgGateGo">הצטרפות עם קוד</button><p class="mggate-msg" id="mgGateMsg" role="status"></p>';
+  /* Right under the title, so it is seen without scrolling (on a 1366x768 laptop the bottom of the login box is below the fold). */
+  var hint = box.querySelector(".lg-hint");
+  if (hint) box.insertBefore(d, hint.nextSibling); else box.insertBefore(d, box.firstChild);
+  var inp = d.querySelector("#mgGateCode");
+  function go() {
+    var c = String(inp.value || "").replace(/\D/g, "");
+    if (!/^\d{5}$/.test(c)) { d.querySelector("#mgGateMsg").textContent = "הקוד הוא 5 ספרות."; inp.focus(); return; }
+    /* ?code= is the invite link the login screen lets through, so the join screen opens with the code filled in. */
+    location.assign(location.pathname + "?code=" + c + (/[?&]debug=1/.test(location.search) ? "&debug=1" : ""));
+  }
+  d.querySelector("#mgGateGo").onclick = go;
+  inp.oninput = function () { inp.value = inp.value.replace(/\D/g, "").slice(0, 5); };
+  inp.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); go(); } };
+}
+function gateJoinWatch() {
+  gateJoinBox();
+  try { new MutationObserver(gateJoinBox).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
+}
 function wireNet() {
-  $("#bJoinOpen").onclick = function () { $("#jName").value = $("#jName").value || defaultName(); jstat(""); show("join"); $("#jCode").focus(); };
+  $("#bJoinOpen").onclick = function () { openJoin(); };
   $("#bJoin").onclick = playerJoin;
   $("#jCode").onkeydown = $("#jName").onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); playerJoin(); } };
   $("#bJoinBack").onclick = function () { netClose(); S.role = "local"; renderSetup(); show("setup"); };
@@ -911,7 +946,7 @@ function netBoot() {
   if (/^\d{5}$/.test(code)) { $("#jCode").value = code; $("#jName").value = defaultName(); show("join"); setTimeout(function () { if (!$("#jName").value) $("#jName").value = defaultName(); }, 1500); }
 }
 
-build(); wire(); addSetupDefaults(); renderSetup(); show("setup"); netBoot();
+build(); wire(); addSetupDefaults(); renderSetup(); show("setup"); netBoot(); gateJoinWatch();
 try {
   fetch("assets/pictures/manifest.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
     if (PICTURE_MODE_ENABLED && m && m.length >= 6) { PIC = m; renderTypes(); renderSetup(); }
