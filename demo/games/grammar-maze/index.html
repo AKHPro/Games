@@ -5,7 +5,7 @@
 /* If this HTML is a stale cached copy, reload once with a unique query so the phone gets the live version.
    GitHub Pages caches HTML for 10 minutes; iPhone Safari can keep an older footer after a deploy. */
 (function(){
-  var V="2.7.3";
+  var V="2.7.4";
   try {
     if (/[?&]engbust=/.test(location.search)) return;
     fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():"";}).then(function(t){
@@ -25,10 +25,10 @@
 (function(){try{var h=location.hostname;if(!/^\/games\/grammar-maze\/(?:index\.html)?$/.test(location.pathname)||(h!=="englishia.app"&&h!=="www.englishia.app")||!history.replaceState)return;var b=document.createElement("base");b.href=location.origin+"/games/grammar-maze/";document.head.insertBefore(b,document.head.firstChild);history.replaceState(history.state,"","/grammar-maze/"+location.search+location.hash);}catch(e){}})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Grammar Maze 2 – Classroom Edition</title>
-<script src="../../js/englishia-lang.js?v=1.0" data-mount="#startScreen .card" data-prepend></script>
-<script src="../../js/englishia-cefr.js?v=1.0.0"></script>
+<script src="../../js/englishia-lang.js?v=1.0.1" data-mount="#startScreen .card" data-prepend></script>
+<script src="../../js/englishia-cefr.js?v=1.0.1"></script>
 <script src="../../js/englishia-grade.js?v=1.0.0"></script>
-<script src="../../js/bug-report.js?v=1.5.2" data-game="grammar-maze" data-version="2.7.3"></script>
+<script src="../../js/bug-report.js?v=1.5.2" data-game="grammar-maze" data-version="2.7.4"></script>
 <script src="../../js/login-gate.js?v=1.1.4" data-game="grammar-maze"></script>
 <script src="../../js/teacher-role.js?v=1.4.12" data-game="grammar-maze"></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -543,7 +543,7 @@ body.pseudo-full #app{height:100%; height:100svh; height:100dvh; padding-left:en
 
 <script src="../../js/englishia-auth.js?v=12.14"></script>
 <script>
-(function(){var demo=/\/demo\//.test(location.pathname),V="2.7.3";var c=document.querySelector("#startScreen .card")||document.querySelector(".overlay .card");if(!c)return;
+(function(){var demo=/\/demo\//.test(location.pathname),V="2.7.4";var c=document.querySelector("#startScreen .card")||document.querySelector(".overlay .card");if(!c)return;
 var d=document.createElement("p");d.id="gm-credit";d.className="noprint";d.dir="ltr";d.style.cssText="margin:14px 0 0;font-size:12px;opacity:.7;text-align:center";
 d.textContent="\u00A9 2026 Amir \u00B7 Englishia \u00B7 All rights reserved \u00B7 "+(demo?"Demo version "+V:"Version "+V);c.appendChild(d);})();
 </script>
@@ -1120,7 +1120,7 @@ const RAW = `@Nouns
 2|M|Find the mistake: Omar is more faster than Ali.|more|faster|Faster already means "more fast".
 
 @Quantifiers
-2|G|Would you like ___ tea?|some|any|In offers we usually use some.
+2|G|Would you like ___ tea?|some|a|In offers we usually use some.
 2|G|There is ___ milk in the fridge.|some|any|In a positive sentence we use some.
 2|G|Are there ___ eggs in the box?|any|some|In questions we usually use any.
 2|G|There isn't ___ bread left.|any|some|In negative sentences we use any.
@@ -1159,8 +1159,8 @@ const RAW = `@Nouns
 1|G|I like ___ apples. They are sweet.|these|this|Apples = more than one: these.
 1|G|___ house over there is very old.|That|Those|One house far away: that.
 @Modals
-1|G|I ___ swim. I learned last summer.|can|cans|Can never takes s.
-1|G|She ___ play the guitar very well.|can|cans|Can is the same for everyone.
+1|G|___ I come in, please?|Can|Am|Can I ...? asks for permission politely.
+1|G|My grandmother ___ cook very well.|can|cans|Can is the same for everyone.
 1|G|___ you help me, please?|Can|Are|Can you ...? asks for help.
 1|G|My little brother can't ___ yet.|read|reads|After can / can't we use the base verb.
 1|G|Birds can ___.|fly|flying|After can we use the base verb.
@@ -1174,8 +1174,8 @@ const RAW = `@Nouns
 2|G|There aren't ___ students in the class today.|many|much|Students are counted: many.
 2|G|I don't have ___ time today.|much|many|Time is not counted: much.
 @Comparatives
-2|G|An elephant is ___ than a dog.|bigger|big|Big becomes bigger (double g).
-2|G|This test is ___ than the last one.|easier|easyer|Easy becomes easier (y becomes i).
+2|G|A giraffe is ___ than a horse.|taller|tall|Tall becomes taller.
+2|G|My room is ___ than your room.|smaller|small|Small becomes smaller (double l).
 2|G|Football is ___ than chess for me.|more exciting|excitinger|Long adjectives: more + adjective.
 2|G|Tel Aviv is ___ than our village.|busier|busyer|Busy becomes busier.
 2|G|Today is ___ than yesterday.|hotter|hoter|Hot becomes hotter (double t).
@@ -1491,7 +1491,7 @@ const PASSIVE = [["write","The letter","my grandmother",1],["eat","The cake","th
  ["hide","The treasure","pirates",1],["bite","The postman","a dog",1],["wear","This dress","a famous actress",1],["grow","These tomatoes","my dad",0],["choose","The winners","the judges",0],
  ["speak","These words","the king",0],["forget","The rules","everyone",0],["shake","The walls","the earthquake",0],["tear","My notes","the baby",0],["freeze","The lake","the icy wind",1]];
 
-/* 2.7.3: generated questions never sit below the level where their topic starts (same table as TOPIC_START, which is declared later) */
+/* 2.7.4: generated questions never sit below the level where their topic starts (same table as TOPIC_START, which is declared later) */
 const GEN_MIN = { "Present continuous":2, "Past simple":2, "Past continuous":3, "Present perfect":3, "Past perfect":4, "Future":2, "Comparatives":2, "Conditionals":3,
   "Passive voice":3, "Reported speech":4, "Relative clauses":3, "Gerunds & infinitives":3, "Wishes":4, "Linking words":2, "Quantifiers":2, "Causative":4, "Used to":3 };
 function genBank(){
@@ -1626,7 +1626,7 @@ const LEVELS = {
              desc:"20 forks, one wrong turn or one monster hit and you're dead, 10 seconds for each question, monsters everywhere, no hints."}
 };
 window.__GMSettings = window.settings || null;
-/* 2.7.3: the question level comes from the shared grade (רמה מומלצת, EnglishiaGrade), not from the difficulty level.
+/* 2.7.4: the question level comes from the shared grade (רמה מומלצת, EnglishiaGrade), not from the difficulty level.
    Item levels: 1 A1, 2 A2, 3 B1, 4 B2, 5 C1. The six levels above keep only the maze rules (forks, hearts, timer,
    monsters, points). LEVELS[k].q stays readable (duel.js uses it) and always returns the grade window. */
 const GRADE_Q = { a1:[1,1], a1a2:[1,2], a2:[2,2], b1:[2,3], b2:[3,4], c1:[4,5] };

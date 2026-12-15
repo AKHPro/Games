@@ -1,7 +1,7 @@
 /* Memory Game (זיכרון באנגלית) 1.1.3 - Englishia demo. 1.1.3: "רמה מומלצת" (grade, shared with all games) picks the words by CEFR level; קל/בינוני/קשה stays the number of pairs. 1.0.3: phone portrait layout. 1.1.0: solo with points, friends room, board + phones, spectator (relay v2). Pairs of cards: word + Hebrew meaning, synonyms, opposites, definitions. */
 (function () {
 "use strict";
-var VERSION = "1.1.3";
+var VERSION = "1.1.4";
 var COLORS = ["#EF4E5E", "#3B7DEB", "#1FAE74", "#F08A24", "#8B5CF6", "#14B8C9", "#E5487D", "#8A6A3B"];
 var MAXP = Infinity; /* no fixed player limit (1.0.1) */
 /* Card numbers on the backs (presentation on the board). Future phone modes set this to false. */
