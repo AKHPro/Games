@@ -5,7 +5,7 @@
 /* If this HTML is a stale cached copy, reload once with a unique query so the phone gets the live version.
    GitHub Pages caches HTML for 10 minutes; iPhone Safari can keep an older footer after a deploy. */
 (function(){
-  var V="2.7.2";
+  var V="2.7.3";
   try {
     if (/[?&]engbust=/.test(location.search)) return;
     fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():"";}).then(function(t){
@@ -26,7 +26,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Grammar Maze 2 – Classroom Edition</title>
 <script src="../../js/englishia-lang.js?v=1.0" data-mount="#startScreen .card" data-prepend></script>
-<script src="../../js/bug-report.js?v=1.5.2" data-game="grammar-maze" data-version="2.7.2"></script>
+<script src="../../js/englishia-cefr.js?v=1.0.0"></script>
+<script src="../../js/englishia-grade.js?v=1.0.0"></script>
+<script src="../../js/bug-report.js?v=1.5.2" data-game="grammar-maze" data-version="2.7.3"></script>
 <script src="../../js/login-gate.js?v=1.1.4" data-game="grammar-maze"></script>
 <script src="../../js/teacher-role.js?v=1.4.12" data-game="grammar-maze"></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -102,6 +104,8 @@ h1{font-size:1.3rem}
 .group > span{display:block; color:var(--muted); font-size:.9rem; margin-bottom:8px}
 .chips{display:flex; flex-wrap:wrap; gap:8px}
 .chip{position:relative}
+.chip.above span{opacity:.5; border-style:dashed}
+.gradecredit{font-size:.75rem; color:var(--muted); margin-top:6px}
 .chip input{position:absolute; opacity:0; inset:0; cursor:pointer; margin:0}
 .chip span{display:inline-block; padding:8px 16px; border-radius:999px; border:1.5px solid var(--line); color:var(--muted); font-size:.95rem}
 .chip input:checked + span{border-color:var(--torch); color:var(--ink); background:rgba(242,163,58,.16)}
@@ -447,6 +451,7 @@ body.pseudo-full #app{height:100%; height:100svh; height:100dvh; padding-left:en
           <div class="gs-head"><button type="button" class="gs-back" data-gsback aria-label="חזרה להגדרות"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg><span>חזרה</span></button><h3><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V14M10 20V9M16 20V4"/><path d="M2 20h20"/></svg><span class="gs-he">רמת קושי</span> <small class="gs-en">Difficulty</small></h3></div>
           <div class="gs-ql"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span>בחירה מהירה</span></div>
           <p class="gs-note">כל רמה קובעת בבת אחת את מספר הצמתים, הלבבות, המפלצות והזמן.</p>
+          <div class="group"><span><b class="gs-he">רמה מומלצת</b> <small class="gs-en">Grade · English level of the questions</small></span><div class="chips" id="gradeChips"></div><div class="levelDesc" id="gradeDesc" dir="ltr"></div><div class="gradecredit" id="gradeCredit"></div></div>
           <div class="group"><span><b class="gs-he">רמה</b> <small class="gs-en">Level</small></span><div class="chips" id="levelChips"></div><div class="levelDesc" id="levelDesc" dir="ltr"></div></div>
           <details class="gs-adv"><summary><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>כיוונון מתקדם</span> <small class="gs-en">Advanced</small></summary>
             <div class="group"><span><b class="gs-he">שלטים בכל צומת</b> <small class="gs-en">Forks (3 ways = less guessing)</small></span><div class="chips" id="forkChips"></div></div>
@@ -538,7 +543,7 @@ body.pseudo-full #app{height:100%; height:100svh; height:100dvh; padding-left:en
 
 <script src="../../js/englishia-auth.js?v=12.14"></script>
 <script>
-(function(){var demo=/\/demo\//.test(location.pathname),V="2.7.2";var c=document.querySelector("#startScreen .card")||document.querySelector(".overlay .card");if(!c)return;
+(function(){var demo=/\/demo\//.test(location.pathname),V="2.7.3";var c=document.querySelector("#startScreen .card")||document.querySelector(".overlay .card");if(!c)return;
 var d=document.createElement("p");d.id="gm-credit";d.className="noprint";d.dir="ltr";d.style.cssText="margin:14px 0 0;font-size:12px;opacity:.7;text-align:center";
 d.textContent="\u00A9 2026 Amir \u00B7 Englishia \u00B7 All rights reserved \u00B7 "+(demo?"Demo version "+V:"Version "+V);c.appendChild(d);})();
 </script>
@@ -612,12 +617,12 @@ const RAW = `@Nouns
 3|G|I need some ___ about the trip.|information|informations|Information is uncountable. It has no plural.
 3|F|The plural of 'tooth' is:|teeth|tooths|Tooth is irregular: teeth.
 3|W|Which word is an abstract noun?|freedom|chair|Abstract nouns are ideas you can't touch, like freedom.
-4|G|The news ___ very good today.|is|are|News is uncountable and takes a singular verb.
+3|G|The news ___ very good today.|is|are|News is uncountable and takes a singular verb.
 4|F|The plural of 'criterion' is:|criteria|criterions|Criterion comes from Greek: the plural is criteria.
 4|C|Which sentence is correct?|She gave me some advice.|She gave me an advice.|Advice is uncountable, so we can't say 'an advice'.
-5|F|The plural of 'phenomenon' is:|phenomena|phenomenons|Phenomenon comes from Greek: phenomena.
-5|G|The police ___ looking for the thief.|are|is|Police always takes a plural verb: the police are.
-5|M|Find the mistake: The furnitures in this room are new.|furnitures|room|Furniture is uncountable: 'The furniture in this room is new.'
+4|F|The plural of 'phenomenon' is:|phenomena|phenomenons|Phenomenon comes from Greek: phenomena.
+3|G|The police ___ looking for the thief.|are|is|Police always takes a plural verb: the police are.
+3|M|Find the mistake: The furnitures in this room are new.|furnitures|room|Furniture is uncountable: 'The furniture in this room is new.'
 
 @Verbs
 1|W|Which word is a verb?|jump|chair|A verb is an action. You can jump.
@@ -636,11 +641,11 @@ const RAW = `@Nouns
 3|G|He enjoys ___ football.|playing|to play|Enjoy is followed by the -ing form.
 3|G|He gave up ___ the piano.|playing|to play|Give up is followed by the -ing form.
 4|G|She avoided ___ the question.|answering|to answer|Avoid is followed by the -ing form.
-4|G|They let us ___ early.|leave|to leave|After 'let someone' we use the verb without 'to'.
+3|G|They let us ___ early.|leave|to leave|After 'let someone' we use the verb without 'to'.
 4|G|I remember ___ the door, so I'm sure it's locked.|locking|to lock|Remember + -ing = remember something you already did.
-5|G|Don't forget ___ the lights when you leave.|to turn off|turning off|Forget + to-verb = forget something you need to do.
-5|M|Find the mistake: He made me to clean my room.|to clean|made|After 'make someone' we use the verb without 'to'.
-5|G|I'd rather you ___ smoke in here.|didn't|don't|After 'I'd rather you' we use the past tense.
+3|G|Don't forget ___ the lights when you leave.|to turn off|turning off|Forget + to-verb = forget something you need to do.
+3|M|Find the mistake: He made me to clean my room.|to clean|made|After 'make someone' we use the verb without 'to'.
+4|G|I'd rather you ___ smoke in here.|didn't|don't|After 'I'd rather you' we use the past tense.
 
 @Adjectives & adverbs
 1|W|Which word is an adjective?|big|run|An adjective describes a noun. Big describes size.
@@ -657,8 +662,8 @@ const RAW = `@Nouns
 4|O|Which order is correct?|a lovely old wooden table|a wooden old lovely table|Opinion comes first, then age, and material comes last.
 4|G|He ___ works on Sundays. Maybe once a year.|hardly ever|hard ever|Hardly ever means almost never.
 4|C|Which sentence is correct?|She works hard.|She works hardly.|Hard is already an adverb. Hardly means almost not.
-5|O|Which order is correct?|a big round black hat|a black round big hat|Size, then shape, then colour.
-5|G|The soup tastes ___.|delicious|deliciously|Taste is a linking verb here, so it takes an adjective.
+4|O|Which order is correct?|a big round black hat|a black round big hat|Size, then shape, then colour.
+3|G|The soup tastes ___.|delicious|deliciously|Taste is a linking verb here, so it takes an adjective.
 
 @Subject & object
 1|W|Find the subject: Tom plays the guitar.|Tom|the guitar|The subject does the action. Tom plays.
@@ -678,7 +683,7 @@ const RAW = `@Nouns
 4|W|Find the subject: Swimming every day keeps me fit.|Swimming every day|me|An -ing phrase can be the subject of a sentence.
 4|W|Find the subject: Here comes the bus.|the bus|Here|In this sentence the subject comes after the verb.
 5|W|Find the subject: What she said surprised everyone.|What she said|everyone|A whole clause can be the subject.
-5|W|Find the indirect object: She sent her mum a letter.|her mum|a letter|The indirect object receives the direct object (the letter).
+3|W|Find the indirect object: She sent her mum a letter.|her mum|a letter|The indirect object receives the direct object (the letter).
 
 @Pronouns
 1|G|This is my brother. ___ name is Ali.|His|He|His shows that something belongs to him.
@@ -690,9 +695,9 @@ const RAW = `@Nouns
 3|G|There isn't ___ milk left.|any|some|In negative sentences we usually use any.
 3|G|Between you and ___, I don't like him.|me|I|After a preposition we use an object pronoun.
 3|G|___ of my friends came. Nobody was missing.|All|None|All means every one of them.
-4|G|Each of the students ___ a book.|has|have|Each takes a singular verb.
+3|G|Each of the students ___ a book.|has|have|Each takes a singular verb.
 4|G|The two sisters help ___ with homework.|each other|each others|We say each other, never each others.
-5|G|Neither of the answers ___ correct.|is|are|In formal English, neither takes a singular verb.
+4|G|Each of the answers ___ correct.|is|are|Each takes a singular verb: Each of the answers is correct.
 5|G|To ___ did you give the book?|whom|who|After a preposition, formal English uses whom.
 
 @Articles
@@ -705,10 +710,10 @@ const RAW = `@Nouns
 3|G|I love ___ music.|(no word)|the|For things in general we use no article.
 3|G|Can you pass me ___ salt, please?|the|a|We both know which salt, so we use the.
 3|M|Find the mistake: I have a umbrella.|a|have|Before a vowel sound we use an: an umbrella.
-4|G|___ Nile is the longest river in Africa.|The|(no word)|Names of rivers take the: the Nile.
-4|G|She plays ___ piano very well.|the|a|With musical instruments we usually use the.
-5|G|He was elected ___ president of the club.|(no word)|a|For a unique role after 'elect', we use no article.
-5|G|We should help ___ poor.|the|(no word)|The + adjective means a group of people: the poor.
+3|G|___ Nile is the longest river in Africa.|The|(no word)|Names of rivers take the: the Nile.
+3|G|She plays ___ piano very well.|the|a|With musical instruments we usually use the.
+4|G|He was elected ___ president of the club.|(no word)|a|For a unique role after 'elect', we use no article.
+4|G|We should help ___ poor.|the|(no word)|The + adjective means a group of people: the poor.
 
 @Prepositions
 1|G|The cat is ___ the box.|in|on|Inside something = in.
@@ -723,8 +728,8 @@ const RAW = `@Nouns
 4|G|He apologized ___ being late.|for|about|Apologize for something.
 4|G|She insisted ___ paying the bill.|on|to|Insist on + -ing.
 4|G|I've lived here ___ 2015.|since|for|Since + a point in time. For + a period.
-5|G|The decision was ___ my control.|beyond|above|Beyond someone's control = they can't change it.
-5|G|He was accused ___ stealing the money.|of|for|Accuse someone of something.
+4|G|The decision was ___ my control.|beyond|above|Beyond someone's control = they can't change it.
+4|G|He was accused ___ stealing the money.|of|for|Accuse someone of something.
 
 @Present simple
 1|G|She ___ to school every day.|goes|go|He, she and it take -s or -es: she goes.
@@ -742,13 +747,13 @@ const RAW = `@Nouns
 3|G|How often ___ she visit her grandma?|does|is|Present simple questions with she use does.
 3|M|Find the mistake: She don't like tea.|don't|like|With she we use doesn't.
 3|M|Find the mistake: He watchs TV every night.|watchs|every|Verbs ending in -ch add -es: watches.
-4|G|The train ___ at 6:15 tomorrow morning.|leaves|is leave|Timetables use present simple, even for the future.
-4|G|Everybody ___ the answer.|knows|know|Everybody takes a singular verb.
-5|G|As soon as he ___, we'll start dinner.|arrives|will arrive|After 'as soon as' about the future we use present simple.
+3|G|The train ___ at 6:15 tomorrow morning.|leaves|is leave|Timetables use present simple, even for the future.
+3|G|Everybody ___ the answer.|knows|know|Everybody takes a singular verb.
+3|G|As soon as he ___, we'll start dinner.|arrives|will arrive|After 'as soon as' about the future we use present simple.
 
 @Present continuous
-1|G|Look! The baby ___ sleeping.|is|are|The baby = he or she: is.
-1|G|I ___ reading a book now.|am|is|With I we use am.
+2|G|Look! The baby ___ sleeping.|is|are|The baby = he or she: is.
+2|G|I ___ reading a book now.|am|is|With I we use am.
 2|G|They ___ playing in the park right now.|are|is|With they we use are.
 2|F|write + ing = ___|writing|writeing|Drop the -e before -ing: writing.
 2|F|swim + ing = ___|swimming|swiming|Short verbs double the last letter: swimming.
@@ -756,16 +761,16 @@ const RAW = `@Nouns
 3|G|I ___ what you mean.|know|am knowing|Know is a state verb. We don't use it in the continuous.
 3|G|This week I ___ at my uncle's house.|am staying|stay|A temporary situation uses the present continuous.
 3|C|Which sentence is correct?|I don't understand this word.|I am not understanding this word.|Understand is a state verb.
-4|G|We ___ to Spain next Friday. The tickets are booked.|are flying|fly|Fixed plans for the future use the present continuous.
+3|G|We ___ to Spain next Friday. The tickets are booked.|are flying|flew|Fixed plans for the future use the present continuous.
 4|G|He ___ leaving his things everywhere! It's so annoying.|is always|always is|Always + present continuous shows annoyance.
-5|G|I ___ of selling my car. What do you think?|am thinking|think|Think of (= consider) is an action, so it can be continuous.
-5|G|This soup ___ delicious.|tastes|is tasting|Taste here is a state (how it is), so we use present simple.
+4|G|I ___ of selling my car. What do you think?|am thinking|thinks|Think of (= consider) is an action, so it can be continuous.
+3|G|This soup ___ delicious.|tastes|is tasting|Taste here is a state (how it is), so we use present simple.
 
 @Past simple
-1|G|Yesterday I ___ to the park.|went|go|Yesterday tells us it is past. Go becomes went.
-1|G|We ___ TV last night.|watched|watch|Regular verbs add -ed in the past: watched.
-1|F|What is the past of 'eat'?|ate|eated|Eat is irregular: ate.
-1|G|I ___ tired after the game.|was|were|I, he, she and it use was.
+2|G|Yesterday I ___ to the park.|went|go|Yesterday tells us it is past. Go becomes went.
+2|G|We ___ TV last night.|watched|watch|Regular verbs add -ed in the past: watched.
+2|F|What is the past of 'eat'?|ate|eated|Eat is irregular: ate.
+2|G|I ___ tired after the game.|was|were|I, he, she and it use was.
 2|G|She ___ a letter last week.|wrote|writes|Last week is past. Write becomes wrote.
 2|G|They ___ come to the party last night.|didn't|don't|Last night is finished time, so we use didn't.
 2|G|___ you see the film yesterday?|Did|Do|Past questions start with Did.
@@ -777,65 +782,65 @@ const RAW = `@Nouns
 3|M|Find the mistake: She didn't went to school.|went|didn't|After didn't we use the base verb: didn't go.
 3|F|What is the past of 'catch'?|caught|catched|Catch is irregular: caught.
 3|G|When ___ you start learning English?|did|were|Past questions with an action verb use did.
-4|F|Past of 'lie' (= say something false)?|lied|lay|Lie (not tell the truth) is regular: lied. Lay is the past of lie (= rest).
+3|F|Past of 'lie' (= say something false)?|lied|lay|Lie (not tell the truth) is regular: lied. Lay is the past of lie (= rest).
 4|F|What is the past of 'seek'?|sought|seeked|Seek is irregular: sought.
-5|F|What is the past of 'forbid'?|forbade|forbidded|Forbid is irregular: forbade.
-5|F|Past of 'lay' (= put down)?|laid|layed|Lay has an irregular spelling: laid.
+4|F|What is the past of 'forbid'?|forbade|forbidded|Forbid is irregular: forbade.
+4|F|Past of 'lay' (= put down)?|laid|layed|Lay has an irregular spelling: laid.
 
 @Past continuous
-2|G|I ___ watching TV when you called.|was|were|With I we use was.
-2|G|They ___ playing football at 5 pm yesterday.|were|was|With they we use were.
+3|G|I ___ watching TV when you called.|was|were|With I we use was.
+3|G|They ___ playing football at 5 pm yesterday.|were|was|With they we use were.
 3|G|While she ___, the phone rang.|was cooking|cooked|The longer action uses the past continuous.
-3|G|I was walking home when it ___ to rain.|started|was starting|The short action that interrupts uses the past simple.
+3|G|I was walking home when it ___ to rain.|started|starting|The short action that interrupts uses the past simple.
 3|C|Which question is correct?|What were you doing at 8 pm?|What did you doing at 8 pm?|Past continuous question: were + -ing.
 3|M|Find the mistake: They was playing outside.|was|playing|With they we use were.
 4|G|When I arrived, they ___ dinner, so I joined them.|were having|had had|They were in the middle of dinner when I came.
 
 @Present perfect
-2|G|I have ___ my homework.|finished|finish|Present perfect = have + past participle.
-2|G|She ___ been to London.|has|have|With she we use has.
+3|G|I have ___ my homework.|finished|finish|Present perfect = have + past participle.
+3|G|She ___ been to London.|has|have|With she we use has.
 3|G|Have you ever ___ sushi?|eaten|ate|The past participle of eat is eaten.
 3|G|I have lived here ___ ten years.|for|since|For + a period of time.
 3|G|We've known each other ___ 2019.|since|for|Since + a point in time.
 3|C|Which sentence is correct?|I saw him yesterday.|I have seen him yesterday.|With a finished time like yesterday, we use past simple.
-3|G|Has she called you ___?|yet|already|Yet is used in questions and negatives.
-4|G|I've ___ finished. You can use the computer now.|just|yet|Just = a very short time ago.
-4|G|She ___ for two hours and she's tired.|has been running|has run|Present perfect continuous for an activity with a duration.
-4|G|This is the best film I ___.|have ever seen|have ever saw|After a superlative we use present perfect + ever: have ever seen.
-4|M|Find the mistake: I have went there twice.|went|twice|The past participle of go is gone.
-5|G|He ___ three novels so far.|has written|has been writing|For a number of finished things we use present perfect simple.
-5|G|It's the first time I ___ snow.|have seen|see|'It's the first time' is followed by the present perfect.
+3|G|Has she called you ___?|yet|ago|Yet is used in questions and negatives.
+3|G|I've ___ finished. You can use the computer now.|just|yet|Just = a very short time ago.
+4|G|She ___ for two hours and she's tired.|has been running|is running|Present perfect continuous for an activity with a duration.
+3|G|This is the best film I ___.|have ever seen|have ever saw|After a superlative we use present perfect + ever: have ever seen.
+3|M|Find the mistake: I have went there twice.|went|twice|The past participle of go is gone.
+3|G|He ___ three novels so far.|has written|has been writing|For a number of finished things we use present perfect simple.
+3|G|It's the first time I ___ snow.|have seen|see|'It's the first time' is followed by the present perfect.
 
 @Past perfect
-3|G|When I arrived, the train ___ left.|had already|has already|The train left before I arrived: past perfect.
-3|G|She ___ never flown before that trip.|had|has|Past perfect for experiences before a time in the past.
+4|G|When I arrived, the train ___ left.|had already|has already|The train left before I arrived: past perfect.
+4|G|She ___ never flown before that trip.|had|has|Past perfect for experiences before a time in the past.
 4|G|They weren't hungry because they ___ lunch.|had eaten|have eaten|Lunch happened before that moment in the past.
 4|G|By the time we got there, the film ___.|had started|has started|It started before we got there: past perfect.
 4|C|Which sentence is correct?|I realized I had lost my keys.|I realized I have lost my keys.|Losing came before realizing: past perfect.
 5|G|___ had I sat down when the phone rang.|Hardly|No sooner|We say 'Hardly ... when'. 'No sooner' goes with 'than'.
-5|G|She ___ for hours when she finally found the answer.|had been searching|was searched|Past perfect continuous for a long action before another past event.
-5|G|If only I ___ to your advice!|had listened|listened|For regrets about the past we use the past perfect.
+4|G|She ___ for hours when she finally found the answer.|had been searching|was searched|Past perfect continuous for a long action before another past event.
+4|G|If only I ___ to your advice!|had listened|listened|For regrets about the past we use the past perfect.
 
 @Future
-1|G|Tomorrow I ___ visit my grandma.|will|am|Will + base verb for the future.
+2|G|Tomorrow I ___ visit my grandma.|will|am|Will + base verb for the future.
 2|G|Look at those clouds! It's ___ rain.|going to|will to|Going to for a prediction we can see.
 2|G|I think it ___ be sunny tomorrow.|will|is|After 'I think' we often use will.
 2|G|She ___ going to study medicine.|is|will|Be going to: she is going to.
 2|G|I ___ you when I get home.|will call|am call|Will + base verb: will call.
-3|G|The phone is ringing. I ___ answer it.|will|am going to|Will for a decision made at the moment of speaking.
+3|G|The phone is ringing. I ___ answer it.|will|would|Will for a decision made at the moment of speaking.
 3|C|Which sentence is correct?|I'll tell her when she arrives.|I'll tell her when she will arrive.|After 'when' about the future we use present simple.
 3|M|Find the mistake: I will to call you later.|to|call|After will we use the base verb without to.
 4|G|This time tomorrow, I ___ on a beach.|will be lying|will lie|Future continuous for an action in progress at a future time.
 4|G|By next year, she ___ her degree.|will have finished|will finish|Future perfect: finished before a future time.
-5|G|By June, they ___ married for 25 years.|will have been|will be|Future perfect for a duration up to a future point.
-5|G|By the time you read this letter, I ___.|will have left|will leave|Future perfect: it will already be finished.
+4|G|By June, they ___ married for 25 years.|will have been|are|Future perfect for a duration up to a future point.
+4|G|By the time you read this letter, I ___.|will have left|will leave|Future perfect: it will already be finished.
 
 @Sentence structure
 1|O|Which order is correct?|I like apples.|Like I apples.|English order: subject, verb, object.
 1|O|Which order is correct?|She has a dog.|A dog she has.|Subject, then verb, then object.
 2|O|Which order is correct?|Where do you live?|Where you do live?|Question: question word, do, subject, verb.
 2|O|Which order is correct?|I always drink milk.|I drink always milk.|Always goes before the main verb.
-2|O|Which order is correct?|Is he your brother?|He is your brother?|In a yes/no question with be, the verb comes first.
+2|O|Which order is correct?|Is he your brother?|Is your brother he?|In a yes/no question with be, the verb comes first.
 2|C|Which is a complete sentence?|The bird sings.|The small bird.|A sentence needs a subject and a verb.
 2|W|What kind of sentence is: Close the door.|an order|a question|An order (imperative) starts with the verb.
 3|O|Which order is correct?|She is always late.|She always is late.|Always goes after the verb 'be'.
@@ -861,15 +866,15 @@ const RAW = `@Nouns
 3|G|She can swim, ___?|can't she|doesn't she|The tag uses the same helping verb: can.
 3|G|Who ___ the window?|broke|did broke|When who is the subject, we use the past simple without did.
 3|M|Find the mistake: Does she likes music?|likes|Does|After does we use the base verb: like.
-4|G|They didn't come, ___?|did they|didn't they|Negative sentence, positive tag.
+3|G|They didn't come, ___?|did they|didn't they|Negative sentence, positive tag.
 4|G|I'm right, ___?|aren't I|amn't I|The tag for 'I am' is 'aren't I'.
-4|G|Let's go, ___?|shall we|will we|The tag for let's is shall we.
-5|G|Nobody called, ___?|did they|didn't they|Nobody is negative, so the tag is positive.
+3|G|Let's go, ___?|shall we|will we|The tag for let's is shall we.
+4|G|Nobody called, ___?|did they|didn't they|Nobody is negative, so the tag is positive.
 5|G|Hardly anyone came, ___?|did they|didn't they|Hardly makes the sentence negative, so the tag is positive.
 
 @Comparatives
-1|F|big → ___|bigger|more big|Short adjectives add -er. Big doubles the g.
-1|G|An elephant is ___ than a mouse.|bigger|big|Comparing two things: bigger than.
+2|F|big → ___|bigger|more big|Short adjectives add -er. Big doubles the g.
+2|G|An elephant is ___ than a mouse.|bigger|big|Comparing two things: bigger than.
 2|F|good → ___|better|gooder|Good is irregular: better.
 2|G|This is the ___ day of my life!|happiest|happyest|The y becomes i: happiest.
 2|G|Maths is ___ than art.|more difficult|difficulter|Long adjectives use more.
@@ -877,15 +882,15 @@ const RAW = `@Nouns
 3|G|She is as tall ___ her brother.|as|than|As ... as means the same.
 3|G|This is the ___ expensive phone in the shop.|least|less|For the lowest of a group we use least.
 3|M|Find the mistake: She is more taller than me.|more|taller|Taller already means 'more tall'.
-4|G|The more you practise, the ___ you get.|better|best|The more ..., the + comparative.
-4|G|He is ___ older than me.|much|very|Use much, not very, before comparatives.
-5|G|It's getting ___.|colder and colder|more and more cold|Repeat the comparative to show change.
-5|F|far (distance) → ___|farther|farer|Far is irregular: farther or further.
+2|G|The more you practise, the ___ you get.|better|best|The more ..., the + comparative.
+3|G|He is ___ older than me.|much|very|Use much, not very, before comparatives.
+3|G|It's getting ___.|colder and colder|more and more cold|Repeat the comparative to show change.
+3|F|far (distance) → ___|farther|farer|Far is irregular: farther or further.
 
 @Modals
 1|G|I ___ swim. I learned last year.|can|can to|After can we use the base verb.
 2|G|You ___ wear a seatbelt. It's the law.|must|can|Must shows a strong rule.
-2|G|___ I open the window?|May|Must|May I ... is a polite request.
+2|G|___ I open the window?|May|Do|May I ... is a polite request.
 2|M|Find the mistake: She can speaks French.|speaks|can|After can we use the base verb: speak.
 3|G|You ___ bring food. We have plenty.|don't have to|mustn't|Don't have to = it's not necessary.
 3|G|You ___ run in the corridor. It's not allowed.|mustn't|don't have to|Mustn't = it is not allowed.
@@ -893,14 +898,14 @@ const RAW = `@Nouns
 4|G|She isn't answering. She ___ be asleep.|might|must to|Might shows it is possible.
 4|G|He ___ be at home. His car is outside.|must|can't|Must shows we are almost sure.
 4|G|That ___ be John. He's in Paris!|can't|mustn't|Can't shows we're sure it's not true.
-5|G|You ___ have told me! I would have helped.|should|must|Should have = it was a good idea, but you didn't do it.
-5|G|She ___ have left already. Her coat is gone.|must|should|Must have = we're almost sure about the past.
-5|G|I ___ have passed if I had studied.|could|can|Could have for a past possibility that didn't happen.
+4|G|You ___ have told me! I would have helped.|should|must|Should have = it was a good idea, but you didn't do it.
+4|G|She ___ have left already. Her coat is gone.|must|should|Must have = we're almost sure about the past.
+4|G|I ___ have passed if I had studied.|could|can|Could have for a past possibility that didn't happen.
 
 @Conditionals
-2|G|If you heat ice, it ___.|melts|melted|Zero conditional for facts: if + present, present.
+3|G|If you heat ice, it ___.|melts|melted|Zero conditional for facts: if + present, present.
 3|G|If it rains, we ___ at home.|will stay|would stay|First conditional: if + present, will.
-3|G|If I ___ rich, I would travel the world.|were|am|Second conditional: if + past, would.
+4|G|If I ___ rich, I would travel the world.|were|am|Second conditional: if + past, would.
 3|C|Which sentence is correct?|If I see her, I'll tell her.|If I will see her, I'll tell her.|Don't use will after if.
 4|G|If I had studied, I ___ the test.|would have passed|would pass|Third conditional: if + had + participle, would have.
 4|G|If I ___ you, I'd apologize.|were|was being|We say 'If I were you' to give advice.
@@ -917,9 +922,9 @@ const RAW = `@Nouns
 4|G|The bridge ___ next year.|will be built|will build|Future passive: will be + past participle.
 4|G|My car ___ at the moment.|is being repaired|is repairing|Present continuous passive: is being + past participle.
 4|G|The house ___ painted since 2010.|hasn't been|hasn't|Present perfect passive: has been + past participle.
-4|M|Find the mistake: The window was broke by the ball.|broke|window|The passive needs the past participle: broken.
-5|G|I had my hair ___.|cut|cutting|Have something done = someone does it for you.
-5|G|He is said ___ very rich.|to be|being|Passive reporting: is said to be.
+3|M|Find the mistake: The window was broke by the ball.|broke|window|The passive needs the past participle: broken.
+4|G|I had my hair ___.|cut|cutting|Have something done = someone does it for you.
+4|G|He is said ___ very rich.|to be|being|Passive reporting: is said to be.
 5|G|The work needs ___.|doing|to do|Needs + -ing has a passive meaning: it needs to be done.
 
 @Reported speech
@@ -927,10 +932,10 @@ const RAW = `@Nouns
 4|G|"I will help." He said he ___ help.|would|will|Will becomes would in reported speech.
 4|G|"Are you OK?" She asked if I ___ OK.|was|am|Am becomes was.
 4|G|"Do you like it?" He asked me ___ I liked it.|if|that|Reported yes/no questions use if or whether.
-5|G|"I saw him." She said she ___ him.|had seen|has seen|Past simple becomes past perfect.
-5|O|Which reported question is correct?|He asked where I lived.|He asked where did I live.|Reported questions use normal word order.
-5|G|"Don't touch it!" He told me ___ it.|not to touch|don't touch|Reported orders: tell someone (not) to + verb.
-5|M|Find the mistake: She said me that she was busy.|said me|busy|We say 'told me' or 'said that', not 'said me'.
+4|G|"I saw him." She said she ___ him.|had seen|has seen|Past simple becomes past perfect.
+4|O|Which reported question is correct?|He asked where I lived.|He asked where did I live.|Reported questions use normal word order.
+4|G|"Don't touch it!" He told me ___ it.|not to touch|don't touch|Reported orders: tell someone (not) to + verb.
+4|M|Find the mistake: She said me that she was busy.|said me|busy|We say 'told me' or 'said that', not 'said me'.
 
 @Relative clauses
 3|G|The man ___ lives next door is a doctor.|who|which|Who is for people.
@@ -938,48 +943,48 @@ const RAW = `@Nouns
 3|G|That's the house ___ I was born.|where|which|Where for places.
 4|G|The girl ___ bag was stolen called the police.|whose|who's|Whose shows possession.
 4|G|My brother, ___ lives in Rome, is a chef.|who|that|We can't use that in a clause with commas.
-4|M|Find the mistake: The book who I read was great.|who|book|Who is for people. Use which or that for things.
-5|C|Which sentence is correct?|This is the town where I grew up.|This is the town which I grew up.|Which needs 'in': the town which I grew up in.
-5|G|She failed the exam, ___ surprised everyone.|which|that|Which can refer to a whole clause.
+3|M|Find the mistake: The book who I read was great.|who|book|Who is for people. Use which or that for things.
+3|C|Which sentence is correct?|This is the town where I grew up.|This is the town which I grew up.|Which needs 'in': the town which I grew up in.
+4|G|She failed the exam, ___ surprised everyone.|which|that|Which can refer to a whole clause.
 
 @Conditionals
 3|G|If you ___ the button, the door opens.|press|will press|Zero conditional: if + present, present.
 3|G|If we ___ now, we'll catch the last train.|leave|will leave|First conditional: if + present, will.
-3|G|What would you do if you ___ a lion?|saw|see|Second conditional: if + past, would.
+4|G|What would you do if you ___ a lion?|saw|see|Second conditional: if + past, would.
 3|G|If my phone ___ working, I'll buy a new one.|stops|will stop|After if about the future we use present simple.
 4|G|If I ___ more time, I would learn Japanese.|had|have|Second conditional for an unreal present: if + past.
 4|G|She would have won if she ___ harder.|had trained|trained|Third conditional: if + had + past participle.
 4|G|If they ___ the map, they wouldn't have got lost.|had taken|took|Third conditional: if + had + past participle.
-4|G|We'll go to the beach ___ it rains.|unless|if|Unless = if not.
-4|G|I'll lend you my bike ___ you bring it back by six.|as long as|unless|As long as = only if.
+3|G|We'll go to the beach ___ it rains.|unless|if|Unless = if not.
+3|G|I'll lend you my bike ___ you bring it back by six.|as long as|unless|As long as = only if.
 5|G|If he hadn't missed the bus, he ___ here now.|would be|would have been|Mixed conditional: past cause, present result.
 5|G|___ it not been for your help, I would have failed.|Had|If|Formal third conditional: Had it not been for...
 5|G|___ you to see Maya, tell her I said hello.|Were|If|Formal: Were you to ... = If you happened to ...
-5|G|I'd have called you if I ___ your number.|had known|knew|Third conditional: if + had + past participle.
-5|C|Which sentence is correct?|Supposing you lost your job, what would you do?|Supposing you lose your job, what would you did?|Supposing + past, would + base verb.
+4|G|I'd have called you if I ___ your number.|had known|knew|Third conditional: if + had + past participle.
+4|C|Which sentence is correct?|Supposing you lost your job, what would you do?|Supposing you lose your job, what would you did?|Supposing + past, would + base verb.
 
 @Modals
 3|G|You ___ wear a uniform at our school. It's a rule.|have to|has to|With you we use have to.
 3|G|When I was five, I ___ ride a bike.|could|can|Could is the past of can.
 3|G|___ you help me with this box, please?|Could|Should|Could you ...? is a polite request.
-4|G|We ___ to leave early yesterday because of the storm.|had|must|Must has no past form. We use had to.
+3|G|We ___ to leave early yesterday because of the storm.|had|must|Must has no past form. We use had to.
 4|G|You ___ have seen him. He was in Haifa that day!|can't|mustn't|Can't have = we're sure it didn't happen.
-4|G|I ___ go to the party. I haven't decided yet.|might|must|Might shows we're not sure.
+3|G|I ___ go to the party. I haven't decided yet.|might|must|Might shows we're not sure.
 5|G|You needn't ___ a taxi. I could have driven you.|have taken|took|Needn't have + past participle = you did it, but it wasn't necessary.
-5|G|He ___ have forgotten. He never forgets anything.|can't|mustn't|Can't have shows we're sure something didn't happen.
-5|G|The road is closed. There ___ have been an accident.|must|should|Must have = a logical guess about the past.
-5|G|You ___ better apologize before she gets angry.|had|would|We say 'had better' for strong advice.
+4|G|He ___ have forgotten. He never forgets anything.|can't|mustn't|Can't have shows we're sure something didn't happen.
+4|G|The road is closed. There ___ have been an accident.|must|should|Must have = a logical guess about the past.
+3|G|You ___ better apologize before she gets angry.|had|would|We say 'had better' for strong advice.
 
 @Verbs
 3|G|I used ___ in a small village.|to live|living|Used to + base verb for past habits.
-3|G|She's used to ___ up early.|getting|get|Be used to + -ing = be familiar with something.
+4|G|She's used to ___ up early.|getting|get|Be used to + -ing = be familiar with something.
 4|G|I wish I ___ taller.|were|am|After wish for the present we use the past (were).
 4|G|I wish I ___ that. I'm sorry.|hadn't said|didn't say|After wish for the past we use the past perfect.
 4|G|It's no use ___ about it now.|worrying|to worry|It's no use + -ing.
 4|G|I can't help ___ when I see that video.|laughing|to laugh|Can't help + -ing = can't stop yourself.
-5|G|She regrets ___ the job offer.|turning down|to turn down|Regret + -ing = feel sorry about something you did.
+4|G|She regrets ___ the job offer.|turning down|to turn down|Regret + -ing = feel sorry about something you did.
 5|G|We regret ___ you that the flight is cancelled.|to inform|informing|Regret + to = formal way to give bad news.
-5|G|He tried ___ the window, but it was stuck.|to open|opening|Try + to = make an effort. Try + -ing = experiment.
+4|G|He tried ___ the window, but it was stuck.|to open|opening|Try + to = make an effort. Try + -ing = experiment.
 5|G|It's high time we ___ home.|went|go|It's high time + past tense.
 
 @Sentence structure
@@ -988,8 +993,8 @@ const RAW = `@Nouns
 3|O|Which order is correct?|She gave me a beautiful red scarf.|She gave me a red beautiful scarf.|Opinion adjectives come before colour.
 4|C|Which sentence is correct?|Despite the rain, we enjoyed the trip.|Despite it rained, we enjoyed the trip.|Despite + noun. Although + full clause.
 4|C|Which sentence is correct?|Neither Tom nor his sister likes fish.|Neither Tom nor his sister like fish.|With neither ... nor, the verb agrees with the nearer subject (his sister).
-4|O|Which order is correct?|I have never been to Japan.|I have been never to Japan.|Never goes between have and the past participle.
-4|C|Which sentence is correct?|The man who called you is my uncle.|The man which called you is my uncle.|Who is for people.
+2|O|Which order is correct?|I have never been to Japan.|I have been never to Japan.|Never goes between have and the past participle.
+3|C|Which sentence is correct?|The man who called you is my uncle.|The man which called you is my uncle.|Who is for people.
 4|C|Which sentence is correct?|Having finished the test, she left the room.|Having finished the test, the room was empty.|The person who finished must be the subject after the comma.
 5|O|Which order is correct?|Rarely do we see such talent.|Rarely we see such talent.|After rarely at the start, we use question word order.
 5|O|Which order is correct?|Only then did I understand the problem.|Only then I understood the problem.|After 'Only then' at the start, we use question word order.
@@ -997,15 +1002,15 @@ const RAW = `@Nouns
 5|C|Which sentence is correct?|What I need is a long holiday.|What I need it is a long holiday.|A cleft sentence: What I need is ...
 5|C|Which sentence is correct?|It was Maya who found the key.|It was Maya which found the key.|Cleft sentence with a person: It was ... who.
 5|O|Which order is correct?|So tired was she that she fell asleep.|So tired she was that she fell asleep.|So + adjective at the start: verb before subject.
-5|C|Which sentence is correct?|The more you read, the more you learn.|More you read, more you learn.|The + comparative ..., the + comparative.
+4|C|Which sentence is correct?|The more you read, the more you learn.|More you read, more you learn.|The + comparative ..., the + comparative.
 
 @Reported speech
 4|G|"We're leaving." They said they ___ leaving.|were|are|Are becomes were in reported speech.
 4|G|"I can swim." He said he ___ swim.|could|can|Can becomes could.
-5|G|"I have finished." She said she ___ finished.|had|has|Present perfect becomes past perfect.
-5|G|"Where is the station?" He asked me where the station ___.|was|is it|Reported questions use normal word order.
-5|G|"Please sit down." The teacher asked us ___ down.|to sit|sit|Reported requests: ask someone to + verb.
-5|G|"I'll call you tomorrow." He said he would call me the ___ day.|next|tomorrow|Tomorrow often becomes the next day in reported speech.
+4|G|"I have finished." She said she ___ finished.|had|has|Present perfect becomes past perfect.
+4|G|"Where is the station?" He asked me where the station ___.|was|is it|Reported questions use normal word order.
+4|G|"Please sit down." The teacher asked us ___ down.|to sit|sit|Reported requests: ask someone to + verb.
+4|G|"I'll call you tomorrow." He said he would call me the ___ day.|next|tomorrow|Tomorrow often becomes the next day in reported speech.
 
 @Relative clauses
 3|G|Do you know the woman ___ is talking to Tom?|who|which|Who for people.
@@ -1013,22 +1018,168 @@ const RAW = `@Nouns
 4|G|I remember the day ___ we first met.|when|which|When for times.
 5|G|The people with ___ I work are very kind.|whom|who|After a preposition, formal English uses whom.
 5|G|He has two brothers, both of ___ are doctors.|whom|them|After 'both of' in a relative clause we use whom.
-5|G|The house, ___ roof was damaged, is being repaired.|whose|which|Whose shows possession, also for things.
+4|G|The house, ___ roof was damaged, is being repaired.|whose|which|Whose shows possession, also for things.
 
 @Passive voice
-4|G|The results ___ announced tomorrow.|will be|will|Future passive: will be + past participle.
-4|G|English is ___ in many countries.|spoken|speaking|Passive: is + past participle.
+3|G|The results ___ announced tomorrow.|will be|will|Future passive: will be + past participle.
+3|G|English is ___ in many countries.|spoken|speaking|Passive: is + past participle.
 5|G|The thief is believed ___ the country.|to have left|to leave|Passive reporting about the past: to have + past participle.
-5|G|She got her car ___ last week.|repaired|repair|Get something done = someone does it for you.
-5|G|The problem should have ___ earlier.|been solved|solved|Modal passive: should have been + past participle.
+4|G|She got her car ___ last week.|repaired|repair|Get something done = someone does it for you.
+4|G|The problem should have ___ earlier.|been solved|solved|Modal passive: should have been + past participle.
 
 @Questions & negatives
 3|G|How ___ sugar do you take?|much|many|Much for uncountable nouns.
 3|G|How ___ brothers have you got?|many|much|Many for countable nouns.
-4|G|Do you know what time ___?|it is|is it|Indirect questions use normal word order.
-4|G|There's ___ milk in the fridge. Let's buy some.|no|any|There's no = there isn't any.
+3|G|Do you know what time ___?|it is|is it|Indirect questions use normal word order.
+2|G|There's ___ milk in the fridge. Let's buy some.|no|any|There's no = there isn't any.
 5|G|Not once ___ she complain.|did|she did|After 'Not once' at the start, we use question word order.
-5|G|You'd rather stay at home, ___?|wouldn't you|hadn't you|I'd rather = I would rather, so the tag is wouldn't you.
+4|G|You'd rather stay at home, ___?|wouldn't you|hadn't you|I'd rather = I would rather, so the tag is wouldn't you.
+@Present simple
+1|G|Dana ___ a student.|is|are|With one person (Dana = she) we use is.
+1|G|Omar and Ali ___ brothers.|are|is|With two people we use are.
+1|G|I ___ happy today.|am|is|With I we use am.
+1|G|My sister ___ got a cat.|has|have|With she we use has got.
+1|G|They ___ got a big house.|have|has|With they we use have got.
+1|G|Noa ___ got a new bike.|has|have|Noa = she, so we use has got.
+1|G|He ___ football every day.|plays|play|He, she and it take -s: plays.
+1|G|Maya ___ milk every morning.|drinks|drink|Maya = she, so add -s: drinks.
+1|G|We ___ English at school.|learn|learns|With we the verb has no -s.
+1|G|Adam ___ TV in the evening.|watches|watch|Verbs ending in -ch add -es: watches.
+1|M|Find the mistake: She go to school by bus.|go|bus|With she we add -s: She goes to school by bus.
+1|M|Find the mistake: They plays chess after school.|plays|chess|With they the verb has no -s: They play chess.
+
+@Articles
+1|G|I have ___ orange.|an|a|Use an before a vowel sound: an orange.
+1|G|Ali is ___ doctor.|a|an|Doctor starts with a consonant sound: a doctor.
+1|G|She has got ___ egg.|an|a|Egg starts with a vowel sound: an egg.
+1|G|This is ___ book.|a|an|Book starts with a consonant sound: a book.
+1|M|Find the mistake: I eat a apple every day.|a|apple|Before a vowel sound we use an: an apple.
+1|G|Look at ___ moon!|the|a|There is only one moon, so we use the.
+
+@Nouns
+1|F|The plural of 'dog' is:|dogs|doges|Most nouns just add -s: dogs.
+1|F|The plural of 'bus' is:|buses|buss|Words ending in -s add -es: buses.
+1|F|The plural of 'book' is:|books|bookes|Most nouns just add -s: books.
+1|G|I have two ___.|sisters|sister|After two we use the plural: sisters.
+1|M|Find the mistake: I have three brother.|brother|three|After three we use the plural: three brothers.
+
+@Pronouns
+1|G|___ is my bag. It is here.|This|These|This is for one thing near us.
+1|G|___ are my shoes. They are here.|These|This|These is for more than one thing near us.
+1|G|___ is a bird in the sky. It is far.|That|Those|That is for one thing far from us.
+1|G|___ are stars in the sky. They are far.|Those|That|Those is for more than one thing far from us.
+1|C|Which sentence about "this" is correct?|This is my pen.|This are my pen.|This is for one thing, so we use is.
+
+@Modals
+1|G|Birds ___ fly.|can|cans|After can the verb does not change.
+1|G|Maya ___ swim very well.|can|can to|After can we use the base verb, without to.
+1|M|Find the mistake: He can to drive a car.|to|drive|After can we do not use to: He can drive a car.
+
+@Prepositions
+1|G|The book is ___ the table.|on|in|On top of something = on.
+1|G|The lesson starts ___ nine o'clock.|at|on|Clock times take at.
+1|G|We have a test ___ Monday.|on|in|Days take on.
+1|G|Dana was born ___ 2011.|in|at|Years take in.
+1|M|Find the mistake: The cat is in the roof.|in|roof|On top of the roof = on: The cat is on the roof.
+
+@Sentence structure
+1|G|___ a book on the desk.|There is|There are|One book: There is.
+1|G|___ three apples in the bag.|There are|There is|Three apples: There are.
+1|G|___ a cat under the chair.|There is|There are|One cat: There is.
+1|C|Which sentence about "there" is correct?|There are two dogs in the garden.|There is two dogs in the garden.|Two dogs is plural, so we use There are.
+
+@Present continuous
+2|G|Look! Dana ___ dancing.|is|are|Dana = she, so we use is + -ing.
+2|G|We ___ watching a film now.|are|is|With we we use are + -ing.
+2|G|Listen! The birds ___ singing.|are|is|The birds = they, so we use are.
+2|G|I ___ doing my homework at the moment.|am|is|With I we use am + -ing.
+2|F|run + ing = ___|running|runing|Short verbs double the last letter: running.
+2|M|Find the mistake: She is read a book now.|read|book|Present continuous needs -ing: She is reading a book now.
+
+@Past simple
+2|G|Yesterday Maya ___ her grandma.|visited|visit|Regular verbs add -ed in the past: visited.
+2|G|Last week we ___ to the zoo.|went|go|Last week is past. Go becomes went.
+2|F|What is the past of 'see'?|saw|seed|See is irregular: saw.
+2|G|Ali ___ a cake yesterday.|made|maked|Make is irregular: made.
+2|G|They ___ football last Saturday.|played|play|Last Saturday is past: played.
+2|G|I ___ a letter to my friend two days ago.|wrote|writed|Write is irregular: wrote.
+2|M|Find the mistake: She goed to school yesterday.|goed|yesterday|Go is irregular: She went to school yesterday.
+
+@Future
+2|G|I think our team ___ win the game.|will|will to|After will we use the base verb: will win.
+2|G|Dana ___ going to visit her aunt tomorrow.|is|are|Dana = she: she is going to.
+2|G|We ___ going to have a party on Friday.|are|is|With we we use are going to.
+2|G|Look at the sky! It ___ going to snow.|is|will|We can see it coming, so we use is going to.
+2|M|Find the mistake: I will to help you.|to|help|After will we do not use to: I will help you.
+
+@Comparatives
+2|G|A car is ___ than a bike.|faster|fast|Comparing two things: faster than.
+2|G|My bag is ___ than your bag.|heavier|heavy|Heavy becomes heavier (y becomes i).
+2|G|This film is ___ than that one.|more interesting|interestinger|Long adjectives use more.
+2|G|Mount Everest is the ___ mountain in the world.|highest|higher|The highest of all: the + -est.
+2|M|Find the mistake: Omar is more faster than Ali.|more|faster|Faster already means "more fast".
+
+@Quantifiers
+2|G|Would you like ___ tea?|some|any|In offers we usually use some.
+2|G|There is ___ milk in the fridge.|some|any|In a positive sentence we use some.
+2|G|Are there ___ eggs in the box?|any|some|In questions we usually use any.
+2|G|There isn't ___ bread left.|any|some|In negative sentences we use any.
+2|G|How ___ water do you drink every day?|much|many|Water is uncountable, so we use much.
+2|G|How ___ apples do you want?|many|much|Apples are countable, so we use many.
+2|G|I don't have ___ money.|much|many|Money is uncountable, so we use much.
+
+@Modals
+2|G|You ___ do your homework every day.|should|should to|Should gives advice. After should we use the base verb.
+2|G|You ___ stop at a red light.|must|must to|Must shows a strong rule.
+2|M|Find the mistake: You must to wear a helmet.|to|wear|After must we do not use to: You must wear a helmet.
+
+@Linking words
+2|G|I like tea ___ I don't like coffee.|but|and|But shows a difference.
+2|G|Dana is tired ___ she is going to bed.|so|but|So shows a result.
+2|G|Noa stayed at home ___ she was ill.|because|so|Because gives a reason.
+2|G|Omar likes football ___ basketball.|and|but|And joins two things that go together.
+2|G|I wanted to go out, ___ it was too cold.|but|so|But shows a contrast.
+2|G|Maya was hungry, ___ she made a sandwich.|so|because|So shows a result.
+2|G|We were late ___ the bus didn't come.|because|but|Because gives a reason.
+@Sentence structure
+1|G|There ___ a cat on the bed.|is|are|One thing: there is.
+1|G|There ___ three books on the desk.|are|is|More than one thing: there are.
+1|G|There ___ a big tree in our garden.|is|are|One tree: there is.
+1|G|There ___ two girls in the car.|are|is|Two girls: there are.
+1|G|___ there a bank near here?|Is|Are|One bank: Is there ...?
+1|G|___ there any eggs in the fridge?|Are|Is|Eggs = more than one: Are there ...?
+1|G|There ___ a pen in my bag.|isn't|aren't|One pen: there isn't.
+1|G|There ___ any chairs in the room.|aren't|isn't|Chairs = more than one: there aren't.
+1|G|There ___ a lot of people at the party.|are|is|People = more than one: there are.
+@Pronouns
+1|G|Look at ___ birds in the sky!|those|this|Birds far away, more than one: those.
+1|G|___ is my pencil, here in my hand.|This|These|One thing near me: this.
+1|G|___ are my shoes, here under the table.|These|This|More than one thing near me: these.
+1|G|Is ___ your dog over there?|that|those|One thing far away: that.
+1|G|I like ___ apples. They are sweet.|these|this|Apples = more than one: these.
+1|G|___ house over there is very old.|That|Those|One house far away: that.
+@Modals
+1|G|I ___ swim. I learned last summer.|can|cans|Can never takes s.
+1|G|She ___ play the guitar very well.|can|cans|Can is the same for everyone.
+1|G|___ you help me, please?|Can|Are|Can you ...? asks for help.
+1|G|My little brother can't ___ yet.|read|reads|After can / can't we use the base verb.
+1|G|Birds can ___.|fly|flying|After can we use the base verb.
+@Quantifiers
+2|G|We don't have ___ bread. Let's buy some.|any|some|In negative sentences we use any.
+2|G|Is there ___ milk in the fridge?|any|a|Milk is not counted. In questions we use any.
+2|G|I have ___ friends in Haifa.|some|any|In positive sentences we use some.
+2|G|How ___ money do you have?|much|many|Money is not counted: how much.
+2|G|How ___ brothers do you have?|many|much|Brothers are counted: how many.
+2|G|There isn't ___ water in the bottle.|much|many|Water is not counted: much.
+2|G|There aren't ___ students in the class today.|many|much|Students are counted: many.
+2|G|I don't have ___ time today.|much|many|Time is not counted: much.
+@Comparatives
+2|G|An elephant is ___ than a dog.|bigger|big|Big becomes bigger (double g).
+2|G|This test is ___ than the last one.|easier|easyer|Easy becomes easier (y becomes i).
+2|G|Football is ___ than chess for me.|more exciting|excitinger|Long adjectives: more + adjective.
+2|G|Tel Aviv is ___ than our village.|busier|busyer|Busy becomes busier.
+2|G|Today is ___ than yesterday.|hotter|hoter|Hot becomes hotter (double t).
+2|G|My grandfather is the ___ person in our family.|oldest|older|Superlative: the + adjective + est.
 `;
 const RAW3 = `@Present simple
 2|G|My brother ___ in a bank in Tel Aviv.|works|work|is work|He, she and it: add -s to the verb.
@@ -1040,7 +1191,7 @@ const RAW3 = `@Present simple
 2|G|Please be quiet. The baby ___.|is sleeping|sleep|are sleeping|Happening right now: am / is / are + -ing.
 3|G|Prices ___ higher and higher these days.|are getting|is getting|getting|Prices = they: are + -ing for a situation that is changing now.
 3|G|I can't talk now. I ___ dinner.|am cooking|cooking|cooked|Now: am + -ing.
-4|C|Which sentence is correct?|She owns two cars.|She is owning two cars.|She owning two cars.|Own is a state verb, so we don't use it with -ing.
+3|C|Which sentence is correct?|She owns two cars.|She is owning two cars.|She owning two cars.|Own is a state verb, so we don't use it with -ing.
 @Past simple
 2|G|Shakespeare ___ Romeo and Juliet.|wrote|writed|has wrote|Write is irregular: write, wrote, written.
 2|G|We ___ to Eilat last summer.|went|have gone|go|Last summer is finished time, so we use the past simple.
@@ -1049,16 +1200,16 @@ const RAW3 = `@Present simple
 @Past continuous
 3|G|While we ___ TV, the lights went out.|were watching|was watching|are watching|We = were. The longer action uses was / were + -ing.
 3|G|What ___ you doing at 9 o'clock last night?|were|did|was|Past continuous question: were + you + -ing.
-4|G|He was painting the ceiling when he ___ off the ladder.|fell|was falling|falls|The short action that interrupts uses the past simple.
+3|G|He was painting the ceiling when he ___ off the ladder.|fell|was falling|falls|The short action that interrupts uses the past simple.
 @Present perfect
 3|G|I ___ this film three times. I love it!|have seen|have saw|has seen|I + have + past participle (seen).
 3|G|She has worked here ___ 2018.|since|for|during|Since + a point in time (2018).
 3|G|They have been married ___ twenty years.|for|since|during|For + a period of time (twenty years).
-3|G|Have you finished your project ___?|yet|just|since|Yet goes at the end of questions and negatives.
+3|G|Have you finished your project ___?|yet|ago|since|Yet goes at the end of questions and negatives.
 4|G|I ___ for you for an hour! Where were you?|have been waiting|am waiting|wait|It started in the past and is still going on: present perfect continuous.
 4|G|He looks tired because he ___ all day.|has been working|have been working|is worked|He + has been + -ing for a long activity up to now.
 4|C|Which sentence is correct?|I have known her since we were children.|I know her since we were children.|I am knowing her since we were children.|With since we use the present perfect. Know is a state verb, so no -ing.
-5|G|This is the third time she ___ late this week.|has been|is|was|'This is the first / second / third time' + present perfect.
+4|G|This is the third time she ___ late this week.|has been|is|was|'This is the first / second / third time' + present perfect.
 @Past perfect
 4|G|By the time the police arrived, the thieves ___.|had escaped|have escaped|escape|They escaped before the police arrived: past perfect (had + V3).
 4|G|She was nervous because she ___ on a plane before.|had never flown|has never flown|never flies|An experience before a moment in the past: had + V3.
@@ -1074,51 +1225,51 @@ const RAW3 = `@Present simple
 3|G|The Mona Lisa ___ by Leonardo da Vinci.|was painted|painted|was paint|Past passive: was / were + past participle.
 3|G|The winners ___ next week.|will be announced|will announce|will announced|Future passive: will be + past participle.
 4|G|A new hospital ___ in our city at the moment.|is being built|is building|has built|Present continuous passive: is being + V3.
-4|G|All the tickets ___. There are none left.|have been sold|has been sold|are sell|Tickets = plural: have been + V3.
-4|G|Smoking ___ in this building.|is not allowed|does not allow|not allowed|Passive negative: is not + past participle.
-5|G|The bridge must ___ before winter.|be repaired|repaired|repair|Modal passive: modal + be + V3.
+3|G|All the tickets ___. There are none left.|have been sold|has been sold|are sell|Tickets = plural: have been + V3.
+3|G|Smoking ___ in this building.|is not allowed|does not allow|not allowed|Passive negative: is not + past participle.
+3|G|The bridge must ___ before winter.|be repaired|repaired|repair|Modal passive: modal + be + V3.
 5|G|The thief is thought ___ the money in the forest.|to have hidden|having hid|to hidden|Passive reporting about an earlier action: to have + V3.
-4|C|Which sentence is in the passive?|The road was closed because of the snow.|The snow closed the road.|They closed the road because of the snow.|Passive: be + past participle. The road receives the action.
-5|G|When I came back, my bike ___.|had been stolen|had stolen|has been stealing|Past perfect passive: had been + V3.
-4|M|Find the mistake: The new mall was open by the mayor last week.|open|mayor|last week|The passive needs the past participle: was opened.
+3|C|Which sentence is in the passive?|The road was closed because of the snow.|The snow closed the road.|They closed the road because of the snow.|Passive: be + past participle. The road receives the action.
+4|G|When I came back, my bike ___.|had been stolen|had stolen|has been stealing|Past perfect passive: had been + V3.
+3|M|Find the mistake: The new mall was open by the mayor last week.|open|mayor|last week|The passive needs the past participle: was opened.
 @Causative
 4|G|I ___ my hair cut yesterday.|had|did|made|Causative: have + object + past participle (someone else did it).
 4|G|We are having our kitchen ___ next week.|painted|paint|painting|Have something done: object + past participle.
-5|G|She got her phone ___ at the shop near school.|fixed|fix|to fix|Get something done = someone does it for you.
-5|G|You should have your eyes ___.|tested|test|testing|Have + object + past participle.
+4|G|She got her phone ___ at the shop near school.|fixed|fix|to fix|Get something done = someone does it for you.
+4|G|You should have your eyes ___.|tested|test|testing|Have + object + past participle.
 @Conditionals
 3|G|If you ___ water to 100°C, it boils.|heat|will heat|heated|Zero conditional (facts): if + present, present.
 3|G|If it ___ tomorrow, we will cancel the trip.|rains|will rain|rained|First conditional: if + present simple, will + verb.
-3|G|If I ___ a million shekels, I would buy a house by the sea.|had|have|will have|Second conditional: if + past simple, would + verb.
+4|G|If I ___ a million shekels, I would buy a house by the sea.|had|have|will have|Second conditional: if + past simple, would + verb.
 4|G|If you had told me, I ___ you.|would have helped|had helped|will help|Third conditional: if + had + V3, would have + V3.
 4|G|If I ___ you, I would study for the Bagrut every day.|were|am|will be|For advice we say 'If I were you'.
-4|G|She won't pass the test ___ she studies harder.|unless|without|except|Unless = if not.
+3|G|She won't pass the test ___ she studies harder.|unless|without|except|Unless = if not.
 4|G|We would have gone to the beach if it ___ so cold.|hadn't been|isn't|won't be|Third conditional: if + had (not) + V3.
 5|G|If I had taken the job in London, I ___ there now.|would be living|would have lived|will live|Mixed conditional: past condition, present result (now).
 5|G|___ I known about the party, I would have come.|Had|If|Did|Formal: Had I known = If I had known.
 5|G|___ you need any help, please call me.|Should|Would|Did|Formal: Should you need = If you need.
-4|M|Find the mistake: If I will see him, I will tell him.|will see|will tell|him|No will after if: If I see him, I will tell him.
+3|M|Find the mistake: If I will see him, I will tell him.|will see|will tell|him|No will after if: If I see him, I will tell him.
 @Modals
 3|G|You ___ smoke in the hospital. It's forbidden.|mustn't|don't have to|needn't|Mustn't = it is not allowed.
 3|G|Tomorrow is Saturday, so we ___ get up early.|don't have to|mustn't|haven't to|Don't have to = it isn't necessary.
 3|G|___ you speak more slowly, please?|Could|Must|Should|Could you ...? is a polite request.
 4|G|She ___ be at home. All the lights are on.|must|can't|mustn't|Must = we are almost sure it is true.
 4|G|He ___ be the thief. He was with me all evening.|can't|mustn't|must|Can't = we are sure it is not true.
-5|G|You ___ have told her the secret. Now everyone knows!|shouldn't|mustn't|needn't to|Shouldn't have + V3 = it was a mistake, but you did it.
-5|G|The ground is wet. It ___ have rained last night.|must|should|can|Must have + V3 = a logical guess about the past.
+4|G|You ___ have told her the secret. Now everyone knows!|shouldn't|mustn't|needn't to|Shouldn't have + V3 = it was a mistake, but you did it.
+4|G|The ground is wet. It ___ have rained last night.|must|should|can|Must have + V3 = a logical guess about the past.
 5|G|I ___ have bought so much food. Nobody came!|needn't|mustn't|can't|Needn't have + V3 = you did it, but it wasn't necessary.
-4|G|When I was ten, I ___ swim very well.|could|can|must|Could = ability in the past.
-4|G|You ___ better leave now, or you'll miss the bus.|had|would|should|We say 'had better' + base verb.
+3|G|When I was ten, I ___ swim very well.|could|can|must|Could = ability in the past.
+3|G|You ___ better leave now, or you'll miss the bus.|had|would|should|We say 'had better' + base verb.
 @Reported speech
 4|G|"I'm feeling sick," Tom said. → Tom said that he ___ sick.|was feeling|were feeling|feel|Present continuous usually becomes past continuous: was feeling.
 4|G|"I will call you," Dana said. → Dana said that she ___ me.|would call|will called|would called|Will becomes would. After would we use the base verb.
 4|G|"Do you like pizza?" he asked. → He asked me ___ I liked pizza.|if|that|do|Yes / no questions are reported with if or whether.
 4|G|"Where do you live?" → She asked me where I ___.|lived|did live|do live|Reported questions use normal word order, without do / did.
-5|G|"I have lost my keys," she said. → She said that she ___ her keys.|had lost|had losing|have lost|Present perfect becomes past perfect: had lost.
-5|G|"Don't open the door!" → Mom told us ___ the door.|not to open|don't open|to not opening|Reported orders: tell someone (not) to + verb.
-5|G|"We visited Rome last year." → They said they ___ Rome the year before.|had visited|have visited|had visit|Past simple becomes past perfect: had visited.
-5|G|"I'm leaving tomorrow." → He said he was leaving ___.|the next day|tomorrow's day|the yesterday|Tomorrow becomes the next day (or the following day).
-5|M|Find the mistake: He asked me where was the station.|was the station|asked|me|Reported questions use normal word order: where the station was.
+4|G|"I have lost my keys," she said. → She said that she ___ her keys.|had lost|had losing|have lost|Present perfect becomes past perfect: had lost.
+4|G|"Don't open the door!" → Mom told us ___ the door.|not to open|don't open|to not opening|Reported orders: tell someone (not) to + verb.
+4|G|"We visited Rome last year." → They said they ___ Rome the year before.|had visited|have visited|had visit|Past simple becomes past perfect: had visited.
+4|G|"I'm leaving tomorrow." → He said he was leaving ___.|the next day|tomorrow's day|the yesterday|Tomorrow becomes the next day (or the following day).
+4|M|Find the mistake: He asked me where was the station.|was the station|asked|me|Reported questions use normal word order: where the station was.
 @Relative clauses
 3|G|The girl ___ won the prize is in my class.|who|which|whose|Who is for people.
 3|G|This is the phone ___ I bought yesterday.|that|who|where|That or which is for things.
@@ -1126,70 +1277,87 @@ const RAW3 = `@Present simple
 4|G|The boy ___ father is a pilot sits next to me.|whose|who|who's|Whose shows possession (his father).
 4|G|I'll never forget the day ___ I started high school.|when|where|who|When is for times.
 4|G|Tel Aviv, ___ is on the coast, is a busy city.|which|that|where|After a comma we use which, not that.
-5|G|She passed all her exams, ___ made her parents very happy.|which|that|what|Which can refer to a whole sentence.
+4|G|She passed all her exams, ___ made her parents very happy.|which|that|what|Which can refer to a whole sentence.
 5|G|The teacher to ___ I gave the letter was very kind.|whom|who|that|After a preposition we use whom (formal).
 5|G|I have three brothers, all of ___ live abroad.|whom|them|who|All of whom / some of whom in a relative clause.
-4|M|Find the mistake: The man which lives next door is a doctor.|which|lives|next door|Which is for things. For people use who.
+3|M|Find the mistake: The man which lives next door is a doctor.|which|lives|next door|Which is for things. For people use who.
 @Gerunds & infinitives
 3|G|I enjoy ___ to music.|listening|to listen|listen|Enjoy + -ing.
 3|G|We decided ___ a taxi.|to take|taking|take|Decide + to + verb.
 3|G|She is interested in ___ medicine.|studying|to study|study|After a preposition (in) we use -ing.
-4|G|I look forward to ___ from you.|hearing|hear|to hear|Look forward to + -ing (here to is a preposition).
-4|G|He promised ___ late again.|not to be|not being|to not being|Promise + (not) to + verb.
-4|G|They avoided ___ about the problem.|talking|to talk|talk|Avoid + -ing.
-4|G|My parents let me ___ to the party.|go|to go|going|Let + someone + base verb (no to).
-5|G|I'll never forget ___ the Dead Sea for the first time.|seeing|to see|see|Forget + -ing = a memory of something you did.
-5|G|Please remember ___ the door when you leave.|to lock|locking|lock|Remember + to = don't forget to do it.
-5|G|He stopped ___ when he was 30. He doesn't smoke now.|smoking|to smoke|smoke|Stop + -ing = quit doing something.
+3|G|I look forward to ___ from you.|hearing|hear|to hear|Look forward to + -ing (here to is a preposition).
+3|G|He promised ___ late again.|not to be|not being|to not being|Promise + (not) to + verb.
+3|G|They avoided ___ about the problem.|talking|to talk|talk|Avoid + -ing.
+3|G|My parents let me ___ to the party.|go|to go|going|Let + someone + base verb (no to).
+4|G|I'll never forget ___ the Dead Sea for the first time.|seeing|to see|see|Forget + -ing = a memory of something you did.
+3|G|Please remember ___ the door when you leave.|to lock|locking|lock|Remember + to = don't forget to do it.
+3|G|He stopped ___ when he was 30. He doesn't smoke now.|smoking|to smoke|smoke|Stop + -ing = quit doing something.
 @Wishes
 4|G|I wish I ___ more free time. I'm always busy.|had|have|will have|Wish + past simple for a present situation.
 4|G|I wish I ___ to the party last night. Everyone says it was great.|had gone|went|have gone|Wish + past perfect for a regret about the past.
-5|G|I wish you ___ making that noise! It's driving me crazy.|would stop|stop|will stop|Wish + would for something annoying we want to change.
-5|G|If only I ___ harder for the exam!|had studied|have studied|study|If only + past perfect = a regret about the past.
+4|G|I wish you ___ making that noise! It's driving me crazy.|would stop|stop|will stop|Wish + would for something annoying we want to change.
+4|G|If only I ___ harder for the exam!|had studied|have studied|study|If only + past perfect = a regret about the past.
 5|G|It's time we ___ home. It's very late.|went|gone|will go|It's (high) time + subject + past simple.
 @Linking words
 3|G|___ it was raining, we went for a walk.|Although|Because|Despite|Although + a full sentence shows contrast. Despite + noun.
 3|G|I was tired, ___ I went to bed early.|so|but|although|So shows a result.
 4|G|___ the rain, the game continued.|Despite|Although|However|Despite + noun (the rain).
-4|G|He studied very hard. ___, he failed the test.|However|Therefore|Moreover|However shows contrast.
+3|G|He studied very hard. ___, he failed the test.|However|Therefore|Moreover|However shows contrast.
 4|G|She missed the bus. ___, she was late for school.|As a result|However|Although|As a result shows a result.
-4|G|I stayed at home ___ I was sick.|because|so|despite|Because gives a reason.
+3|G|I stayed at home ___ I was sick.|because|so|despite|Because gives a reason.
 4|G|You can come with us ___ you are back by ten.|as long as|in spite of|despite of|As long as = only if.
-5|G|___ being very rich, he lives in a small flat.|In spite of|Although|Even though|In spite of + -ing or noun. Although + a full sentence.
-5|G|She left early ___ she could catch the last train.|so that|because of|in spite of|So that + a sentence shows purpose.
+4|G|___ being very rich, he lives in a small flat.|In spite of|Although|Even though|In spite of + -ing or noun. Although + a full sentence.
+3|G|She left early ___ she could catch the last train.|so that|because of|in spite of|So that + a sentence shows purpose.
 5|G|Not only ___ the test, but she also got the highest grade.|did she pass|she passed|she did pass|After 'Not only' at the start: did + subject + verb.
 4|G|___ studying for the Bagrut, he also works part-time.|In addition to|However|Unless|In addition to + -ing = and also.
 @Quantifiers
 3|G|There isn't ___ milk in the fridge.|much|many|a few|Much is for uncountable nouns (milk).
 3|G|How ___ students are there in your class?|many|much|a lot|Many is for countable nouns (students).
-4|G|I have ___ friends in Eilat, so I visit often.|a few|a little|much|A few + plural countable noun.
-4|G|Hurry up! We have very ___ time.|little|few|many|Little + uncountable noun (time).
-4|G|___ of my two brothers likes football. They both hate it.|Neither|Both|None|Neither = not one and not the other (of two).
-5|G|___ student in the class got a certificate.|Every|All|Both|Every + singular noun.
-4|G|We need ___ information before we decide.|more|many|a few|Information is uncountable.
+3|G|I have ___ friends in Eilat, so I visit often.|a few|a little|much|A few + plural countable noun.
+3|G|Hurry up! We have very ___ time.|little|few|many|Little + uncountable noun (time).
+3|G|___ of my two brothers likes football. They both hate it.|Neither|Both|None|Neither = not one and not the other (of two).
+2|G|___ student in the class got a certificate.|Every|All|Both|Every + singular noun.
+2|G|We need ___ information before we decide.|more|many|a few|Information is uncountable.
 @Questions & negatives
 3|G|You're coming to the party, ___?|aren't you|don't you|isn't it|Positive sentence, negative tag with the same verb (are).
-4|G|She has finished her homework, ___?|hasn't she|doesn't she|isn't she|The tag uses the same helping verb: has → hasn't.
-4|G|They won't be late, ___?|will they|won't they|do they|Negative sentence, positive tag.
-4|G|Do you know where ___?|she lives|does she live|lives she|Indirect question: normal word order.
-5|G|Can you tell me what time ___?|the train leaves|does the train leave|leaves the train|Indirect question: normal word order.
-5|G|Nobody called me, ___?|did they|didn't they|did he|Nobody is negative, so the tag is positive. We use they.
+3|G|She has finished her homework, ___?|hasn't she|doesn't she|isn't she|The tag uses the same helping verb: has → hasn't.
+3|G|They won't be late, ___?|will they|won't they|do they|Negative sentence, positive tag.
+3|G|Do you know where ___?|she lives|does she live|lives she|Indirect question: normal word order.
+3|G|Can you tell me what time ___?|the train leaves|does the train leave|leaves the train|Indirect question: normal word order.
+4|G|Nobody called me, ___?|did they|didn't they|did he|Nobody is negative, so the tag is positive. We use they.
 @Used to
 3|G|I ___ play football every day when I was a child.|used to|use to|was used to|Used to + verb = a past habit.
-4|G|She ___ live in Jerusalem, but now she lives in Haifa.|used to|is used to|uses to|Used to = something that was true but isn't now.
+3|G|She ___ live in Jerusalem, but now she lives in Haifa.|used to|is used to|uses to|Used to = something that was true but isn't now.
 4|G|I'm not used to ___ up so early.|getting|get|got|Be used to + -ing = be familiar with something.
-4|G|Did you ___ have long hair?|use to|used to|using to|In questions and negatives: did + use to.
+3|G|Did you ___ have long hair?|use to|used to|using to|In questions and negatives: did + use to.
 @Sentence structure
-4|O|Which order is correct?|She has never been to London.|She has been never to London.|Never she has been to London.|Never goes after the helping verb (has).
+3|O|Which order is correct?|She has never been to London.|She has been never to London.|Never she has been to London.|Never goes after the helping verb (has).
 5|O|Which order is correct?|Rarely have I seen such a beautiful view.|Rarely I have seen such a beautiful view.|Rarely seen I have such a beautiful view.|After rarely at the start: helping verb before the subject.
 5|O|Which order is correct?|Only after the test did I relax.|Only after the test I relaxed.|Only after the test relaxed I.|After 'Only after ...' at the start: did + subject + verb.
-4|O|Which order is correct?|Could you tell me where the bank is?|Could you tell me where is the bank?|Could you tell me where the bank it is?|Indirect question: subject before the verb.
+3|O|Which order is correct?|Could you tell me where the bank is?|Could you tell me where is the bank?|Could you tell me where the bank it is?|Indirect question: subject before the verb.
 @Comparatives
 3|G|This test was ___ than the last one.|easier|more easy|easyer|Easy → easier (y becomes i).
-4|G|The ___ you practise, the better you get.|more|most|much|The + comparative ..., the + comparative.
-4|G|Eilat is much ___ than Jerusalem in summer.|hotter|more hot|hoter|Hot → hotter (double t).
-4|G|This is ___ book I have ever read.|the most interesting|the more interesting|most interesting|Superlative: the most + long adjective.
-5|G|Your phone is not as expensive ___ mine.|as|than|like|As ... as.
+2|G|The ___ you practise, the better you get.|more|most|much|The + comparative ..., the + comparative.
+2|G|Eilat is much ___ than Jerusalem in summer.|hotter|more hot|hoter|Hot → hotter (double t).
+2|G|This is ___ book I have ever read.|the most interesting|the more interesting|most interesting|Superlative: the most + long adjective.
+2|G|Your phone is not as expensive ___ mine.|as|than|like|As ... as.
+@Verbs
+5|G|The manager insisted that every employee ___ the form by Friday.|submit|submits|submitted|After insist that we use the base form (subjunctive): insisted that he submit.
+5|G|She demanded that the report ___ rewritten before the meeting.|be|was|is|After demand that we use the base form: be rewritten.
+@Sentence structure
+5|G|Under no circumstances ___ the door to strangers.|should you open|you should open|do you should open|After Under no circumstances at the start the auxiliary comes before the subject.
+5|G|Not until he got home ___ he realise he had lost his wallet.|did|had|has|After Not until at the start: did + subject + base verb.
+5|G|Such ___ his anger that he left the room without a word.|was|did|had|Such + be + subject: Such was his anger that...
+5|G|It was not until midnight ___ the storm finally stopped.|that|which|what|Cleft sentence: It was not until ... that.
+5|G|Not only ___ late, but he also forgot the documents.|was he|he was|did he be|After Not only at the start, be goes before the subject.
+@Gerunds & infinitives
+5|G|___ the exam, she left the room quietly.|Having finished|Having finish|Have finished|A perfect participle shows the first of two actions.
+5|G|The company's decision ___ the factory surprised everyone.|to close|closing|of close|Nominalisation: the decision + to-infinitive.
+@Wishes
+5|G|I'd rather you ___ anyone about it yesterday.|hadn't told|didn't tell|wouldn't tell|Would rather + subject + past perfect = regret about the past.
+@Linking words
+5|G|Strange ___ it may seem, he enjoys doing taxes.|as|which|what|Strange as it may seem = Although it seems strange.
+5|G|Try as ___ might, she could not open the safe.|she|her|herself|Try as + subject + might = However hard she tried.
 `;
 const STATIC = [];
 (()=>{ let topic="";
@@ -1299,7 +1467,7 @@ const ART = [["apple","an",1],["egg","an",1],["orange","an",1],["banana","a",1],
 const PT = [["July","in","on",1],["Monday","on","in",1],["7 o'clock","at","in",1],["the morning","in","at",1],["winter","in","on",1],["night","at","in",2],["2010","in","on",2],
  ["my birthday","on","in",2],["noon","at","on",2],["Friday evening","on","in",3],["5 March","on","in",2],["midnight","at","in",2],["the 1990s","in","on",3],["New Year's Day","on","in",3],
  ["Christmas","at","in",3],["the afternoon","in","on",2],["sunset","at","in",3],["the summer of 2022","in","on",3],["a cold Tuesday","on","in",4],["the end of the month","at","on",4]];
-const PP = [["the kitchen","in","on",1],["the bus stop","at","in",1],["the door","at","on",2],["the car","in","on",2],["the bus","on","in",3],["school","at","on",1],["home","at","in",1],
+const PP = [["the kitchen","in","on",1],["the bus stop","at","in",1],["the door","at","on",2],["the car","in","on",2],["the beach","on","in",3],["school","at","on",1],["home","at","in",1],
  ["London","in","at",2],["the second floor","on","in",3],["the rain","in","on",3],["the station","at","on",2],["the platform","on","in",3],["the corner of the room","in","on",4],
  ["the queue","in","on",4],["the bench","on","in",2],["the garden","in","on",1],["the hall","in","on",2],["the reception desk","at","on",4]];
 
@@ -1323,8 +1491,11 @@ const PASSIVE = [["write","The letter","my grandmother",1],["eat","The cake","th
  ["hide","The treasure","pirates",1],["bite","The postman","a dog",1],["wear","This dress","a famous actress",1],["grow","These tomatoes","my dad",0],["choose","The winners","the judges",0],
  ["speak","These words","the king",0],["forget","The rules","everyone",0],["shake","The walls","the earthquake",0],["tear","My notes","the baby",0],["freeze","The lake","the icy wind",1]];
 
+/* 2.7.3: generated questions never sit below the level where their topic starts (same table as TOPIC_START, which is declared later) */
+const GEN_MIN = { "Present continuous":2, "Past simple":2, "Past continuous":3, "Present perfect":3, "Past perfect":4, "Future":2, "Comparatives":2, "Conditionals":3,
+  "Passive voice":3, "Reported speech":4, "Relative clauses":3, "Gerunds & infinitives":3, "Wishes":4, "Linking words":2, "Quantifiers":2, "Causative":4, "Used to":3 };
 function genBank(){
-  const out=[]; const add=(topic,lvl,type,q,c,w,why,w2)=>{ if(c!==w) out.push([topic,q,c,w,why,Math.max(1,Math.min(5,lvl)),type,(w2&&w2!==c&&w2!==w)?w2:""]); };
+  const out=[]; const add=(topic,lvl,type,q,c,w,why,w2)=>{ if(c!==w) out.push([topic,q,c,w,why,Math.max(GEN_MIN[topic]||1,Math.min(5,lvl)),type,(w2&&w2!==c&&w2!==w)?w2:""]); };
   // present simple
   RV.forEach(([b,s,ing,obj])=>{
     const [S]=pick(SING), [P]=pick(PLUR), f=pick(FREQ), es=s.endsWith("es")||s==="has"||s==="does";
@@ -1442,19 +1613,32 @@ function refreshBank(){ BANK = STATIC.concat(genBank()); }
 const LEVELS = {
   // v2.1: same six levels as Mila Quest (names, x points, hints, read-aloud on the two easy levels). Keys unchanged so saved bests stay.
   veryeasy: {label:"Very easy", he:"קל מאוד", mul:0.5, hint:"auto", q:[1,1], goal:5,  lives:6, hits:6, forkTime:0,  enemy:0,   enemyTime:25, heal:true, forks:"off",
-             desc:"For beginners (A1). A small maze: 5 forks, 2 signs, 6 wrong turns and 6 hearts, no monsters, no time limit. The hint opens by itself and every question is read aloud."},
+             desc:"A small maze: 5 forks, 2 signs, 6 wrong turns and 6 hearts, no monsters, no time limit. The hint opens by itself and every question is read aloud."},
   easy:     {label:"Easy",      he:"קל",       mul:0.75, hint:"auto", q:[1,2], goal:7,  lives:5, hits:5, forkTime:0,  enemy:.15, enemyTime:20, heal:true, forks:"off",
-             desc:"Elementary questions (A1–A2). 7 forks, 2 signs, 5 wrong turns and 5 hearts, few slow monsters, no time limit. The hint opens by itself and every question is read aloud."},
+             desc:"7 forks, 2 signs, 5 wrong turns and 5 hearts, few slow monsters, no time limit. The hint opens by itself and every question is read aloud."},
   normal:   {label:"Normal",    he:"רגיל",     mul:1, hint:"button", q:[2,3], goal:10, lives:3, hits:3, forkTime:0,  enemy:.5,  enemyTime:8,  heal:false, forks:"mix",
-             desc:"Pre-intermediate questions (A2–B1). 10 forks, 3 wrong turns and 3 hearts. Monsters give you 8 seconds. Hint button."},
+             desc:"10 forks, 3 wrong turns and 3 hearts. Monsters give you 8 seconds. Hint button."},
   hard:     {label:"Hard",      he:"קשה",      mul:1.5, hint:"off", q:[3,4], goal:12, lives:2, hits:2, forkTime:30, enemy:.5,  enemyTime:6,  heal:false, forks:"on",
-             desc:"Intermediate questions (B1–B2). 12 forks, 2 wrong turns and 2 hearts, 30 seconds for each question, no hints."},
+             desc:"12 forks, 2 wrong turns and 2 hearts, 30 seconds for each question, no hints."},
   veryhard: {label:"Very hard", he:"קשה מאוד", mul:2, hint:"off", q:[4,5], goal:15, lives:2, hits:2, forkTime:15, enemy:.7,  enemyTime:5,  heal:false, forks:"on",
-             desc:"Upper-intermediate and advanced questions (B2–C1). 15 forks, 2 wrong turns and 2 hearts, 15 seconds for each question, no hints."},
+             desc:"15 forks, 2 wrong turns and 2 hearts, 15 seconds for each question, no hints."},
   nightmare:{label:"Champion",  he:"אלוף",     mul:3, hint:"off", q:[5,5], goal:20, lives:1, hits:1, forkTime:10, enemy:.9, enemyTime:4, heal:false, forks:"on",
-             desc:"Advanced questions only (C1). 20 forks, one wrong turn or one monster hit and you're dead, 10 seconds for each question, monsters everywhere, no hints."}
+             desc:"20 forks, one wrong turn or one monster hit and you're dead, 10 seconds for each question, monsters everywhere, no hints."}
 };
 window.__GMSettings = window.settings || null;
+/* 2.7.3: the question level comes from the shared grade (רמה מומלצת, EnglishiaGrade), not from the difficulty level.
+   Item levels: 1 A1, 2 A2, 3 B1, 4 B2, 5 C1. The six levels above keep only the maze rules (forks, hearts, timer,
+   monsters, points). LEVELS[k].q stays readable (duel.js uses it) and always returns the grade window. */
+const GRADE_Q = { a1:[1,1], a1a2:[1,2], a2:[2,2], b1:[2,3], b2:[3,4], c1:[4,5] };
+const EG = window.EnglishiaGrade;
+const gradeQ = () => (GRADE_Q[EG.norm(EG.get())] || [2,3]).slice();
+Object.values(LEVELS).forEach(L => Object.defineProperty(L, "q", { get: gradeQ, enumerable: true, configurable: true }));
+/* first level at which a topic is taught (curriculum + CEFR-J grammar profile); topics above the grade are dimmed */
+const TOPIC_START = { "Nouns":1, "Verbs":1, "Adjectives & adverbs":1, "Subject & object":1, "Pronouns":1, "Articles":1, "Prepositions":1,
+  "Present simple":1, "Present continuous":2, "Past simple":2, "Past continuous":3, "Present perfect":3, "Past perfect":4, "Future":2,
+  "Sentence structure":1, "Questions & negatives":1, "Comparatives":2, "Modals":1, "Conditionals":3, "Passive voice":3, "Reported speech":4,
+  "Relative clauses":3, "Gerunds & infinitives":3, "Wishes":4, "Linking words":2, "Quantifiers":2, "Causative":4, "Used to":3 };
+const CEFR_OF = ["", "A1", "A2", "B1", "B2", "C1"];
 const settings = { level:"normal", topics:new Set(TOPICS), types:new Set(Object.keys(TYPES)), custom:"off", customText:"", speak:false, tweaked:false,
   mode:"solo", teamNames:["Team Blue","Team Orange"], forks:"mix", hebrew:true, big:false };
 function applyLevel(k){ const L=LEVELS[k]; settings.level=k; settings.tweaked=false;
@@ -1509,6 +1693,9 @@ function opt(id,name,list,key){
   makeChips($(id), list.map(([v,t])=>({t,v})), "radio", name, v=>v===settings[key], v=>{ settings[key]=v; changed(true); });
 }
 function renderSettings(){
+  makeChips($("gradeChips"), EG.GRADES.map(g=>({t:g.he+" · "+g.cefr, v:g.k})), "radio","grade",
+    v=>v===EG.get(), v=>{ EG.set(v); renderSettings(); saveSettings(); });
+  { const q=gradeQ(); $("gradeDesc").textContent="Questions: "+(q[0]===q[1]?CEFR_OF[q[0]]:CEFR_OF[q[0]]+"–"+CEFR_OF[q[1]])+". Topics above this level are dimmed (you can still choose them)."; $("gradeCredit").textContent=EG.credit; }
   makeChips($("levelChips"), Object.entries(LEVELS).map(([v,l])=>({t:l.label+" · "+l.he+" · ×"+l.mul+" points",v})), "radio","level",
     v=>v===settings.level, v=>{ applyLevel(v); renderSettings(); saveSettings(); });
   const tc=$("topicChips"); tc.innerHTML="";
@@ -1517,6 +1704,7 @@ function renderSettings(){
     const box=document.createElement("div"); box.className="chips"; tc.append(h,box);
     makeChips(box, list.map(t=>({t,v:t})), "checkbox","topics", v=>settings.topics.has(v),
       (v,on)=>{ on?settings.topics.add(v):settings.topics.delete(v); changed(); });
+    { const hi=gradeQ()[1]; box.querySelectorAll("label.chip").forEach((lab,i)=>{ const st=TOPIC_START[list[i]]||1; lab.classList.toggle("above", st>hi); if(st>hi) lab.title=CEFR_OF[st]; }); }
   });
   makeChips($("typeChips"), Object.entries(TYPES).map(([v,t])=>({t,v})), "checkbox","types", v=>settings.types.has(v),
     (v,on)=>{ on?settings.types.add(v):settings.types.delete(v); changed(); });
@@ -1566,7 +1754,7 @@ const GS_GROUP_HE={"Word basics":"יסודות","Tenses":"זמנים","Sentences
 function gsSpan(t,en){ return `<span class="${en?"en":""}">${esc(String(t))}</span>`; }
 function gsSum(){
   const L=LEVELS[settings.level]||LEVELS.normal, S=(id,h)=>{ const e=$("gsSum-"+id); if(e) e.innerHTML=h; };
-  S("level", gsSpan(L.he)+" · "+gsSpan(settings.goal,1)+" "+gsSpan("צמתים")+(settings.tweaked?" · "+gsSpan("מותאם אישית"):""));
+  S("level", gsSpan(EG.label(EG.get()))+" · "+gsSpan(L.he)+" · "+gsSpan(settings.goal,1)+" "+gsSpan("צמתים")+(settings.tweaked?" · "+gsSpan("מותאם אישית"):""));
   const nt=settings.topics.size, nT=TOPICS.length;
   S("content", (nt===nT?gsSpan("כל הנושאים"):gsSpan(nt+"/"+nT,1)+" "+gsSpan("נושאים"))+" · "+gsSpan(settings.types.size,1)+" "+gsSpan("סוגי שאלות")+(settings.custom!=="off"?" · "+gsSpan("השאלות שלי"):""));
   S("players", settings.mode==="teams"?gsSpan("שתי קבוצות"):gsSpan("שחקן אחד / כל הכיתה"));

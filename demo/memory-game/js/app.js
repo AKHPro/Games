@@ -1,7 +1,7 @@
-/* Memory Game (זיכרון באנגלית) 1.1.2 - Englishia demo. 1.0.3: phone portrait layout. 1.1.0: solo with points, friends room, board + phones, spectator (relay v2). Pairs of cards: word + Hebrew meaning, synonyms, opposites, definitions. */
+/* Memory Game (זיכרון באנגלית) 1.1.3 - Englishia demo. 1.1.3: "רמה מומלצת" (grade, shared with all games) picks the words by CEFR level; קל/בינוני/קשה stays the number of pairs. 1.0.3: phone portrait layout. 1.1.0: solo with points, friends room, board + phones, spectator (relay v2). Pairs of cards: word + Hebrew meaning, synonyms, opposites, definitions. */
 (function () {
 "use strict";
-var VERSION = "1.1.2";
+var VERSION = "1.1.3";
 var COLORS = ["#EF4E5E", "#3B7DEB", "#1FAE74", "#F08A24", "#8B5CF6", "#14B8C9", "#E5487D", "#8A6A3B"];
 var MAXP = Infinity; /* no fixed player limit (1.0.1) */
 /* Card numbers on the backs (presentation on the board). Future phone modes set this to false. */
@@ -29,9 +29,38 @@ var TGOAL = {
 var TAG = { tr: "תרגום", pic: "תמונה", syn: "נרדפות", ant: "הפכים", def: "הגדרה" };
 var PICTURE_MODE_ENABLED = true; /* 1.0.1: Amir approved the 36 pictures. Set to false to hide Picture-English. */
 var PIC = null; /* picture manifest: [{word, he, file}], loaded from assets/pictures/manifest.json */
+/* 1.1.3: grade (EnglishiaGrade, shared setting) decides the words. Pairs are ordered by how close their CEFR level is to the grade. */
+var EG = window.EnglishiaGrade || null, EC = window.EnglishiaCEFR || null;
+var BANKLV = { easy: "A1", medium: "A2", hard: "B1" };
+function pairLevel(p, type, src) {
+  var a = EG.wordLevel(p[0]) || BANKLV[src] || "A2";
+  if (type === "syn" || type === "ant") { var b = EG.wordLevel(p[1]) || a; if (EG.ORD[b] > EG.ORD[a]) a = b; }
+  return a;
+}
+function gradePool(type) {
+  var B = window.MEM_BANK, seen = {}, tiers = {};
+  var g = EG.of(EG.get()), w = g.win, O = EG.ORD, asc = w.length > 1 && O[w[1]] > O[w[0]];
+  function add(p, lv) {
+    var k = (p[0] + "|" + p[1]).toLowerCase(); if (seen[k]) return; seen[k] = 1;
+    var i = w.indexOf(lv), t = i >= 0 ? (asc ? 0 : i) : 1 + Math.abs(O[lv] - O[w[0]]) + (O[lv] > O[w[0]] ? 0.5 : 0);
+    (tiers[t] = tiers[t] || []).push(p);
+  }
+  ["easy", "medium", "hard"].forEach(function (l) { ((B[l] && B[l][type]) || []).forEach(function (p) { add(p, pairLevel(p, type, l)); }); });
+  if (EC) {
+    var lang = (window.EnglishiaLang && window.EnglishiaLang.lang) || "he";
+    if (type === "tr" && lang === "he") (EC.extra || []).forEach(function (x) { if (x.en && x.he && x.en.indexOf(" ") < 0) add([x.en.toLowerCase(), x.he], x.cefr); });
+    var R = EC.rel || {};
+    if (type === "syn") (R.syn || []).forEach(function (r) { add([r[0], r[1]], r[2]); });
+    if (type === "ant") (R.opp || []).forEach(function (r) { add([r[0], r[1]], r[2]); });
+  }
+  var out = [];
+  Object.keys(tiers).map(Number).sort(function (a, b) { return a - b; }).forEach(function (t) { out = out.concat(shuffle(tiers[t])); });
+  return out;
+}
 function poolOf(type, level) {
   var B = window.MEM_BANK, out = [], seen = {};
   if (type === "pic") { (PIC || []).forEach(function (p) { out.push([p.word, p.file, p.he]); }); return out; }
+  if (EG) return gradePool(type);
   /* Difficulty by source level: easy = easy words; medium = medium, topped up with easy; hard = hard, topped up with medium then easy. */
   var order = level === "easy" ? ["easy", "medium", "hard"] : level === "medium" ? ["medium", "easy", "hard"] : ["hard", "medium", "easy"]; /* own level first; a type without words at that level borrows from the nearest level */
   order.forEach(function (l) {
@@ -127,8 +156,9 @@ function build() {
     '<div class="sec"><h2 class="h2"><span class="n">1</span>איך משחקים?</h2><div class="opts modes" id="oMode">' +
     Object.keys(MODES).map(function (k) { return '<button class="opt" data-v="' + k + '"' + (MODES[k].gate ? ' data-teacher-host="1"' : "") + '><b>' + MODES[k].label + '</b><small>' + MODES[k].desc + '</small></button>'; }).join("") + '</div>' +
     '<button type="button" class="joinbig" id="bJoinOpen"><span class="jb-hash" aria-hidden="true">#</span><span class="jb-txt"><b>הצטרפות עם קוד</b><small>קיבלתם קוד מחבר או מהמורה? כתבו אותו כאן והצטרפו לחדר</small></span></button></div>' +
-    '<div class="sec"><h2 class="h2"><span class="n">2</span>רמה</h2><div class="opts levels" id="oLevel"></div></div>' +
-    '<div class="sec"><h2 class="h2"><span class="n">3</span>סוגי זוגות <small class="multi">(אפשר לבחור כמה)</small></h2><div class="opts types" id="oType"></div><p class="tnote" id="tNote"></p></div>' +
+    (window.EnglishiaGrade ? '<div class="sec"><h2 class="h2"><span class="n">2</span>רמה מומלצת</h2><div class="opts grades" id="oGrade"></div><p class="gcredit">' + esc(EnglishiaGrade.credit) + '</p></div>' : '') +
+    '<div class="sec"><h2 class="h2"><span class="n">' + (window.EnglishiaGrade ? 3 : 2) + '</span>רמה</h2><div class="opts levels" id="oLevel"></div></div>' +
+    '<div class="sec"><h2 class="h2"><span class="n">' + (window.EnglishiaGrade ? 4 : 3) + '</span>סוגי זוגות <small class="multi">(אפשר לבחור כמה)</small></h2><div class="opts types" id="oType"></div><p class="tnote" id="tNote"></p></div>' +
     '<div class="sec timersec"><label class="chk"><input type="checkbox" id="cTimer"><span class="sw"></span><span>להציג שעון בזמן המשחק</span></label></div>' +
     '<div class="sec speaksec"><label class="chk"><input type="checkbox" id="cSpeak"><span class="sw"></span>' + IC.speak + '<span>הקראה</span><small class="multi">(המילים באנגלית מוקראות כשהקלף נהפך)</small></label></div>' +
     '</div>' +
@@ -167,6 +197,7 @@ function build() {
     '</section>' +
     NET_SCREENS() +
     '<div class="ov" id="ov"><div class="dlg" id="dlg"></div></div>';
+  if ($("#oGrade")) $("#oGrade").innerHTML = EnglishiaGrade.GRADES.map(function (g) { return '<button class="opt" data-g="' + g.k + '"><b>' + esc(g.he) + '</b><small>' + g.cefr + '</small></button>'; }).join("");
   $("#oLevel").innerHTML = ["easy", "medium", "hard"].map(function (k) { return '<button class="opt" data-v="' + k + '"><b>' + LV[k].label + '</b><small>' + LV[k].desc + '</small></button>'; }).join("");
   renderTypes();
   $("#lvBtns").innerHTML = ["easy", "medium", "hard"].map(function (k) { return '<button class="pill" data-v="' + k + '">' + LV[k].label + '</button>'; }).join("");
@@ -177,6 +208,7 @@ function renderSetup() {
   document.querySelectorAll(".setpanel").forEach(function (e) { e.classList.toggle("solo-mode", S.mode !== "class"); });
   [].forEach.call($("#oMode").children, function (b) { b.classList.toggle("on", b.dataset.v === S.mode); });
   [].forEach.call($("#oLevel").children, function (b) { b.classList.toggle("on", b.dataset.v === S.level); });
+  if ($("#oGrade")) { var gk = EnglishiaGrade.get(); [].forEach.call($("#oGrade").children, function (b) { b.classList.toggle("on", b.dataset.g === gk); }); }
   [].forEach.call($("#oType").children, function (b) { b.classList.toggle("on", S.ptypes.indexOf(b.dataset.v) >= 0); b.setAttribute("aria-pressed", S.ptypes.indexOf(b.dataset.v) >= 0 ? "true" : "false"); });
   var pool = S.ptypes.reduce(function (a, t) { return a + poolOf(t, S.level).length; }, 0);
   $("#tNote").textContent = pool < LV[S.level].pairs ? "בסוג הזה יש " + pool + " זוגות, ולכן הלוח יכלול " + pool + " זוגות." : "";
@@ -535,6 +567,7 @@ function fitCard(card) {
 function wire() {
   $("#oMode").onclick = function (e) { var b = e.target.closest(".opt"); if (b) { S.mode = b.dataset.v; renderSetup(); } };
   $("#oType").onclick = function (e) { var b = e.target.closest(".chip"); if (b && !b.disabled) { var k = b.dataset.v, at = S.ptypes.indexOf(k); if (at >= 0) { if (S.ptypes.length > 1) S.ptypes.splice(at, 1); } else S.ptypes.push(k); renderSetup(); } };
+  if ($("#oGrade")) $("#oGrade").onclick = function (e) { var b = e.target.closest(".opt"); if (b) { EnglishiaGrade.set(b.dataset.g); renderSetup(); } };
   $("#oLevel").onclick = function (e) { var b = e.target.closest(".opt"); if (b) { S.level = b.dataset.v; renderSetup(); } };
   function setupAdd() { var inp = $("#newName"); addSetupPlayer(inp.value); inp.value = ""; inp.focus(); }
   $("#bAddP").onclick = setupAdd;

@@ -2,11 +2,11 @@
    1.1: online classroom (room.js): the teacher projects the room, every student plays solo on a phone, live boards + leaderboard.
    Design: Imagina (handoff/README.md). (c) 2026 Amir · Englishia · All rights reserved */
 import { ICONS } from "./icons.js?v=1.1";
-import { LEVELS, levelOf, AGES, TYPES, typeOf, buildLevel, parseTeacher, TEACHER_SAMPLE, sameWord, PROMPTS_PER_LEVEL, createSession, takePrompts, sessionKey } from "./content.js?v=1.1.2";
+import { LEVELS, levelOf, AGES, TYPES, typeOf, buildLevel, parseTeacher, TEACHER_SAMPLE, sameWord, PROMPTS_PER_LEVEL, createSession, takePrompts, sessionKey } from "./content.js?v=1.1.12";
 import { createBoard, COLORS } from "./board.js?v=1.1.7";
-import { initRoom, speedBonus, roomScore, SCORE } from "./room.js?v=1.1.9";
+import { initRoom, speedBonus, roomScore, SCORE } from "./room.js?v=1.1.12";
 
-const VERSION = "1.1.11";
+const VERSION = "1.1.12";
 const GAME_ID = "word-blast";
 const DEMO = /\/demo\//.test(location.pathname);
 const HUB = DEMO ? "../" : "../../";
@@ -64,9 +64,9 @@ const trL = (s) => (window.EnglishiaLang && EnglishiaLang.lang !== "he" && Engli
 /* ---------- settings + saved data ---------- */
 const PREF = Object.assign({ type: "gap", level: "normal", age: "y12" }, LS.get("wb-settings", {}));
 if (!LEVELS.some((l) => l.k === PREF.level)) PREF.level = "normal";
-if (!AGES.some((a) => a.k === PREF.age)) PREF.age = "y12";
+PREF.age = window.EnglishiaGrade.get();   /* 1.1.12: one grade for every Englishia game */
 if (!TYPES.some((t) => t.k === PREF.type)) PREF.type = "gap";
-const savePref = () => LS.set("wb-settings", PREF);
+const savePref = () => { LS.set("wb-settings", PREF); if (PREF.age) window.EnglishiaGrade.set(PREF.age); };
 let SAVE = Object.assign({ best: {}, stage: {} }, LS.get("wb-save", {}));
 let TEACH = Object.assign({ title: "", text: "" }, LS.get("wb-teacher", {}));
 const keyOf = () => `${PREF.type}:${PREF.level}:${PREF.type === "teacher" ? "t" : PREF.age}`;
@@ -186,7 +186,7 @@ function menuScreen() {
       return `<button class="tcard${on ? " on" : ""}" data-type="${t.k}" id="type-${t.k}" role="radio" aria-checked="${on}"><span class="radio"></span><span class="tc-txt"><span class="tc-t">${t.he}</span>${ex}</span><span class="tc-ic ic-${t.k}">${ico(t.ico, MOBILE ? 22 : 30, 2.6)}</span></button>`;
     }).join("");
     const lv = LEVELS.map((l, i) => `<button class="lvbtn${PREF.level === l.k ? " on" : ""}" data-lv="${l.k}" id="lv-${l.k}"><span>${l.he}</span><span class="bars">${[0, 1, 2, 3, 4].map((b) => `<i class="${b <= i ? "f" : ""}"></i>`).join("")}</span></button>`).join("");
-    const ages = AGES.map((a) => `<button class="agebtn${PREF.age === a.k ? " on" : ""}" data-age="${a.k}">${a.he}</button>`).join("");
+    const ages = AGES.map((a) => `<button class="agebtn${PREF.age === a.k ? " on" : ""}" data-age="${a.k}">${a.he}<small>${a.cefr}</small></button>`).join("");
     const how = `<div class="how glass"><div class="kick">${ico("help", MOBILE ? 18 : 24)}<span>איך משחקים</span></div><div class="how-steps"><span><b>1</b>קוראים</span><span><b>2</b>מכוונים</span><span><b>3</b>קולעים במילה</span></div></div>`;
     const decoBalls = MOBILE ? deco("went", "orange", 300, 96, 64, 10) + deco("because", "blue", 8, 120, 66, -12) :
       deco("because", "blue", 40, 260, 168, -10) + deco("went", "orange", 930, 150, 140, 12) + deco("early", "teal", 980, 520, 120, 0) + deco("bright", "green", 40, 470, 110, 8) + deco("have", "red", 200, 600, 96, -8) + deco("always", "violet", 350, 580, 100, 14);
@@ -202,7 +202,7 @@ function menuScreen() {
         <button class="gbtn tedit" id="bTeacher">${ico("pencil", MOBILE ? 18 : 24)}<span>רשימה של המורה: יצירה ועריכה</span></button>
         <div class="kick">${ico("gauge", MOBILE ? 18 : 26)}<span>רמת קושי</span></div>
         <div class="levels">${lv}</div>
-        <div class="agerow${PREF.type === "trans" || PREF.type === "gap" ? "" : " dim"}"><span class="kick sm">שכבת גיל</span><div class="ages">${ages}</div></div>
+        <div class="agerow${PREF.type === "trans" || PREF.type === "gap" ? "" : " dim"}"><span class="kick sm">רמה מומלצת</span><div class="ages">${ages}</div><div class="gradecredit">${window.EnglishiaGrade.credit}</div></div>
         <button class="btn orange play" id="bPlay">${ico("play", MOBILE ? 26 : 40, 3)}<span>שחקו!</span></button>
         <div class="bestline" id="bestLine"></div>
       </div>

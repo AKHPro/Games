@@ -3,6 +3,7 @@
    before the round is over. © 2026 Amir · Englishia */
 import { WORDS } from "../../mila-quest/js/data.js";
 import { wordsForAge } from "../../mila-quest/js/age.js";
+import { wordsForGrade } from "../../mila-quest/js/grade.js?v=1.0.0";
 
 /* Same six levels, names and score multipliers as Mila Quest (settings.js DIFFS). */
 export const LEVELS = [
@@ -14,9 +15,10 @@ export const LEVELS = [
   { k: "master", he: "אלוף", mul: 4, opts: 4, time: 0.75, lv: [3, 3], say: false, color: "#8b5cf6", similar: true, long: true }
 ];
 export const levelOf = (k) => LEVELS.find((l) => l.k === k) || LEVELS[2];
-export const AGES = [
-  { k: "de", he: "ד׳–ה׳" }, { k: "vz", he: "ו׳–ז׳" }, { k: "ht", he: "ח׳–ט׳" }, { k: "y12", he: "י׳–י״ב" }
-];
+/* 1.0.19: the old age row is now the shared grade row (רמה מומלצת, EnglishiaGrade): keys a1 a1a2 a2 b1 b2 c1.
+   The name AGES and the settings field "age" stay so rooms and saved settings keep working. */
+const EG = window.EnglishiaGrade;
+export const AGES = EG.GRADES.map((g) => ({ k: g.k, he: g.he, cefr: g.cefr, color: g.color }));
 /* Question types (the design's "תמונה ומילה" is left out: the word pictures in the banks are emoji). */
 export const QTYPES = [
   { k: "en2n", he: "תרגום לעברית", ico: "languages", color: "#2f7bff", on: true },
@@ -34,13 +36,12 @@ const clean = (s) => String(s == null ? "" : s).replace(/\s*\(\d+\)\s*$/, "").tr
 const isWord = (s) => /^[A-Za-z][A-Za-z' -]{1,18}$/.test(s);
 
 function vocabPool(age) {
-  const all = wordsForAge(age, WORDS).filter((w) => (!w.kind || w.kind === "vocab") && w.en && w.he && isWord(clean(w.en)));
-  return all.map((w) => ({ en: clean(w.en), n: String(w.he).trim(), he: w._he || w.he, clue: w.clue || "", lvl: w.lvl || 1, w: w.w || 1 }));
+  const all = wordsForGrade(EG.norm(age), WORDS, ["vocab"], 40).filter((w) => w.en && w.he && isWord(clean(w.en)));
+  return all.map((w) => ({ en: clean(w.en), n: String(w.he).trim(), he: w._he || w.he, clue: w.clue || "", lvl: w.lvl || 1, w: w.w || 1, cefr: w.cefr }));
 }
 function grammarPool(age) {
-  let g = wordsForAge(age, WORDS).filter((w) => (w.kind === "gap" || w.kind === "grammar") && w.gap && w.gapAns);
-  if (!g.length) g = wordsForAge("vz", WORDS).filter((w) => (w.kind === "gap" || w.kind === "grammar") && w.gap && w.gapAns && (w.lvl || 1) <= 2);
-  return g.map((w) => ({ gap: w.gap, ans: w.gapAns, wrong: (w.gapOpts || []).filter((x) => x && x !== w.gapAns), lvl: w.lvl || 1, he: w._he || w.he, speak: w.speak || w.sentence || "" }));
+  const g = wordsForGrade(EG.norm(age), WORDS, ["gap", "grammar"], 12).filter((w) => w.gap && w.gapAns && (w.gapOpts || []).some((x) => x && x !== w.gapAns));
+  return g.map((w) => ({ gap: w.gap, ans: w.gapAns, wrong: (w.gapOpts || []).filter((x) => x && x !== w.gapAns), lvl: w.lvl || 1, he: w._he || w.he, speak: w.speak || w.sentence || "", cefr: w.cefr }));
 }
 function byLevel(pool, L, min) {
   let p = pool.filter((w) => w.lvl >= L.lv[0] && w.lvl <= L.lv[1]);
@@ -68,7 +69,7 @@ function distract(pool, item, n, key, rnd, similar) {
 let ALLEN = null;
 function missingQ(w, nOpts, rnd) {
   const s = w.en; if (!/^[A-Za-z]{3,12}$/.test(s)) return null;
-  if (!ALLEN) ALLEN = new Set(["de", "vz", "ht", "y12"].flatMap((a) => vocabPool(a).map((x) => x.en.toLowerCase())));
+  if (!ALLEN) ALLEN = new Set(EG.GRADES.map((g) => g.k).flatMap((a) => vocabPool(a).map((x) => x.en.toLowerCase())));
   const idx = 1 + Math.floor(rnd() * (s.length - 2));
   const ch = s[idx].toLowerCase();
   // a wrong letter must not make another real word (e.g. B?ll -> ball / bell)
@@ -113,7 +114,7 @@ export function buildRace({ types, level, age, n, seed }) {
 /* each device shows the native text in its own language (players in one room may differ) */
 let NATIVE = null;
 export function nativeOf(en) {
-  if (!NATIVE) { NATIVE = new Map(); for (const a of ["de", "vz", "ht", "y12"]) for (const w of vocabPool(a)) if (!NATIVE.has(w.en)) NATIVE.set(w.en, w); }
+  if (!NATIVE) { NATIVE = new Map(); for (const a of EG.GRADES.map((g) => g.k)) for (const w of vocabPool(a)) if (!NATIVE.has(w.en)) NATIVE.set(w.en, w); }
   return NATIVE.get(en) || null;
 }
 export function localize(p) {

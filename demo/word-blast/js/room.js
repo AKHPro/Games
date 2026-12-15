@@ -76,7 +76,7 @@ export function initRoom(A) {
   }
   const shotsFor = (set) => Math.round(A.levelOf(set.level).shots * Math.max(1, set.n / 10));
   const typeHe = (k) => (k === "teacher" ? "רשימה של המורה" : A.typeOf(k).he);
-  const setSummary = (s) => `<span>${typeHe(s.type)}</span> · <span>${A.levelOf(s.level).he}</span>${s.type === "gap" || s.type === "trans" ? ` · <span>${(A.AGES.find((a) => a.k === s.age) || A.AGES[0]).he}</span>` : ""} · <b class="en">${s.n}</b> <span>משימות</span> · <span>${limOf(s.lim).he}</span>`;
+  const setSummary = (s) => `<span>${typeHe(s.type)}</span> · <span>${A.levelOf(s.level).he}</span>${s.type === "gap" || s.type === "trans" ? ` · <span>${window.EnglishiaGrade.label(s.age)}</span>` : ""} · <b class="en">${s.n}</b> <span>משימות</span> · <span>${limOf(s.lim).he}</span>`;
   const scoringLine = () => `<div class="rscore">${ic("help", M() ? 16 : 24)}<span>איך מחשבים ניקוד</span>:<span class="rs-i"><b class="en" dir="ltr">+${SCORE.ok}</b> <span>לכל פגיעה נכונה</span></span>·<span class="rs-i"><b class="en" dir="ltr">+${SCORE.speedMax}</b> <span>לכל היותר, על תשובה מהירה</span></span>·<span class="rs-i"><b class="en" dir="ltr">−${SCORE.wrong}</b> <span>על פגיעה שגויה</span></span>·<span class="rs-i"><span>בתיקו: לפי הדיוק</span></span></div>`;
 
   /* ================= MENU CARD ================= */
@@ -94,6 +94,7 @@ export function initRoom(A) {
 
   /* ================= HOST: settings (also "change settings" after the room is open) ================= */
   let RSET = Object.assign({ type: "gap", level: "normal", age: "y12", n: 10, lim: "t5" }, LS.get("wb-room", {}));
+  RSET.age = window.EnglishiaGrade.get();   /* 1.1.12: shared grade */
   function settingsScreen(edit) {
     const S = Object.assign({}, edit && H ? H.set : RSET);
     if (S.type === "teacher" && !A.teacherList().items.length) S.type = "gap";
@@ -103,7 +104,7 @@ export function initRoom(A) {
       const tl = A.teacherList().items.length;
       const types = A.TYPES.map((t) => { const on = S.type === t.k, dis = t.k === "teacher" && !tl; return `<button class="rchip${on ? " on" : ""}" data-rt="${t.k}" ${dis ? "disabled" : ""} aria-pressed="${on}">${A.ico(t.ico, M() ? 20 : 28)}<span>${t.he}</span>${t.k === "teacher" ? `<small>${tl ? `<b class="en">${tl}</b> <span>שורות</span>` : "<span>עדיין אין רשימה</span>"}</small>` : ""}</button>`; }).join("");
       const lv = A.LEVELS.map((l) => `<button class="rchip lv${S.level === l.k ? " on" : ""}" data-rl="${l.k}" style="--c:${l.color}" aria-pressed="${S.level === l.k}"><span>${l.he}</span></button>`).join("");
-      const ages = A.AGES.map((a) => `<button class="rchip${S.age === a.k ? " on" : ""}" data-ra="${a.k}" aria-pressed="${S.age === a.k}">${a.he}</button>`).join("");
+      const ages = A.AGES.map((a) => `<button class="rchip${S.age === a.k ? " on" : ""}" data-ra="${a.k}" aria-pressed="${S.age === a.k}">${a.he}<small>${a.cefr}</small></button>`).join("");
       const ns = [10, 20, 30].map((n) => `<button class="rchip${S.n === n ? " on" : ""}" data-rn="${n}" aria-pressed="${S.n === n}"><b class="en">${n}</b> <span>משימות</span></button>`).join("");
       const lims = LIMS.map((l) => `<button class="rchip${S.lim === l.k ? " on" : ""}" data-rm="${l.k}" aria-pressed="${S.lim === l.k}">${ic(l.sec ? "clock" : "crosshair", M() ? 18 : 24)}<span>${l.he}</span></button>`).join("");
       const ageOn = S.type === "gap" || S.type === "trans";
@@ -113,7 +114,7 @@ export function initRoom(A) {
         <div class="rset-body glass">
           <div class="kick">${A.ico("puzzle", M() ? 18 : 26)}<span>סוג המשימה</span></div><div class="rchips">${types}</div>
           <div class="kick">${A.ico("gauge", M() ? 18 : 26)}<span>רמת קושי</span></div><div class="rchips">${lv}</div>
-          <div class="kick${ageOn ? "" : " dim"}">${ic("users", M() ? 18 : 26)}<span>שכבת גיל</span></div><div class="rchips${ageOn ? "" : " dim"}">${ages}</div>
+          <div class="kick${ageOn ? "" : " dim"}">${ic("users", M() ? 18 : 26)}<span>רמה מומלצת</span></div><div class="rchips${ageOn ? "" : " dim"}">${ages}</div>
           <div class="rrow"><div><div class="kick">${A.ico("target", M() ? 18 : 26)}<span>אורך הסבב</span></div><div class="rchips">${ns}</div></div>
             <div><div class="kick">${ic("flag", M() ? 18 : 26)}<span>סיום הסבב</span></div><div class="rchips">${lims}</div></div></div>
           <div class="rnote">${ic("users", M() ? 16 : 22)}<span>כל התלמידים מקבלים את אותן משימות באותו סדר. עד 40 שחקנים.</span></div>
@@ -123,7 +124,7 @@ export function initRoom(A) {
       $("#bBack").onclick = () => { if (edit && H) { H.editing = false; H.ph === "end" ? podiumScreen() : lobbyScreen(); } else A.menuScreen(); };
       $$("[data-rt]").forEach((b) => (b.onclick = () => { S.type = b.dataset.rt; SFX.tap(); A.view().render(); }));
       $$("[data-rl]").forEach((b) => (b.onclick = () => { S.level = b.dataset.rl; SFX.tap(); A.view().render(); }));
-      $$("[data-ra]").forEach((b) => (b.onclick = () => { S.age = b.dataset.ra; SFX.tap(); A.view().render(); }));
+      $$("[data-ra]").forEach((b) => (b.onclick = () => { S.age = b.dataset.ra; window.EnglishiaGrade.set(S.age); SFX.tap(); A.view().render(); }));
       $$("[data-rn]").forEach((b) => (b.onclick = () => { S.n = +b.dataset.rn; SFX.tap(); A.view().render(); }));
       $$("[data-rm]").forEach((b) => (b.onclick = () => { S.lim = b.dataset.rm; SFX.tap(); A.view().render(); }));
       $("#bCreate").onclick = () => {

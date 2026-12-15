@@ -250,3 +250,7 @@ body.wide .winner{font-size:34px}
 .chip .lvmul{display:block;font-size:.72em;font-weight:600;opacity:.75;line-height:1.1}
 .saybtn{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;border:2px solid var(--blue,#2f6fde);background:#fff;color:var(--blue,#2f6fde);cursor:pointer;margin:4px auto 0}
 .saybtn[hidden]{display:none}
+
+/* v1.6.6 grade row */
+.levels.grades{margin-top:8px}
+.levels.grades .chip small{opacity:.7;font-size:.8em}

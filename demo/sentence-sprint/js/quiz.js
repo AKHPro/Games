@@ -8,6 +8,8 @@
    the answer index never leaves the host before the player answers. (c) 2026 Amir - Englishia */
 import { WORDS } from "../../mila-quest/js/data.js";
 import { wordsForAge } from "../../mila-quest/js/age.js";
+import { wordsForGrade } from "../../mila-quest/js/grade.js?v=1.0.0";
+const EG = window.EnglishiaGrade;
 
 /* same six level keys as the game; age bank, bank levels (lv), Word Detective levels (wd), balloons per question */
 export const QLV = {
@@ -32,18 +34,18 @@ const OPP = [
 ];
 const SYN = [
   ["big", "large", 1], ["small", "little", 1], ["happy", "glad", 1], ["begin", "start", 1], ["fast", "quick", 1], ["shut", "close", 1],
-  ["pretty", "beautiful", 1], ["sick", "ill", 1], ["kid", "child", 1], ["talk", "speak", 1], ["look", "see", 1], ["gift", "present", 1],
+  ["pretty", "beautiful", 1], ["sick", "ill", 1], ["kid", "child", 1], ["talk", "speak", 1], ["shop", "store", 1], ["gift", "present", 1],
   ["end", "finish", 2], ["help", "assist", 2], ["smart", "clever", 2], ["angry", "mad", 2], ["scared", "afraid", 2], ["easy", "simple", 2],
   ["choose", "pick", 2], ["hard", "difficult", 2], ["shout", "yell", 2], ["rich", "wealthy", 2], ["fix", "repair", 2], ["sad", "unhappy", 2],
-  ["huge", "enormous", 3], ["tired", "exhausted", 3], ["correct", "accurate", 3], ["purchase", "buy", 3], ["reply", "respond", 3],
+  ["huge", "enormous", 3], ["sure", "certain", 3], ["error", "mistake", 3], ["purchase", "buy", 3], ["reply", "respond", 3],
   ["brave", "courageous", 3], ["famous", "well-known", 3], ["strange", "unusual", 3], ["often", "frequently", 3], ["hide", "conceal", 3]
 ];
 const VERB = { v2: 0, v3: 1 };
 /* near-synonym groups: used to keep correct-looking words out of the wrong balloons */
 const GROUPS = [["big", "large", "huge", "enormous"], ["small", "little"], ["happy", "glad"], ["begin", "start"], ["fast", "quick"], ["shut", "close"],
-  ["pretty", "beautiful"], ["sick", "ill"], ["kid", "child"], ["talk", "speak"], ["look", "see"], ["gift", "present"], ["end", "finish", "last"],
+  ["pretty", "beautiful"], ["sick", "ill"], ["kid", "child"], ["talk", "speak"], ["shop", "store"], ["look", "see", "watch"], ["gift", "present"], ["end", "finish", "last"],
   ["help", "assist"], ["smart", "clever"], ["angry", "mad"], ["scared", "afraid", "cowardly"], ["easy", "simple"], ["choose", "pick"], ["hard", "difficult"],
-  ["shout", "yell", "loud"], ["rich", "wealthy"], ["fix", "repair"], ["sad", "unhappy"], ["tired", "exhausted"], ["correct", "accurate", "true"],
+  ["shout", "yell", "loud"], ["rich", "wealthy"], ["fix", "repair"], ["sad", "unhappy"], ["tired", "exhausted", "sleepy"], ["sure", "certain"], ["error", "mistake"], ["correct", "accurate", "true", "right"],
   ["purchase", "buy"], ["reply", "respond", "answer"], ["brave", "courageous"], ["famous", "well-known"], ["strange", "unusual", "rare"],
   ["often", "frequently", "always"], ["hide", "conceal"], ["new", "modern"], ["old", "ancient"], ["quiet", "silent"], ["leave", "go"], ["slow", "late"],
   ["dirty", "dark"], ["light", "white"], ["no", "never"], ["poor", "cheap"], ["short", "little"], ["fast", "early"], ["lose", "defeat", "failure"], ["win", "victory", "success"]];
@@ -61,16 +63,17 @@ const okWord = (s) => !!s && s.length <= 14 && /^[A-Za-z][A-Za-z' -]*[A-Za-z]$/.
 /* ---------- pools (built once per age) ---------- */
 const CACHE = {};
 function vocab(age) {
+  age = EG.norm(age);   /* 1.3.16: "age" is now the shared grade key (a1 ... c1) */
   const k = "v" + age; if (CACHE[k]) return CACHE[k];
   const seen = new Set();
-  return (CACHE[k] = wordsForAge(age, WORDS).filter((w) => (!w.kind || w.kind === "vocab") && w.en && w.he && okWord(clean(w.en)))
+  return (CACHE[k] = wordsForGrade(age, WORDS, ["vocab"], 40).filter((w) => w.en && w.he && okWord(clean(w.en)))
     .map((w) => ({ en: lc(clean(w.en)), n: String(w.he).trim(), clue: w.clue ? String(w.clue).trim() : "", lvl: w.lvl || 1, w: w.w || 1 }))
     .filter((w) => !seen.has(norm(w.en)) && seen.add(norm(w.en))));
 }
 function gaps(age) {
+  age = EG.norm(age);
   const k = "g" + age; if (CACHE[k]) return CACHE[k];
-  let g = wordsForAge(age, WORDS).filter((w) => w.kind === "gap" && w.gap && w.gapAns);
-  if (!g.length) g = wordsForAge("vz", WORDS).filter((w) => w.kind === "gap" && w.gap && w.gapAns);
+  const g = wordsForGrade(age, WORDS, ["gap"], 12).filter((w) => w.gap && w.gapAns);
   const mila = g.map((w) => ({ text: w.gap.replace(/_{2,}/g, "___"), ans: w.gapAns, wrong: (w.gapOpts || []).filter((x) => x && norm(x) !== norm(w.gapAns)), lvl: w.lvl || 1, say: w.sentence || w.speak || "" }))
     .filter((q) => okWord(q.ans) && q.wrong.length && q.wrong.every(okWord));
   return (CACHE[k] = mila);
@@ -145,8 +148,11 @@ function padGap(ans, wrong, need, rnd, pool) {
 }
 
 /* A question for the host: { k, tx, te?, tc?, o: [options], a: answer index, say, item } */
-export function makeQuestion(mode, level, rnd, used) {
-  const C = QLV[level] || QLV.normal, n = C.n, V = byLv(vocab(C.age), C.lv[0], C.lv[1], 24), all = vocab(C.age);
+export function makeQuestion(mode, level, rnd, used, grade) {
+  /* 1.3.16: the words come from the shared grade; the difficulty level keeps options, kinds and the easy/hard slice */
+  const C0 = QLV[level] || QLV.normal, G = EG.of(grade || EG.get());
+  const C = Object.assign({}, C0, { age: G.k, wd: G.wd || C0.wd });
+  const n = C.n, V = byLv(vocab(C.age), C.lv[0], C.lv[1], 24), all = vocab(C.age);
   const fresh = (key) => !used.has(key);
   const pick = (arr, keyf) => { let c = arr.filter((x) => fresh(keyf(x))); if (!c.length) { for (const x of arr) used.delete(keyf(x)); c = arr; } const x = c[Math.floor(rnd() * c.length)]; used.add(keyf(x)); return x; };
   const finish = (q, ans, wrong) => { const o = shuffle([ans, ...wrong.slice(0, n - 1)], rnd); q.o = o; q.a = o.indexOf(ans); return q; };

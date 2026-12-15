@@ -6,6 +6,7 @@
    Native text (he/ar/ru) comes already swapped by englishia-lang.js. (c) 2026 Amir - Englishia */
 import { WORDS } from "../../mila-quest/js/data.js";
 import { wordsForAge } from "../../mila-quest/js/age.js";
+import { wordsForGrade } from "../../mila-quest/js/grade.js?v=1.0.0";
 
 /* six difficulty levels, same names and score multipliers as the other Englishia games */
 export const LEVELS = [
@@ -17,7 +18,9 @@ export const LEVELS = [
   { k: "master", he: "אלוף", mul: 4, choices: 5, shots: 20, drop: 1, rows: 3, colors: 6, hints: 1, lv: [3, 3], wd: [4, 5], v3: true, aimHelp: false, similar: true, timer: 20, color: "#8b5cf6" }
 ];
 export const levelOf = (k) => LEVELS.find((l) => l.k === k) || LEVELS[2];
-export const AGES = [{ k: "de", he: "ד׳–ה׳" }, { k: "vz", he: "ו׳–ז׳" }, { k: "ht", he: "ח׳–ט׳" }, { k: "y12", he: "י׳–י״ב" }];
+/* 1.1.12: the age row is now the shared grade row (רמה מומלצת, EnglishiaGrade); the field name "age" stays for saves and rooms */
+const EG = window.EnglishiaGrade;
+export const AGES = EG.GRADES.map((g) => ({ k: g.k, he: g.he, cefr: g.cefr }));
 export const TYPES = [
   { k: "gap", he: "השלמת משפט", ico: "missing", ex: "She ___ to school.", lead: "השלימו את המשפט" },
   { k: "question", he: "שאלות", ico: "question", ex: "What is the past tense of go?", lead: "ענו על השאלה" },
@@ -132,12 +135,11 @@ function third(v) {
 
 /* ---------- pools ---------- */
 function milaVocab(age) {
-  return wordsForAge(age, WORDS).filter((w) => (!w.kind || w.kind === "vocab") && w.en && w.he && okWord(clean(w.en)))
+  return wordsForGrade(EG.norm(age), WORDS, ["vocab"], 40).filter((w) => w.en && w.he && okWord(clean(w.en)))
     .map((w) => ({ en: lc(clean(w.en)), n: String(w.he).trim(), lvl: w.lvl || 1, w: w.w || 1 }));
 }
 function milaGaps(age) {
-  let g = wordsForAge(age, WORDS).filter((w) => w.kind === "gap" && w.gap && w.gapAns);
-  if (!g.length) g = wordsForAge("vz", WORDS).filter((w) => w.kind === "gap" && w.gap && w.gapAns && (w.lvl || 1) <= 2);
+  const g = wordsForGrade(EG.norm(age), WORDS, ["gap"], 12).filter((w) => w.gap && w.gapAns);
   return g.map((w) => applyGapFix({ text: w.gap, ans: w.gapAns, wrong: (w.gapOpts || []).filter((x) => x && norm(x) !== norm(w.gapAns)), lvl: w.lvl || 1, he: w._he || w.he, say: w.sentence || w.speak || "" }))
     .filter(Boolean).map(stripSoftDistractors)
     .filter((q) => okWord(q.ans) && q.wrong.every(okWord) && q.wrong.length);
@@ -259,7 +261,8 @@ export function buildPool(o, rnd) {
   const add = (p) => { if (!p) return; const k = promptKey(p); if (!k || seen.has(k)) return; seen.add(k); p.key = k; out.push(p); };
   if (type === "gap") {
     const mila = byLv(milaGaps(o.age), L.lv[0], L.lv[1], 8);
-    const wd = byLv(wdGaps(), L.wd[0], L.wd[1], 8, "wlv");
+    const wdw = (EG.of(o.age) || {}).wd || L.wd;   /* 1.1.12: Word Detective levels follow the grade */
+    const wd = byLv(wdGaps(), wdw[0], wdw[1], 8, "wlv");
     const all = mila.concat(wd);
     const sh = all.filter((g) => short({ ans: g.ans, wrong: g.wrong }));
     const list = sh.length ? sh.concat(all.filter((g) => !sh.includes(g))) : all;

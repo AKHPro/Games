@@ -86,13 +86,19 @@ function migrateDifficulty(diff, speed) {
   return "normal";
 }
 
-export const AGES = [
-  { key: "de", label: "ד׳–ה׳", blurb: "התוכן הנוכחי: מילים, אותיות ותמונות." },
-  { key: "vz", label: "ו׳–ז׳", blurb: "אוצר מילים ארוך יותר, משפטים קצרים, השלמת פערים, והווה פשוט בהתחלה." },
-  { key: "ht", label: "ח׳–ט׳", blurb: "הווה פשוט (do/does, he/she +s), הווה ממושך, עבר פשוט, there is/are, מילות יחס, והבנת הנקרא במשפטים." },
-  { key: "y12", label: "י׳–י״ב", blurb: "אוצר מילים וזמנים בסגנון בגרות: משפטים ארוכים יותר, מחברים, והבנת הנקרא." }
-];
-export const normAge = (v) => (AGES.some((a) => a.key === v) ? v : "de");
+/* 12.4.8: the age row is now the shared grade row (רמה מומלצת, EnglishiaGrade, the same choice in every Englishia game).
+   Keys a1 a1a2 a2 b1 b2 c1; old saves (de vz ht y12) are read through EnglishiaGrade.norm. */
+const GRADE_BLURB = {
+  a1: "מילים בסיסיות (A1), אותיות ותמונות. מתאים גם לכיתות חלשות ולחינוך המיוחד.",
+  a1a2: "מילים בסיסיות ומעט מילים ברמה A2, משפטים קצרים והשלמת פערים.",
+  a2: "רמה A2: זמנים פשוטים, משפטים והבנת הנקרא קצרה. מתאים לט׳ ול־3 יחידות.",
+  b1: "רמה B1: אוצר מילים וזמנים בסגנון בגרות של 4 יחידות.",
+  b2: "רמה B2: אוצר מילים ומשפטים בסגנון בגרות של 5 יחידות.",
+  c1: "אתגר (C1): מילים ומשפטים מתקדמים לתלמידים מצטיינים."
+};
+const EG = window.EnglishiaGrade;
+export const AGES = EG.GRADES.map((g) => ({ key: g.k, label: g.he + " · " + g.cefr, blurb: GRADE_BLURB[g.k] || "" }));
+export const normAge = (v) => EG.norm(v);
 
 export const GFX_OPTS = [
   { v: "auto", label: "אוטומטי" },

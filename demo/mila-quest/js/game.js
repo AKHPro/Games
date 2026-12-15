@@ -3,6 +3,7 @@ import { GLTFLoader } from "../assets/lib/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "../assets/lib/jsm/utils/SkeletonUtils.js";
 import { WORDS } from "./data.js";
 import { wordsForAge, speakText, spellTarget, questionOverride, validateAgeBanks } from "./age.js";
+import { wordsForGrade } from "./grade.js";
 import { KEY, NEED_CLEAN, PTS, HEROES, BOSSES, ST, WORLDS, ACH, INTRO, NSTAGES, BOSS_ST } from "./config.js";
 import { buildCourse, pathAt, pathFrame, worldOnPath, makeStoneTexture, makeDirtTexture, makeGrassTexture, makeValleyTexture, makeSmoothTree, makeMountains, makeMist, makeRibbonGeometry, makeSkirtGeometry, populateValley, scatterGroundDetails, plantCourseFlags, updateFlagWave, makeIsraelFlag } from "./worldkit.js";
 import { themeOf, THEME_LOOK, THEME_MOUNTAINS, buildThemeCourse, buildThemeAmbience, makeThemeDecor, makeThemedHazard, fxTime } from "./themes.js";
@@ -57,9 +58,11 @@ try {
 } catch (e) { S = def(); }
 S.stagesV = 2;
 S.settings = normSettings(S.settings);
+S.settings.age = window.EnglishiaGrade.get();   /* 12.4.8: one grade for every Englishia game */
 
 const GAME_ID = "mila-quest";
-const activeWords = () => wordsForAge(S.settings && S.settings.age, WORDS);
+/* 12.4.8: content by grade (grade.js). ד׳–ו׳ keeps words only, like the old ד׳–ה׳ bank. */
+const activeWords = () => { const g = window.EnglishiaGrade.norm(S.settings && S.settings.age); return wordsForGrade(g, WORDS, g === "a1" ? ["vocab"] : null, 80); };
 const refreshWordcount = () => { const n = activeWords().length; const el = $("wordcount"); if (el) el.textContent = n; };
 
 const progressFields = (s) => ({
@@ -74,7 +77,8 @@ const progressFields = (s) => ({
   runs: s.runs || 0,
   ach: Array.isArray(s.ach) ? s.ach.slice() : [],
   champ: s.champ || {},
-  age: (s.settings && s.settings.age) || "de"
+  /* cloud progress keeps the old age key so older game versions still read it */
+  age: ((window.EnglishiaGrade.of(s.settings && s.settings.age) || {}).age) || "de"
 });
 const keepDevice = (s) => ({
   muted: !!s.muted,
@@ -88,7 +92,7 @@ function applyProgressData(p) {
   const dev = keepDevice(S);
   S = Object.assign(def(), dev, p || {});
   S.settings = normSettings(dev.settings);
-  S.settings.age = normAge(p && p.age);
+  S.settings.age = window.EnglishiaGrade.get();
   S.free = dev.free;
   S.muted = dev.muted;
   S.stagesV = 2;
@@ -4305,15 +4309,15 @@ function renderSettings(msg) {
   const st = S.settings;
   const ex = (t) => `<p class="set-explain">${t}</p>`;
   const autoNow = st.gfx === "auto" ? `כרגע נבחרה: <b>${TIER_HE[tier()]}</b>${autoReason ? " · " + esc(autoReason) : ""}` : "";
-  const ageNow = st.age || "de";
+  const ageNow = window.EnglishiaGrade.norm(st.age);
   const ageInfo = AGES.find((a) => a.key === ageNow) || AGES[0];
   const D = DIFFS[st.difficulty] || DIFFS.normal;
   const pane = {
     game: `
-    <div class="set-sec" id="set-age"><h3>${UI_ICON.teacher} שכבת גיל</h3>
-      ${ex("התוכן משתנה לפי הגיל: בד׳–ה׳ מילים, אותיות ותמונות; בשכבות הגבוהות משפטים, זמנים והבנת הנקרא; בי׳–י״ב בסגנון בגרות.")}
+    <div class="set-sec" id="set-age"><h3>${UI_ICON.teacher} רמה מומלצת</h3>
+      ${ex("התוכן משתנה לפי הרמה (A1 עד C1, לפי תוכנית הלימודים באנגלית). אותה בחירה בכל משחקי Englishia.")}
       ${segRow("age", AGES.map((a) => ({ v: a.key, label: a.label })), ageNow)}
-      <p class="set-callout">${esc(ageInfo.blurb)}</p></div>
+      <p class="set-callout">${esc(ageInfo.blurb)}</p><p class="set-explain" style="font-size:12px;opacity:.7">${esc(window.EnglishiaGrade.credit)}</p></div>
     <div class="set-sec"><h3>${UI_ICON.target} רמת קושי</h3>
       ${ex("מהירות הריצה, מספר הלבבות, זמן לענות ומכפיל הניקוד.")}
       ${segRow("difficulty", Object.keys(DIFFS).map((k) => ({ v: k, label: DIFFS[k].label, mul: DIFFS[k].scoreMul })), st.difficulty)}
@@ -4353,6 +4357,7 @@ function applySettingChange(kind) {
   S.settings = normSettings(S.settings);
   save();
   if (kind === "gfx") { autoTier = null; if (S.settings.gfx === "auto") { S.autoTier = null; fpsMon.drops = 0; save(); } applyQuality(); if (appMode === "run" && run) applyStageLook(WORLDS[run.world - 1]); }
+  if (kind === "age") window.EnglishiaGrade.set(S.settings.age);
   if (kind === "types" || kind === "difficulty" || kind === "age") { if (appMode === "map") renderStages(); fillDevGrid(); refreshPlayNext(); refreshWordcount(); }
   if (kind === "flag") { applyQuality(); if (runFx) runFx.ambient(fxAllowed() && appMode === "run", (runFx.amb && runFx.amb.color) || 0xfff4c0, (runFx.amb && runFx.amb.kind) || "pollen"); }
   if (kind === "flag" && appMode === "run") $("btn-hint").classList.toggle("hidden", !(S.settings.hints && !(run && run.layout && run.layout.diff && run.layout.diff.hints === false)));

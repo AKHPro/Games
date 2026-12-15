@@ -21,7 +21,7 @@ import { check, pretty, disp, gloss, knownWord, GEN, LENS, findOrder, diagnose }
 import { buildLevel } from "./level.js?v=1.3.4";
 import { createGame, loadImages, img, PU, PU_KEYS, DUR, F, CHAR_COLORS, BUBBLE, BUBBLE_GOLD } from "./game.js?v=1.3.7";
 
-const VERSION = "1.3.15", GAME_ID = "sentence-sprint", MAX_PLAYERS = 30;
+const VERSION = "1.3.16", GAME_ID = "sentence-sprint", MAX_PLAYERS = 30;
 const DEMO = /\/demo\//.test(location.pathname);
 const HUB = DEMO ? "../" : "../../";
 const URLP = new URLSearchParams(location.search);
@@ -127,7 +127,7 @@ let QZ = null, QZP = null;
 function ensureQuiz() {
   if (QZ) return Promise.resolve(QZ);
   if (!QZP) QZP = new Promise((res) => { if (window.WD) return res(); const sc = document.createElement("script"); sc.src = "../word-detective/js/data.js"; sc.onload = sc.onerror = () => res(); document.head.appendChild(sc); })
-    .then(() => import("./quiz.js?v=1.3.4")).then((m) => (QZ = m)).catch((e) => { QZP = null; throw e; });
+    .then(() => import("./quiz.js?v=1.3.16")).then((m) => (QZ = m)).catch((e) => { QZP = null; throw e; });
   return QZP;
 }
 /* points: clearly progressive by length (2 words = 4, each extra word worth more), times level, combo and golden word */
@@ -141,6 +141,12 @@ if (!TIMES.some((t) => t.k === PREF.tm)) PREF.tm = 0;
 if (!DENS.some((t) => t.k === PREF.dens)) PREF.dens = "n";
 PREF.gold = PREF.gold !== false;
 if (!LEVELS.some((l) => l.k === PREF.level)) PREF.level = "normal";
+/* 1.3.16: shared grade (רמה מומלצת). The sentence mode builds A1–A2 sentences only, so from B1 up the game
+   starts in Balloons (once per new grade; the teacher can still pick Sentences). */
+const EGR = window.EnglishiaGrade;
+const HIGH_GRADE = (g) => ["b1", "b2", "c1"].includes(EGR.norm(g));
+PREF.grade = EGR.get();
+if (LS.get("ss-grade-applied", "") !== PREF.grade) { if (HIGH_GRADE(PREF.grade) && (PREF.md || "b") === "b") PREF.md = "q"; LS.set("ss-grade-applied", PREF.grade); }
 if (!TRACKS.some((l) => l.k === PREF.len)) PREF.len = "medium";
 if (!WLS.some((l) => l.k === PREF.wl)) PREF.wl = "m";
 const GFX_CYCLE = ["auto", "high", "low"];
@@ -623,7 +629,7 @@ function projQ(p) { if (H && (H.mode === "present" || H.presenter) && PROJ) PROJ
 function hostNextQ(p, ax) {
   if (!QZ || !H || H.ph !== "race" || (H.set.md || "b") === "b") return;
   if (p.fin) { p.q = null; toPlayer(p, { t: "q", r: H.race, q: 0 }); projQ(p); return; }
-  const q = QZ.makeQuestion(H.set.md, H.set.level, H.rnd || Math.random, p.used);
+  const q = QZ.makeQuestion(H.set.md, H.set.level, H.rnd || Math.random, p.used, H.set.grade);
   const n = H.set.dens === "f" ? 3 : q.o.length;                 // "few": 1 right + 2 wrong balloons
   while (q.o.length > n) { let j; do j = Math.floor(Math.random() * q.o.length); while (j === q.a); q.o.splice(j, 1); if (j < q.a) q.a--; }
   q.id = ++H.qid; q.x = Math.round(Math.max(H.L.start + 300, Math.min(ax, H.L.finish - 160)));
@@ -783,7 +789,7 @@ function hostTick() {
     if (t >= H.endAt) hostEnd();
   }
 }
-const setMsg = () => ({ md: H.set.md || "b", l: H.set.level, len: H.set.len, wl: H.set.wl, pu: H.set.pu ? 1 : 0, tm: H.set.tm | 0, dn: H.set.dens === "f" ? "f" : "n", gd: H.set.gold ? 1 : 0, sk: H.set.sk === false ? 0 : 1 });
+const setMsg = () => ({ md: H.set.md || "b", l: H.set.level, len: H.set.len, wl: H.set.wl, pu: H.set.pu ? 1 : 0, tm: H.set.tm | 0, dn: H.set.dens === "f" ? "f" : "n", gd: H.set.gold ? 1 : 0, sk: H.set.sk === false ? 0 : 1, g: EGR.norm(H.set.grade) });
 const levelSet = (s) => ({ md: s.md || "b", level: s.l, len: s.len, wl: s.wl, dens: s.dn || "n", gold: s.gd !== 0 });
 function hostStart() {
   if (!H || H.ph !== "lobby") return;
@@ -832,7 +838,10 @@ function settingsHTML(d, compact) {
   const md = s.md || "b", qm = md !== "b";
   const mds = MODES.map((m) => `<button class="chip mode ${md === m.k ? "on " + m.col : ""}" data-md="${m.k}" aria-pressed="${md === m.k}" ${dis}>${ico(m.ico, 17, 2.6)}<span>${m.he}</span></button>`).join("");
   const lbl = (icon, t) => `<div class="set-lbl">${ico(icon, 16, 2.6)}<span>${t}</span></div>`;
-  return `${lbl("layers", "מצב משחק")}<div class="chips c3 modes">${mds}</div>
+  const gr = EGR.GRADES.map((g) => `<button class="chip ${EGR.norm(s.g) === g.k ? "on blue" : ""}" data-gr="${g.k}" aria-pressed="${EGR.norm(s.g) === g.k}" ${dis}><span>${g.he}</span><small class="en">${g.cefr}</small></button>`).join("");
+  const sentNote = !qm && HIGH_GRADE(s.g) ? `<div class="set-note">משפטים בנויים ממילים ברמה A1–A2. לרמה הזו מומלץ: בלונים או תרגום.</div>` : "";
+  return `${lbl("layers", "מצב משחק")}<div class="chips c3 modes">${mds}</div>${sentNote}
+    ${lbl("book", "רמה מומלצת")}<div class="chips grades">${gr}</div>
     ${lbl("gauge", "רמת קושי")}<div class="chips lvls">${lv}</div>
     ${lbl("flag-fin", "אורך המסלול")}<div class="chips">${tr}</div>
     ${qm ? "" : `${lbl("puzzle", "מילים במשפט")}<div class="chips">${wl}</div>`}
@@ -851,6 +860,7 @@ function wireSettings() {
 }
 function wireExtra(root, upd) {
   $$("[data-md]", root).forEach((b) => (b.onclick = () => { H.set.md = b.dataset.md; SFX.tap(); if (H.set.md !== "b") ensureQuiz().catch(() => {}); upd(); }));
+  $$("[data-gr]", root).forEach((b) => (b.onclick = () => { H.set.grade = EGR.set(b.dataset.gr); PREF.grade = H.set.grade; LS.set("ss-grade-applied", H.set.grade); if (HIGH_GRADE(H.set.grade) && (H.set.md || "b") === "b") { H.set.md = "q"; ensureQuiz().catch(() => {}); } SFX.tap(); upd(); }));
   $$("[data-tm]", root).forEach((b) => (b.onclick = () => { H.set.tm = +b.dataset.tm; SFX.tap(); upd(); }));
   $$("[data-dn]", root).forEach((b) => (b.onclick = () => { H.set.dens = b.dataset.dn; SFX.tap(); upd(); }));
   const g = $("#tGd", root); if (g) g.onclick = () => { H.set.gold = !H.set.gold; SFX.tap(); upd(); };
@@ -860,7 +870,7 @@ function wireExtra(root, upd) {
 function setSummary(s) {
   const lvl = levelOf(s.l), tr = TRACKS.find((t) => t.k === s.len) || TRACKS[1], wl = WLS.find((t) => t.k === s.wl) || WLS[1], tm = TIMES.find((t) => t.k === (s.tm | 0)) || TIMES[0];
   const md = modeOf(s.md), qm = md.k !== "b";
-  return `<span class="chip on ${md.col}">${ico(md.ico, 15, 2.6)}<span>${md.he}</span></span><span class="chip on blue">${bars(LEVELS.indexOf(lvl) + 1, true)}<span>${lvl.he}</span></span><span class="chip">${ico("flag-fin", 15, 2.4)}<span>${tr.he}</span></span>
+  return `<span class="chip on ${md.col}">${ico(md.ico, 15, 2.6)}<span>${md.he}</span></span>${s.g ? `<span class="chip on purple"><span>${EGR.label(s.g)}</span></span>` : ""}<span class="chip on blue">${bars(LEVELS.indexOf(lvl) + 1, true)}<span>${lvl.he}</span></span><span class="chip">${ico("flag-fin", 15, 2.4)}<span>${tr.he}</span></span>
     ${qm ? "" : `<span class="chip">${ico("puzzle", 15, 2.6)}<span class="en">${wl.he}</span></span>`}<span class="chip">${ico("clock", 15, 2.6)}<span>${tm.he}</span></span>
     <span class="chip">${ico("layers", 15, 2.6)}<span>${qm ? ((s.dn || "n") === "f" ? "3 בלונים" : "3–4 בלונים") : (s.dn || "n") === "f" ? "מעט מילים" : "מילים: רגיל"}</span></span>
     <span class="chip">${ico("zap", 15, 2.6)}<span>${s.pu ? "כוחות" : "בלי כוחות"}</span></span><span class="chip ${s.gd !== 0 ? "gold" : ""}">${ico("star", 15, 2.6)}<span>${s.gd !== 0 ? "זהובים" : "בלי זהובים"}</span></span>${qm && s.sk === 0 ? `<span class="chip">${ico("skip-forward", 15, 2.6)}<span>בלי דילוג</span></span>` : ""}`;

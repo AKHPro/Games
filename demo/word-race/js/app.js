@@ -2,9 +2,9 @@
    Host-authoritative room over the Word Detective transport (net.js). Screens follow the Imagina mockups.
    1.0.7: keep the room code and the name if a resize redraws the join / name screen (keyboard dismiss); Join still works if that redraw replaces the button.
    © 2026 Amir · Englishia · All rights reserved */
-import { LEVELS, levelOf, AGES, QTYPES, buildRace, publicQ, localize } from "./questions.js";
+import { LEVELS, levelOf, AGES, QTYPES, buildRace, publicQ, localize } from "./questions.js?v=1.0.19";
 
-const VERSION = "1.0.18", GAME_ID = "word-race", MAX_PLAYERS = 30;
+const VERSION = "1.0.19", GAME_ID = "word-race", MAX_PLAYERS = 30;
 (function(){ if (document.getElementById("eng-exit-style")) return; const s=document.createElement("style"); s.id="eng-exit-style"; s.textContent=".iconbtn.exitbtn,.exitbtn{display:inline-flex;align-items:center;gap:8px;width:auto;padding:0 14px;min-width:48px;font-weight:800;white-space:nowrap}"; document.head.appendChild(s); })();
 const DEMO = /\/demo\//.test(location.pathname);
 /* absolute (from this script's own URL) so the address bar can show /word-race/ without moving the Englishia link */
@@ -157,13 +157,15 @@ class Track {
 
 /* ---------- settings / prefs ---------- */
 const PREF = Object.assign({ level: "normal", age: "vz", types: QTYPES.filter((t) => t.on).map((t) => t.k), n: 15, time: 20, skip: true }, LS.get("wr-settings", {}));
+/* 1.0.19: one grade for every Englishia game (EnglishiaGrade); the shared choice wins over this game's old age */
+PREF.age = window.EnglishiaGrade.get();
 if (typeof PREF.skip !== "boolean") PREF.skip = true;
 if (!LEVELS.some((l) => l.k === PREF.level)) PREF.level = "normal";
 if (!Array.isArray(PREF.types) || !PREF.types.length) PREF.types = QTYPES.filter((t) => t.on).map((t) => t.k);
 const gfxPref = LS.get("wr-gfx", null);
 let LOW = URLP.get("gfx") === "low" ? true : gfxPref === "low" ? true : gfxPref === "normal" ? false : (navigator.hardwareConcurrency || 4) <= 2;
 let MUTE = !!LS.get("wr-mute", false);
-const ageLabel = (k) => (AGES.find((a) => a.k === k) || AGES[1]).he;
+const ageLabel = (k) => window.EnglishiaGrade.label(k);
 const setSummary = (s) => `<span>${levelOf(s.level).he}</span> · <span>${ageLabel(s.age)}</span> · <span>${s.n} שאלות</span>${s.time ? ` · <span>${s.time} שניות</span>` : ""}`;
 let CID = LS.get("wr-cid", "");
 if (!/^[a-z0-9]{12}$/.test(CID)) { CID = (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) + "000000000000").replace(/[^a-z0-9]/g, "").slice(0, 12); LS.set("wr-cid", CID); }
@@ -326,7 +328,7 @@ function settingsScreen(mode, edit) {
   if (edit && H) H.editing = true;
   show("settings", () => {
     const lv = LEVELS.map((l, i) => { const on = S.level === l.k; return `<button class="chip lvl ${on ? "on" : ""} ${on && i === 2 ? "dark-text" : ""}" style="--c:${l.color}" data-lv="${l.k}" aria-pressed="${on}">${bars(i + 1, on ? (i === 2 ? "#2b2140" : "#fff") : l.color)}${l.he}</button>`; }).join("");
-    const ages = AGES.map((a) => `<button class="chip age ${S.age === a.k ? "on" : ""}" style="--c:#2f5fbf" data-age="${a.k}" aria-pressed="${S.age === a.k}">${a.he}</button>`).join("");
+    const ages = AGES.map((a) => `<button class="chip age ${S.age === a.k ? "on" : ""}" style="--c:${a.color}" data-age="${a.k}" aria-pressed="${S.age === a.k}">${a.he}<small>${a.cefr}</small></button>`).join("");
     const qt = QTYPES.map((t) => { const on = S.types.includes(t.k); return `<button class="chip qt ${on ? "on" : "off"}" style="--c:${t.color}" data-qt="${t.k}" aria-pressed="${on}"><span class="ck">${ico("check", 15, 3.4)}</span>${ico(t.ico, 24, 2.4, on ? "#fff" : t.color)}${t.he}</button>`; }).join("");
     const seg = (opts, sel, unit, key) => opts.map((o) => `<button class="seg ${o === sel ? "on" : ""}" data-${key}="${o}" aria-pressed="${o === sel}"><b class="fred">${o}</b><span>${unit}</span></button>`).join("");
     const L = levelOf(S.level);
@@ -336,7 +338,7 @@ function settingsScreen(mode, edit) {
         ${MOBILE ? "" : `<span class="hud" style="font-size:19px">${mode === "present" ? ico("projector", 22, 2.6, "#ff4f8b") + "<span>מצב הצגה</span>" : ico("globe", 22, 2.6, "#2f7bff") + "<span>חדר אונליין</span>"}</span>`}</div>${MOBILE ? "" : logo(40, 6, 4)}</div>
       <div class="set-grid"><div class="set-col">
         <div class="card pane"><h3><span class="hi" style="background:#ff9a1f">${ico("gauge", 24, 2.8, "#fff")}</span>רמת קושי</h3><div class="chips lv">${lv}</div><div class="lvdesc">${desc}</div></div>
-        <div class="card pane"><h3><span class="hi" style="background:#2f5fbf">${ico("cap", 24, 2.6, "#fff")}</span>שכבת גיל</h3><div class="chips">${ages}</div></div>
+        <div class="card pane"><h3><span class="hi" style="background:#2f5fbf">${ico("cap", 24, 2.6, "#fff")}</span>רמה מומלצת</h3><div class="chips">${ages}</div><div class="gradecredit">${window.EnglishiaGrade.credit}</div></div>
         <div class="card pane" style="display:flex;gap:26px;flex-wrap:wrap">
           <div><h3><span class="hi" style="background:#22b573">${ico("flag", 22, 2.8, "#fff")}</span>אורך המירוץ</h3><div class="segs">${seg([10, 15, 20], S.n, "שאלות", "n")}</div></div>
           <div><h3><span class="hi" style="background:#ff4f8b">${ico("timer", 24, 2.8, "#fff")}</span>זמן לשאלה</h3><div class="segs">${seg([10, 15, 20, 30], S.time, "שניות", "tm")}</div></div>
@@ -351,7 +353,7 @@ function settingsScreen(mode, edit) {
     </section>`;
     $("#bBack").onclick = () => { if (edit && H) { H.editing = false; lobbyScreen(); } else homeScreen(); };
     $$("[data-lv]").forEach((b) => (b.onclick = () => { S.level = b.dataset.lv; SFX.tap(); VIEW.render(); }));
-    $$("[data-age]").forEach((b) => (b.onclick = () => { S.age = b.dataset.age; SFX.tap(); VIEW.render(); }));
+    $$("[data-age]").forEach((b) => (b.onclick = () => { S.age = b.dataset.age; window.EnglishiaGrade.set(S.age); SFX.tap(); VIEW.render(); }));
     $$("[data-n]").forEach((b) => (b.onclick = () => { S.n = +b.dataset.n; SFX.tap(); VIEW.render(); }));
     $$("[data-tm]").forEach((b) => (b.onclick = () => { S.time = +b.dataset.tm; SFX.tap(); VIEW.render(); }));
     $$("[data-sk]").forEach((b) => (b.onclick = () => { S.skip = b.dataset.sk === "1"; SFX.tap(); VIEW.render(); }));

@@ -295,3 +295,8 @@ a.gbtn:active,button.gbtn:active{transform:translateY(4px);box-shadow:0 2px 0 rg
 .d .rcol .card{padding-top:18px;padding-bottom:18px}
 .d .lvrow .lvchip,.d .lvrow .stg{white-space:nowrap}
 .d .lvrow .lvchip{font-size:min(1em,26px)}
+
+/* 1.1.12 grade row */
+.agebtn small{font:700 15px var(--ui);opacity:.75;margin-inline-start:6px;direction:ltr}
+.gradecredit{font:600 13px var(--ui);opacity:.6;margin-top:8px;line-height:1.35}
+.m .gradecredit{font-size:11px}

@@ -442,3 +442,10 @@ svg.i{width:1em;height:1em;flex:none}
 body.endbar-on #boardWrap,body.endbar-on #specWrap{padding-bottom:120px}
 body:has(#ov.on) .endbar{display:none}
 @media (max-width:560px){.endbar{gap:6px;padding:8px 12px;font-size:16px}.endbar .btn{font-size:15px;padding:.4em .9em}}
+/* 1.1.3: recommended level (grade) row */
+.opts.grades{display:grid;grid-template-columns:repeat(6,1fr);gap:clamp(8px,1vw,16px)}
+.opts.grades .opt{padding:.5em .3em}
+.opts.grades .opt b{font-size:clamp(16px,1.4vw,28px)}
+.opts.grades .opt small{font-size:clamp(13px,1.1vw,22px);font-weight:700}
+.gcredit{margin:.5em 0 0;font-size:clamp(11px,.85vw,15px);color:var(--muted);line-height:1.3}
+@media (max-width:1100px){.opts.grades{grid-template-columns:repeat(3,1fr)}}

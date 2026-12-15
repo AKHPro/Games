@@ -249,6 +249,23 @@ var LV_HE = { 1: "מתחילים", 2: "קלה", 3: "בסיסית", 4: "בינו�
 function level() { var v = +LS.get("wd-level", 4); return (v >= 1 && v <= 5) ? v : 4; }
 function setLevel(v) { LS.set("wd-level", v); $$("#levels .chip").forEach(function (c) { c.classList.toggle("on", +c.dataset.lv === v); }); }
 $$("#levels .chip").forEach(function (c) { c.onclick = function () { setLevel(+c.dataset.lv); }; });
+/* v1.6.6: the shared grade (רמה מומלצת, EnglishiaGrade, the same choice in every Englishia game) sets the default level.
+   A new grade (chosen here or in another game) moves the level once; the teacher can still change the level by hand. */
+var GRADE_WD = { a1: 1, a1a2: 2, a2: 3, b1: 4, b2: 5, c1: 5 };
+function applyGrade(force) {
+  var EG = window.EnglishiaGrade; if (!EG) return;
+  var g = EG.get();
+  if (force || LS.get("wd-grade-applied", "") !== g) { setLevel(GRADE_WD[g] || 4); LS.set("wd-grade-applied", g); }
+}
+function renderGrades() {
+  var EG = window.EnglishiaGrade, box = $("#grades"); if (!EG || !box) return;
+  var cur = EG.get();
+  box.innerHTML = '<span class="lbl">רמה מומלצת:</span>' + EG.GRADES.map(function (g) {
+    return '<button class="chip' + (g.k === cur ? " on" : "") + '" data-gr="' + g.k + '">' + g.he + ' <small dir="ltr">' + g.cefr + "</small></button>";
+  }).join("");
+  $$("#grades .chip").forEach(function (c) { c.onclick = function () { EG.set(c.dataset.gr); applyGrade(true); renderGrades(); }; });
+}
+applyGrade(false); renderGrades();
 /* v1.3: each level is really different (before: level only capped the pool, so level 5 still mixed in all the easy items).
    pool: which item levels are used · opts: max answer options · type: "mc" turns typing items into multiple choice,
    "letter" shows the first letter, "type" turns multiple choice into typing · hint: hint button · secs: time per question (0 = none)
