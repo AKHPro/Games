@@ -1,7 +1,7 @@
 /* Memory Game (זיכרון באנגלית) 1.1.3 - Englishia demo. 1.1.3: "רמה מומלצת" (grade, shared with all games) picks the words by CEFR level; קל/בינוני/קשה stays the number of pairs. 1.0.3: phone portrait layout. 1.1.0: solo with points, friends room, board + phones, spectator (relay v2). Pairs of cards: word + Hebrew meaning, synonyms, opposites, definitions. */
 (function () {
 "use strict";
-var VERSION = "1.1.4";
+var VERSION = "1.1.5";
 var COLORS = ["#EF4E5E", "#3B7DEB", "#1FAE74", "#F08A24", "#8B5CF6", "#14B8C9", "#E5487D", "#8A6A3B"];
 var MAXP = Infinity; /* no fixed player limit (1.0.1) */
 /* Card numbers on the backs (presentation on the board). Future phone modes set this to false. */
@@ -520,20 +520,23 @@ function openPlayers() {
 function layout() {
   var wrap = $("#boardWrap"), n = S.cards.length; if (!wrap || !n || !wrap.clientWidth) return;
   var W = wrap.clientWidth - 16, H = wrap.clientHeight - 16, gap = Math.max(8, Math.min(20, Math.round(Math.min(W, H) * 0.026)));
-  /* Balanced, full grids (no partial row). Landscape screens: easy 4x3, medium 4x4, hard 6x4. Portrait screens: easy 3x4, medium 4x4, hard 4x6. */
-  var PREF = { 12: { land: [4, 3], port: [3, 4] }, 16: { land: [4, 4], port: [4, 4] }, 20: { land: [5, 4], port: [4, 5] }, 24: { land: [6, 4], port: [4, 6] } };
-  /* 1.0.3: orientation comes from the screen, not from the space left under the top bar (on a phone that space can be wider than tall).
-     Landscape screens keep the wide v2 cards; portrait phones get a portrait grid with taller cards that fill the height
-     (between square and 0.52 width:height, so nothing is stretched past that). */
+  /* Balanced, full grids (no partial row). 1.1.5 (Amir): the SAME grid on every screen, phone or desktop, portrait or landscape:
+     easy 4x3, medium 4x4, hard 6x4 (was: portrait phones flipped to easy 3x4, hard 4x6). */
+  var PREF = { 12: [4, 3], 16: [4, 4], 20: [5, 4], 24: [6, 4] };
+  /* Orientation still decides the card shape: landscape screens keep the wide v2 cards; portrait phones keep taller cards that fill the height
+     (between square and 0.52 width:height). 1.1.5: on narrow portrait phones 6 columns make narrow cards, so they may get taller (down to 0.42)
+     to keep words and definitions readable, never taller than the space allows. */
   var portrait = window.innerHeight > window.innerWidth * 1.05; S.port = portrait;
   var AR = portrait ? null : 1.58;   /* v2 cards are wide (about 287x181 at 1920x1080) */
+  var narrowPort = portrait && window.innerWidth <= 760;
+  if (portrait && window.innerWidth <= 760 && n >= 24) gap = 5;   /* 1.1.5: 6 columns on a narrow phone need a little more width per card */
   function fit(cols, rows) {
     var w = (W - gap * (cols - 1)) / cols, h = (H - gap * (rows - 1)) / rows;
     if (AR) { if (w / h > AR) w = h * AR; else h = w / AR; }
-    else { if (w / h > 1) w = h; else if (w / h < 0.52) h = w / 0.52; }
+    else { var minR = narrowPort && cols >= 6 ? 0.42 : 0.52; if (w / h > 1) w = h; else if (w / h < minR) h = w / minR; }
     return { w: Math.floor(w), h: Math.floor(h) };
   }
-  var best = null, pref = PREF[n] && PREF[n][portrait ? "port" : "land"], c;
+  var best = null, pref = PREF[n], c;
   if (pref && pref[0] * pref[1] === n) { c = fit(pref[0], pref[1]); if (c.h >= 28) best = { cols: pref[0], rows: pref[1], w: c.w, h: c.h }; }
   if (!best) {
     for (var cols = 2; cols <= 8; cols++) {
@@ -558,7 +561,18 @@ function fitCard(card) {
     var el = card.el; if (!el || !S.cardW) return; el.style.width = S.cardW + "px"; el.style.height = S.cardH + "px";
     var txt = card.text || "?", L = txt.length, cw = S.cardW, ch = S.cardH, area = cw * ch * 0.62, mw = Math.max.apply(null, txt.split(/\s+/).map(function (x) { return x.length; }));
     var fs = Math.min(ch * 0.34, cw * 0.2, Math.sqrt(area / (L * 0.6 * 1.15)), cw * 0.84 / (mw * (card.lang === 'he' ? 0.6 : 0.56)), 60 * Math.max(1, Math.min(cw / 287, 1.3)));
-    el.querySelector(".front").style.fontSize = Math.max(10, Math.floor(fs)) + "px";
+    var fEl = el.querySelector(".front"); fEl.style.fontSize = Math.max(10, Math.floor(fs)) + "px";
+    /* 1.1.5: narrow cards (6 columns on a portrait phone): a long single word (e.g. "accommodation") must stay inside the card.
+       Shrink the font until the longest word fits (never below 7px) and keep multi-line text clear of the type tag at the bottom. */
+    var wEl = fEl.querySelector(".word");
+    if (wEl) wEl.lang = card.lang === "he" ? "he" : "en";
+    if (wEl && S.port && cw <= 120) {
+      var avail = wEl.clientWidth - 2, size = parseFloat(fEl.style.fontSize), guard = 0;
+      while (size > 7 && wEl.scrollWidth > avail && guard++ < 12) { size -= 0.5; fEl.style.fontSize = size + "px"; }
+      var tagEl = fEl.querySelector(".tag");
+      guard = 0;
+      while (tagEl && size > 7 && wEl.getBoundingClientRect().bottom > tagEl.getBoundingClientRect().top - 1 && guard++ < 12) { size -= 0.5; fEl.style.fontSize = size + "px"; }
+    }
     el.style.setProperty("--u", (S.port && ch > cw ? Math.min(cw / 200, ch / 260) : Math.min(cw / 287, ch / 181)).toFixed(3));
   }
 }
