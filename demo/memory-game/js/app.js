@@ -1,7 +1,7 @@
 /* Memory Game (זיכרון באנגלית) 1.1.3 - Englishia demo. 1.1.3: "רמה מומלצת" (grade, shared with all games) picks the words by CEFR level; קל/בינוני/קשה stays the number of pairs. 1.0.3: phone portrait layout. 1.1.0: solo with points, friends room, board + phones, spectator (relay v2). Pairs of cards: word + Hebrew meaning, synonyms, opposites, definitions. */
 (function () {
 "use strict";
-var VERSION = "1.1.5";
+var VERSION = "1.1.6";
 var COLORS = ["#EF4E5E", "#3B7DEB", "#1FAE74", "#F08A24", "#8B5CF6", "#14B8C9", "#E5487D", "#8A6A3B"];
 var MAXP = Infinity; /* no fixed player limit (1.0.1) */
 /* Card numbers on the backs (presentation on the board). Future phone modes set this to false. */
@@ -526,18 +526,20 @@ function layout() {
   /* Orientation still decides the card shape: landscape screens keep the wide v2 cards; portrait phones keep taller cards that fill the height
      (between square and 0.52 width:height). 1.1.5: on narrow portrait phones 6 columns make narrow cards, so they may get taller (down to 0.42)
      to keep words and definitions readable, never taller than the space allows. */
-  var portrait = window.innerHeight > window.innerWidth * 1.05; S.port = portrait;
+  var portrait = window.innerHeight > window.innerWidth * 1.05; S.port = portrait; S.shortLand = window.innerWidth > window.innerHeight && window.innerHeight <= 500;
   var AR = portrait ? null : 1.58;   /* v2 cards are wide (about 287x181 at 1920x1080) */
   var narrowPort = portrait && window.innerWidth <= 760;
   if (portrait && window.innerWidth <= 760 && n >= 24) gap = 5;   /* 1.1.5: 6 columns on a narrow phone need a little more width per card */
   function fit(cols, rows) {
     var w = (W - gap * (cols - 1)) / cols, h = (H - gap * (rows - 1)) / rows;
     if (AR) { if (w / h > AR) w = h * AR; else h = w / AR; }
-    else { var minR = narrowPort && cols >= 6 ? 0.42 : 0.52; if (w / h > 1) w = h; else if (w / h < minR) h = w / minR; }
+    else if (narrowPort) { if (h > w * 1.08) h = w * 1.08; if (w > h * 1.15) w = h * 1.15; }   /* 1.1.6 (Amir): portrait phones get balanced, near-square cards like desktop, not tall strips */
+    else { if (w / h > 1) w = h; else if (w / h < 0.52) h = w / 0.52; }
     return { w: Math.floor(w), h: Math.floor(h) };
   }
   var best = null, pref = PREF[n], c;
-  if (pref && pref[0] * pref[1] === n) { c = fit(pref[0], pref[1]); if (c.h >= 28) best = { cols: pref[0], rows: pref[1], w: c.w, h: c.h }; }
+  /* 1.1.6: the chosen grid is never replaced by another shape (short landscape phones used to fall back to 8x3 / 4x6). */
+  if (pref && pref[0] * pref[1] === n) { c = fit(pref[0], pref[1]); best = { cols: pref[0], rows: pref[1], w: c.w, h: c.h }; }
   if (!best) {
     for (var cols = 2; cols <= 8; cols++) {
       if (n % cols !== 0) continue;
@@ -572,6 +574,18 @@ function fitCard(card) {
       var tagEl = fEl.querySelector(".tag");
       guard = 0;
       while (tagEl && size > 7 && wEl.getBoundingClientRect().bottom > tagEl.getBoundingClientRect().top - 1 && guard++ < 12) { size -= 0.5; fEl.style.fontSize = size + "px"; }
+    }
+    /* 1.1.6: short landscape phones: low cards, keep the text / picture clear of the type tag at the bottom. */
+    if (S.shortLand) {
+      var tg = fEl.querySelector(".tag"), ct = wEl || fEl.querySelector(".pimg");
+      if (tg && ct) {
+        var sz = parseFloat(getComputedStyle(fEl).fontSize), g2 = 0;
+        if (!wEl) fEl.style.setProperty("--picmax", "100%");
+        while (g2++ < 14 && ct.getBoundingClientRect().bottom > tg.getBoundingClientRect().top - 1) {
+          if (wEl) { if (sz <= 7) break; sz -= 0.5; fEl.style.fontSize = sz + "px"; }
+          else { var pm = parseFloat(fEl.style.getPropertyValue("--picmax") || "100"); if (pm <= 55) break; fEl.style.setProperty("--picmax", (pm - 5) + "%"); fEl.querySelector(".pimg").style.maxHeight = (pm - 5) + "%"; }
+        }
+      }
     }
     el.style.setProperty("--u", (S.port && ch > cw ? Math.min(cw / 200, ch / 260) : Math.min(cw / 287, ch / 181)).toFixed(3));
   }
