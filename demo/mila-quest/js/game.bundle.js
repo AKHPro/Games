@@ -41127,6 +41127,35 @@ void main(){ vec2 p=vUv-0.5; float d=length(p)*2.0; float a=atan(p.y,p.x);
   var $ = (id) => document.getElementById(id);
   var MP = (p) => "./assets/models/" + p;
   var shuffle = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((x) => x[1]);
+  var ONLINE = { on: false, seed: 0, ignoreKnown: false, snap: null };
+  function mqRng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = a + 1831565813 >>> 0;
+      let t = a;
+      t = Math.imul(t ^ t >>> 15, t | 1);
+      t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function mqHash(str) {
+    let h = 2166136261;
+    str = String(str);
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+  function mqSeeded(seed, fn) {
+    const prev = Math.random;
+    Math.random = mqRng(seed);
+    try {
+      return fn();
+    } finally {
+      Math.random = prev;
+    }
+  }
   var esc3 = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   var def = () => ({ stagesV: 2, prog: {}, hero: 0, coins: 0, stars: 0, notebook: {}, known: {}, best: 0, runs: 0, ach: [], free: false, muted: false, quality: "high", settings: DEFAULT_SETTINGS(), autoTier: null });
   var S2;
@@ -41197,6 +41226,7 @@ void main(){ vec2 p=vUv-0.5; float d=length(p)*2.0; float a=atan(p.y,p.x);
     if (p) applyProgressData(p);
   }
   var save = () => {
+    if (ONLINE.on) return;
     try {
       localStorage.setItem(KEY, JSON.stringify(S2));
     } catch (e) {
@@ -43036,6 +43066,13 @@ void main(){ vec2 p=vUv-0.5; float d=length(p)*2.0; float a=atan(p.y,p.x);
     return L2;
   }
   function pickWords(wid, st, lost, n = 8, mix = [1, 0, 0], filter = null) {
+    if (ONLINE.on && ONLINE.seed) {
+      ONLINE.pickN = (ONLINE.pickN || 0) + 1;
+      return mqSeeded(mqHash(ONLINE.seed + "|pick|" + ONLINE.pickN), () => pickWordsInner(wid, st, lost, n, mix, filter));
+    }
+    return pickWordsInner(wid, st, lost, n, mix, filter);
+  }
+  function pickWordsInner(wid, st, lost, n = 8, mix = [1, 0, 0], filter = null) {
     if (lost) {
       const hard = shuffle(nbs().filter((x) => !x.n.learned).map((x) => x.w));
       return hard.slice(0, Math.min(10, Math.max(hard.length, 0)));
@@ -43045,7 +43082,7 @@ void main(){ vec2 p=vUv-0.5; float d=length(p)*2.0; float a=atan(p.y,p.x);
       const f = arr.filter(filter);
       if (f.length >= n) arr = f;
     }
-    const fresh = (w) => !(S2.known && S2.known[w.en]);
+    const fresh = (w) => ONLINE.ignoreKnown || !(S2.known && S2.known[w.en]);
     const buckets = [1, 2, 3].map((l) => {
       const b = arr.filter((w) => (w.lvl || 1) === l);
       return shuffle(b.filter(fresh)).concat(shuffle(b.filter((w) => !fresh(w))));
@@ -43281,6 +43318,17 @@ void main(){ vec2 p=vUv-0.5; float d=length(p)*2.0; float a=atan(p.y,p.x);
   }
   function setupQuestion() {
     if (!run || run.i >= run.queue.length) return;
+    if (ONLINE.on) {
+      const w0 = run.queue[run.i];
+      run.qSeen = run.qSeen || {};
+      const k = w0 ? String(w0.en) : "";
+      const occ = run.qSeen[k] = (run.qSeen[k] || 0) + 1;
+      return mqSeeded(mqHash(ONLINE.seed + "|q|" + run.i + "|" + k + "|" + occ), setupQuestionInner);
+    }
+    return setupQuestionInner();
+  }
+  function setupQuestionInner() {
+    if (!run || run.i >= run.queue.length) return;
     clearLetters();
     const w = run.queue[run.i];
     run.cur = w;
@@ -43407,6 +43455,12 @@ void main(){ vec2 p=vUv-0.5; float d=length(p)*2.0; float a=atan(p.y,p.x);
     return s;
   }
   function spawnLetterWord(w, fromIdx = 0) {
+    if (ONLINE.on && fromIdx) {
+      return mqSeeded(mqHash(ONLINE.seed + "|l|" + (run ? run.i : 0) + "|" + (w && w.en) + "|" + fromIdx), () => spawnLetterWordInner(w, fromIdx));
+    }
+    return spawnLetterWordInner(w, fromIdx);
+  }
+  function spawnLetterWordInner(w, fromIdx = 0) {
     const E = (spellTarget(w) || w.en || "").toUpperCase().replace(/[^A-Z]/g, "");
     if (!fromIdx) run.spell = { rest: E, idx: 0, rows: [] };
     const D = run.layout && run.layout.diff;
@@ -43985,6 +44039,10 @@ void main(){ vec2 p=vUv-0.5; float d=length(p)*2.0; float a=atan(p.y,p.x);
     updateHud();
   }
   function addCoins(n) {
+    if (ONLINE.on) {
+      if (run) run.coins += n;
+      return;
+    }
     S2.coins += n;
     if (run) run.coins += n;
     earn(n);
@@ -44001,6 +44059,10 @@ void main(){ vec2 p=vUv-0.5; float d=length(p)*2.0; float a=atan(p.y,p.x);
     return true;
   }
   function outOfHearts(cont) {
+    if (ONLINE.on) {
+      finishLevel(false);
+      return;
+    }
     const n = Wallet.count("mq.cons.life");
     if (!n || run.lifeUsed) {
       finishLevel(false);
@@ -44163,6 +44225,19 @@ void main(){ vec2 p=vUv-0.5; float d=length(p)*2.0; float a=atan(p.y,p.x);
   }
   function finishLevel(ok) {
     paused = true;
+    if (ONLINE.on) {
+      if (ok && run) {
+        run.barDone = true;
+        updateTrackBar();
+      }
+      if (player) playAnim(player, ok ? "emote-yes" : "idle");
+      try {
+        if (window.MQOnline && window.MQOnline.onLevelEnd) window.MQOnline.onLevelEnd(!!ok);
+      } catch (e) {
+        console.error(e);
+      }
+      return;
+    }
     if (ok && run) {
       run.barDone = true;
       updateTrackBar();
@@ -44307,11 +44382,14 @@ void main(){ vec2 p=vUv-0.5; float d=length(p)*2.0; float a=atan(p.y,p.x);
     });
   }
   async function startLevel(wid, st, lost, opt) {
+    return startLevelBody(wid, st, lost, opt);
+  }
+  async function startLevelBody(wid, st, lost, opt) {
     wid = wid || 1;
     st = st || 0;
     const world = WORLDS[wid - 1];
     if (!world) return false;
-    const bypass = isDev() && opt && opt.bypassLock;
+    const bypass = isDev() && opt && opt.bypassLock || ONLINE.on && opt && opt.online;
     if (!lost && !bypass && !sOpen(wid - 1, st)) return false;
     hideModal();
     try {
@@ -44389,7 +44467,14 @@ void main(){ vec2 p=vUv-0.5; float d=length(p)*2.0; float a=atan(p.y,p.x);
     fpsMon.runStart = performance.now();
     const spellLen = queue.reduce((a, w) => a + w.en.replace(/[^A-Za-z]/g, "").length, 0);
     const needLen = modes.includes("build") ? (D.letterFirst + 10) * queue.length + spellLen * D.letterGap * 1.25 + 200 : queue.length * (D.lead + 0.8 * D.speed) * (boss ? 3.4 : 2.2) + 260;
-    run.course = buildCourse({
+    ONLINE.pickN = 0;
+    run.course = ONLINE.on && ONLINE.seed ? mqSeeded(mqHash(ONLINE.seed + "|course"), () => buildCourse({
+      curve: run.layout.curve,
+      hillAmp: run.layout.hillAmp,
+      turnDir: run.layout.turnDir,
+      causeway: run.layout.causeway,
+      minLength: Math.min(2400, Math.round(needLen))
+    })) : buildCourse({
       curve: run.layout.curve,
       hillAmp: run.layout.hillAmp,
       turnDir: run.layout.turnDir,
@@ -44510,6 +44595,16 @@ void main(){ vec2 p=vUv-0.5; float d=length(p)*2.0; float a=atan(p.y,p.x);
       ${nLife ? `<span class="boost info">${UI_ICON.life}<span>\u05D2\u05DC\u05D2\u05DC \u05D4\u05E6\u05DC\u05D4 \u05DE\u05D5\u05DB\u05DF (${nLife})</span></span>` : ""}
       ${nHint ? `<span class="boost info">${UI_ICON.wand}<span>\u05E8\u05DE\u05D6 \u05E7\u05E1\u05DD: ${nHint}</span></span>` : ""}
     </div>` : "";
+    if (ONLINE.on) {
+      paused = true;
+      hideModal();
+      try {
+        if (window.MQOnline && window.MQOnline.onLevelReady) window.MQOnline.onLevelReady();
+      } catch (e) {
+        console.error(e);
+      }
+      return true;
+    }
     showModal(`<h2>${title}</h2>${scene}${how}<p>${boss ? "\u05D4\u05D1\u05D5\u05E1 \u05E8\u05E5 \u05DE\u05D0\u05D7\u05D5\u05E8\u05D9\u05DB\u05DD! \u05E2\u05E0\u05D5 \u05E0\u05DB\u05D5\u05DF \u05DB\u05D3\u05D9 \u05DC\u05D4\u05D7\u05DC\u05D9\u05E9 \u05D0\u05D5\u05EA\u05D5!" : st === 0 && !lost ? INTRO[wid - 1] : "\u05DB\u05DC \u05E9\u05DC\u05D1 \u05E7\u05E9\u05D4 \u05D9\u05D5\u05EA\u05E8 \u05DE\u05D4\u05E7\u05D5\u05D3\u05DD. \u05E7\u05D3\u05D9\u05DE\u05D4, \u05D0\u05EA\u05DD \u05D9\u05DB\u05D5\u05DC\u05D9\u05DD!"}</p>${lvl}${boosts}
     <button class="btn g" id="mgo">\u05D9\u05D5\u05E6\u05D0\u05D9\u05DD \u05DC\u05D3\u05E8\u05DA \u25B6</button>${opt && opt.quick ? `<p class="mgo-count" id="mgo-count"></p>` : ""}`);
     const bs = $("boost-super");
@@ -46380,6 +46475,114 @@ void main(){ vec2 p=vUv-0.5; float d=length(p)*2.0; float a=atan(p.y,p.x);
       stages
     };
   }
+  window.MQOnlineGame = {
+    // 12.5.0 online race hooks (used by js/online.js)
+    begin(cfg) {
+      if (!ONLINE.snap) ONLINE.snap = JSON.stringify(S2);
+      ONLINE.on = true;
+      ONLINE.ignoreKnown = true;
+      ONLINE.seed = (cfg && cfg.seed) >>> 0;
+      const st = Object.assign({}, S2.settings || {});
+      if (cfg && cfg.grade) st.age = cfg.grade;
+      if (cfg && cfg.diff) st.difficulty = cfg.diff;
+      S2.settings = normSettings(st);
+    },
+    setSeed(seed) {
+      ONLINE.seed = seed >>> 0;
+      ONLINE.pickN = 0;
+    },
+    isOn() {
+      return ONLINE.on;
+    },
+    end() {
+      ONLINE.on = false;
+      ONLINE.ignoreKnown = false;
+      ONLINE.seed = 0;
+      if (ONLINE.snap) {
+        try {
+          S2 = Object.assign(def(), JSON.parse(ONLINE.snap));
+          S2.settings = normSettings(S2.settings);
+        } catch (e) {
+        }
+        ONLINE.snap = null;
+      }
+      paused = true;
+      try {
+        hideModal();
+      } catch (e) {
+      }
+      goTitle();
+    },
+    start(wid, st) {
+      return startLevel(wid, st, false, { online: true });
+    },
+    go() {
+      if (!ONLINE.on || !run) return;
+      hideModal();
+      paused = false;
+      if (player) playAnim(player, "sprint");
+      if (isListenMode(run.activeMode)) sayCurrent(false);
+    },
+    hold() {
+      paused = true;
+    },
+    isPaused() {
+      return paused;
+    },
+    progress() {
+      if (!run) return null;
+      let p = 0;
+      try {
+        p = run.barDone ? 1 : trackProgress();
+      } catch (e) {
+      }
+      return {
+        p: Math.max(0, Math.min(1, p || 0)),
+        score: run.score || 0,
+        coins: run.coins || 0,
+        hearts: run.hearts,
+        maxHearts: run.maxHearts,
+        i: run.i || 0,
+        n: run.queue ? run.queue.length : 0,
+        first: run.firstTry || 0,
+        wrong: run.wrong || 0,
+        boss: !!run.boss,
+        mode: appMode
+      };
+    },
+    queueWords() {
+      return run && run.queue ? run.queue.map((w) => w.en) : [];
+    },
+    laneOpts() {
+      return [0, 1, 2].map((i) => {
+        const e = $("lane-opt-" + i);
+        return e ? e.textContent : "";
+      });
+    },
+    prompt() {
+      const e = $("prompt-q");
+      return e ? e.textContent : "";
+    },
+    worlds() {
+      return WORLDS.map((w) => ({ id: w.id, name: w.name }));
+    },
+    diffs() {
+      return Object.keys(DIFFS).map((k) => ({ k, label: DIFFS[k].label }));
+    },
+    stageName(wid, st) {
+      return st === BOSS_ST ? "\u05D0\u05EA\u05D2\u05E8 \u05D4\u05D1\u05D5\u05E1" : "\u05E9\u05DC\u05D1 " + (st + 1);
+    },
+    sceneName(wid, st) {
+      try {
+        return stageSceneName(wid, st);
+      } catch (e) {
+        return "";
+      }
+    },
+    settings() {
+      return JSON.parse(JSON.stringify(S2.settings || {}));
+    }
+  };
   window.MQ = {
     ready,
     getCoins: () => coins,

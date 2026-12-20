@@ -1,0 +1,130 @@
+/* Mila Quest 12.5.0 - online race (אונליין / תחרות כיתתית). Demo only. (c) 2026 Amir - Englishia */
+.mqo-title-row{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:10px;pointer-events:auto}
+.mqo-title-row .btn{display:inline-flex;align-items:center;gap:.4em;font-size:clamp(17px,2.3vw,23px);padding:11px 26px}
+.mqo-title-row .btn.mqo-online{background:linear-gradient(180deg,#3aa0ff,#1f6fe0);color:#fff;box-shadow:0 6px 0 #14499a}
+.mqo-title-row .btn.mqo-join{background:#fffdf8;color:#1a1433;box-shadow:0 6px 0 #b9a77e}
+.mqo-title-row svg,.mqo svg.i{width:1.15em;height:1.15em;flex:none}
+html.short .mqo-title-row{margin-top:5px;gap:8px}
+html.short .mqo-title-row .btn{font-size:16px;padding:6px 16px}
+html.short #s-title .title-cta{margin-top:6px}
+@media (orientation:portrait) and (max-width:600px){
+  html.portrait .mqo-title-row{margin-top:8px;gap:8px;width:min(100%,340px)}
+  html.portrait .mqo-title-row .btn{font-size:clamp(15px,4.2vw,18px);padding:9px 14px;flex:1 1 100%}
+  html.portrait .mqo-title-row .btn.mqo-join{flex-basis:100%}
+}
+.mqo{position:fixed;inset:0;z-index:60;display:none;direction:rtl;font-family:Rubik,"Noto Sans Hebrew",Arial,sans-serif;color:#1a1433}
+.mqo.on{display:flex;flex-direction:column}
+.mqo.full{background:radial-gradient(120% 90% at 50% 0%,#3b2a86 0%,#1d1650 55%,#0e0b2e 100%);color:#fff;overflow:auto}
+.mqo-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:64px 16px 10px;flex:none;flex-wrap:wrap}
+.mqo-top h2{margin:0;font-size:clamp(22px,3vw,36px);font-weight:900}
+.mqo-body{flex:1;display:flex;flex-direction:column;align-items:center;padding:4px 16px 40px;gap:12px}
+.mqo-card{background:rgba(255,255,255,.96);color:#1a1433;border-radius:24px;padding:16px 20px;box-shadow:0 10px 30px #0006;width:min(100%,1100px);box-sizing:border-box}
+.mqo-card h3{margin:4px 0 8px;font-size:clamp(18px,2vw,24px)}
+.mqo .btn{border:0;border-radius:999px;padding:10px 24px;background:#ffc83d;color:#1a1433;font-weight:800;font-size:clamp(16px,1.8vw,22px);box-shadow:0 5px 0 #c58a10;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:.4em;justify-content:center}
+.mqo .btn.g{background:#2fb86a;color:#fff;box-shadow:0 5px 0 #1b7a42}
+.mqo .btn.p{background:#6a46d6;color:#fff;box-shadow:0 5px 0 #3a228a}
+.mqo .btn.r{background:#e5484d;color:#fff;box-shadow:0 5px 0 #9c2328}
+.mqo .btn.s{background:#fff;color:#1a1433;box-shadow:0 4px 0 #b9a77e;font-size:clamp(14px,1.5vw,18px);padding:8px 16px}
+.mqo .btn:disabled{opacity:.5;cursor:default}
+.mqo .btn:active{transform:translateY(3px)}
+.mqo-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:center}
+.mqo-chips{display:flex;gap:8px;flex-wrap:wrap}
+.mqo-chip{border:3px solid #d9cdf7;background:#f6f2ff;color:#2a1d5e;border-radius:14px;padding:7px 14px;font:800 clamp(15px,1.6vw,20px) Rubik,sans-serif;cursor:pointer}
+.mqo-chip small{display:block;font-weight:600;font-size:.75em;opacity:.8}
+.mqo-chip.on{border-color:#6a46d6;background:#6a46d6;color:#fff;box-shadow:0 0 0 3px #6a46d655}
+.mqo-grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:760px){.mqo-grid2{grid-template-columns:1fr}}
+.mqo-setup-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;width:min(100%,1100px)}
+@media (max-width:860px){.mqo-setup-grid{grid-template-columns:1fr}}
+.mqo-field{margin:0 0 12px}
+.mqo-field>label,.mqo-lbl{display:block;font-weight:900;font-size:clamp(16px,1.7vw,21px);margin:0 0 6px}
+.mqo-note{font-size:clamp(13px,1.3vw,16px);opacity:.85;margin:4px 0}
+.mqo input[type=text]{font:800 22px Rubik,sans-serif;padding:8px 12px;border-radius:14px;border:3px solid #6a46d6;width:100%;box-sizing:border-box;text-align:center}
+.mqo-code-in{letter-spacing:.3em;direction:ltr;font-size:34px !important}
+.mqo-lobby{display:grid;grid-template-columns:minmax(260px,380px) minmax(0,1fr);gap:16px;width:min(100%,1200px);align-items:start}
+@media (max-width:860px){.mqo-lobby{grid-template-columns:1fr}}
+.mqo-codecard{text-align:center}
+.mqo-code{font:900 clamp(48px,7vw,92px)/1 Fredoka,Rubik,sans-serif;letter-spacing:.14em;direction:ltr;color:#3a228a;margin:4px 0}
+.mqo-qr{width:min(240px,60vw);margin:6px auto;cursor:zoom-in;background:#fff;border:3px solid #3a228a;border-radius:16px;padding:8px}
+.mqo-qr svg{width:100%;height:auto;display:block}
+.mqo-url{direction:ltr;font-size:clamp(13px,1.3vw,17px);color:#2f5fd0;word-break:break-all}
+.mqo-plist{display:flex;flex-wrap:wrap;gap:10px}
+.mqo-pchip{display:inline-flex;align-items:center;gap:8px;color:#1a1433;background:#f3efff;border:3px solid var(--pc,#6a46d6);border-radius:999px;padding:6px 16px 6px 10px;font-weight:800;font-size:clamp(17px,1.8vw,24px)}
+.mqo-pchip .av,.mqo-av{width:1.5em;height:1.5em;border-radius:50%;background:var(--pc,#6a46d6);display:inline-grid;place-items:center;flex:none;color:#fff}
+.mqo-av svg{width:70%;height:70%}
+.mqo-away .mqo-nm,.mqo-nm.away{text-decoration:line-through;opacity:.6}
+.mqo-status{font-weight:800;font-size:clamp(16px,1.8vw,22px);text-align:center;min-height:1.3em}
+.mqo-status.err{color:#ffb3a0}
+.mqo.full .mqo-status.err{color:#ffb3a0}
+.mqo-card .mqo-status.err{color:#c62828}
+/* QR lightbox */
+.mqo-qrlb{position:fixed;inset:0;z-index:90;background:rgba(14,11,46,.88);display:grid;place-items:center;cursor:zoom-out;padding:12px}
+.mqo-qrlb-card{position:relative;background:#fff;color:#1a1433;border:4px solid #3a228a;border-radius:30px;box-shadow:0 10px 0 #3a228a;padding:22px 36px 18px;display:flex;flex-direction:column;align-items:center;gap:4px;max-width:96vw;max-height:96vh}
+.mqo-qrlb-qr{width:min(62vh,72vw,640px);height:min(62vh,72vw,640px);padding:10px;background:#fff;border:3px solid #3a228a;border-radius:18px}
+.mqo-qrlb-qr svg{width:100%;height:100%;display:block}
+.mqo-qrlb-l{font-weight:800;font-size:clamp(18px,2.2vh,28px);color:#6a46d6}
+.mqo-qrlb-code{font-weight:900;font-size:clamp(48px,11vh,120px);line-height:1;letter-spacing:.12em;color:#3a228a;direction:ltr}
+.mqo-qrlb-url{font-weight:600;font-size:clamp(14px,2vh,28px);color:#2f6bff;word-break:break-all;text-align:center;direction:ltr}
+.mqo-qrlb-hint{font-weight:700;font-size:clamp(13px,1.8vh,20px);color:#6b6485}
+.mqo-qrlb-x{position:absolute;top:-18px;right:-18px;width:56px;height:56px;border-radius:50%;background:#e5484d;color:#fff;border:4px solid #fff;font-size:36px;line-height:1;display:grid;place-items:center;cursor:pointer}
+/* countdown */
+.mqo-count{position:fixed;inset:0;z-index:80;display:none;place-items:center;background:rgba(14,11,46,.55);pointer-events:none}
+.mqo-count.on{display:grid}
+.mqo-count b{font:900 clamp(110px,26vw,300px)/1 Fredoka,Rubik,sans-serif;color:#ffc83d;-webkit-text-stroke:4px #5b2d00;text-shadow:0 8px 0 #5b2d00;animation:mqoPop .5s ease-out}
+.mqo-count small{display:block;text-align:center;color:#fff;font:800 clamp(20px,3vw,36px) Rubik,sans-serif;margin-top:10px;text-shadow:0 2px 6px #000}
+@keyframes mqoPop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+/* live race HUD on the player screen */
+.mqo-hud{position:fixed;z-index:30;left:50%;transform:translateX(-50%);bottom:calc(max(8px,env(safe-area-inset-bottom)) + 96px);display:none;gap:8px;align-items:center;background:rgba(20,14,52,.82);color:#fff;border:2px solid #ffffff55;border-radius:18px;padding:6px 12px;font:800 16px Rubik,sans-serif;direction:rtl;pointer-events:none;max-width:96vw;flex-wrap:wrap;justify-content:center}
+.mqo-hud.on{display:flex}
+.mqo-hud .me{background:#ffc83d;color:#1a1433;border-radius:12px;padding:2px 10px;white-space:nowrap}
+.mqo-hud .rk{display:inline-flex;align-items:center;gap:5px;background:#ffffff1f;border-radius:12px;padding:2px 8px;white-space:nowrap}
+.mqo-hud .rk.mine{outline:2px solid #ffc83d}
+.mqo-hud .rk .bar{width:46px;height:8px;border-radius:6px;background:#ffffff33;overflow:hidden;display:inline-block}
+.mqo-hud .rk .bar i{display:block;height:100%;background:var(--pc,#3aa0ff)}
+.mqo-hud .away{text-decoration:line-through;opacity:.6}
+@media (max-width:600px){.mqo-hud{font-size:13px;bottom:calc(max(6px,env(safe-area-inset-bottom)) + 118px);padding:4px 8px;gap:5px}.mqo-hud .rk .bar{width:30px}}
+html.short .mqo-hud{bottom:8px;left:auto;right:8px;transform:none;max-width:46vw}
+/* race board (host) */
+.mqo-rhead{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;width:min(100%,1400px)}
+.mqo-rhead .info{font-weight:800;font-size:clamp(17px,1.8vw,24px)}
+.mqo-lanes{width:min(100%,1400px);display:flex;flex-direction:column;gap:8px}
+.mqo-lane{display:grid;grid-template-columns:minmax(170px,260px) minmax(0,1fr) minmax(150px,220px);align-items:center;gap:12px;background:rgba(255,255,255,.95);color:#1a1433;border-radius:18px;padding:6px 14px;box-shadow:0 4px 14px #0004;transition:transform .3s}
+.mqo-lane .who{display:flex;align-items:center;gap:10px;min-width:0}
+.mqo-lane .pos{font:900 clamp(20px,2.2vw,30px) Fredoka,Rubik,sans-serif;min-width:1.4em;text-align:center;color:#3a228a}
+.mqo-lane .mqo-nm{font-weight:900;font-size:clamp(18px,2vw,28px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mqo-track{position:relative;height:clamp(34px,5vh,52px);border-radius:999px;background:repeating-linear-gradient(90deg,#e9e3fb 0 28px,#e1d9f7 28px 56px);border:3px solid #cdbef5;overflow:visible}
+.mqo-track .fill{position:absolute;right:0;top:0;bottom:0;background:linear-gradient(270deg,var(--pc,#3aa0ff),#ffffff66);border-radius:999px;transition:width .5s ease;opacity:.55}
+.mqo-track .runner{position:absolute;top:50%;transform:translate(50%,-50%);right:0;transition:right .5s ease;width:clamp(34px,5vh,52px);height:clamp(34px,5vh,52px);border-radius:50%;background:var(--pc,#3aa0ff);border:3px solid #fff;box-shadow:0 3px 8px #0005;display:grid;place-items:center;color:#fff}
+.mqo-track .runner svg{width:64%;height:64%}
+.mqo-track .flag{position:absolute;left:-6px;top:-10px;bottom:-10px;width:10px;background:repeating-linear-gradient(0deg,#222 0 6px,#fff 6px 12px);border-radius:3px}
+.mqo-stats{display:flex;flex-direction:column;align-items:flex-start;font-weight:800;font-size:clamp(14px,1.4vw,19px);line-height:1.25}
+.mqo-stats .hearts{letter-spacing:1px;color:#e5484d;direction:ltr}
+.mqo-badge{display:inline-block;border-radius:999px;padding:1px 10px;font-size:.85em;background:#2fb86a;color:#fff}
+.mqo-badge.bad{background:#e58a2b}
+.mqo-badge.load{background:#6a46d6}
+.mqo-lane.away{opacity:.75}
+@media (max-width:760px){.mqo-lane{grid-template-columns:minmax(110px,40%) minmax(0,1fr);}.mqo-stats{grid-column:1/-1;flex-direction:row;gap:10px;flex-wrap:wrap}}
+/* podium */
+.mqo-podium{display:flex;align-items:flex-end;justify-content:center;gap:12px;margin:6px 0 10px;direction:ltr}
+.mqo-pod{display:flex;flex-direction:column;align-items:center;gap:4px;width:clamp(90px,20vw,220px)}
+.mqo-pod .nm{font-weight:900;font-size:clamp(17px,2.2vw,30px);direction:rtl;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mqo-pod .sc{font-weight:700;font-size:clamp(13px,1.4vw,19px);direction:rtl}
+.mqo-pod .blk{width:100%;border-radius:14px 14px 0 0;display:grid;place-items:center;font:900 clamp(30px,5vw,64px) Fredoka,Rubik,sans-serif;color:#fff;box-shadow:inset 0 -8px 0 #0002}
+.mqo-pod.p1 .blk{height:clamp(90px,18vh,180px);background:linear-gradient(#ffd34d,#e0a100)}
+.mqo-pod.p2 .blk{height:clamp(66px,13vh,130px);background:linear-gradient(#d9dde6,#9aa3b5)}
+.mqo-pod.p3 .blk{height:clamp(48px,9vh,96px);background:linear-gradient(#e0a070,#b06a3a)}
+.mqo-stand{width:min(100%,900px);max-width:100%;border-collapse:collapse;font-size:clamp(15px,1.6vw,21px);background:#fff;color:#1a1433;border-radius:16px;overflow:hidden}
+.mqo-stand th,.mqo-stand td{padding:6px 12px;text-align:right;border-bottom:1px solid #e6def8}
+.mqo-stand th{background:#efe9ff}
+.mqo-stand tr.me td{background:#fff6d6;font-weight:900}
+.mqo-stand .away{text-decoration:line-through;opacity:.6}
+/* guest join box on the login screen */
+.mqo-gate{margin:4px 0 14px;padding:12px 14px;border:2px dashed #f2b632;border-radius:18px;background:rgba(255,255,255,.06);text-align:center;color:#fff;font-family:inherit}
+.mqo-gate h3{margin:0 0 6px;font-size:20px;font-weight:900;color:#ffd766}
+.mqo-gate p{margin:0 0 8px;font-size:14px;line-height:1.35;color:#e6dcff}
+.mqo-gate input{display:block;width:100%;box-sizing:border-box;font:900 34px/1.2 inherit;letter-spacing:.25em;text-align:center;padding:.25em .4em;border-radius:14px;border:3px solid #f2b632;background:#fff;color:#2A0F55;margin:0 0 10px}
+.mqo-gate button{display:block;width:100%;font:900 20px inherit;padding:.6em 1em;border:0;border-radius:999px;background:linear-gradient(180deg,#ffb347,#f28a1a);color:#2A0F55;cursor:pointer;box-shadow:0 4px 0 #b35f08}
+.mqo-gate .msg{margin:8px 0 0;min-height:1.2em;color:#ffb3a0;font-weight:800}
+@media (max-width:600px){.mqo-top{padding-top:104px}.mqo-top h2{font-size:24px;width:100%;text-align:center}.mqo-top .mqo-row{width:100%}.mqo-stand{font-size:14px}.mqo-stand th,.mqo-stand td{padding:5px 6px}.mqo-body{padding-left:8px;padding-right:8px}}
+/* online race: no leaving the level to the map / shop in the middle of a race */
+body.mqo-playing #btn-hud-map,body.mqo-playing #p-map{display:none !important}

@@ -39,6 +39,19 @@ if (!hasWebGL()) {
 const $ = (id) => document.getElementById(id);
 const MP = (p) => "./assets/models/" + p;
 const shuffle = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((x) => x[1]);
+
+/* 12.5.0 online race: every player gets the same words, gates and course from the host's seed.
+   Question generation draws from its own seeded stream (keyed by seed + question + word), so the random
+   calls of coins / obstacles during the run never change the questions. */
+const ONLINE = { on: false, seed: 0, ignoreKnown: false, snap: null };
+const _nativeRandom = Math.random;
+function mqRng(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function mqHash(str) { let h = 2166136261; str = String(str); for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function mqSeeded(seed, fn) { const prev = Math.random; Math.random = mqRng(seed); try { return fn(); } finally { Math.random = prev; } }
+const onlineNow = () => ONLINE.on;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 /* ===== SAVE ===== */
@@ -104,6 +117,7 @@ function loadActiveProgress() {
   if (p) applyProgressData(p);
 }
 const save = () => {
+  if (ONLINE.on) return;
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
   try {
     if (window.Englishia && Englishia.getName()) Englishia.setProgress(GAME_ID, progressFields(S));
@@ -1830,6 +1844,13 @@ function stageProfile(st, boss, wid) {
 }
 
 function pickWords(wid, st, lost, n = 8, mix = [1, 0, 0], filter = null) {
+  if (ONLINE.on && ONLINE.seed) {
+    ONLINE.pickN = (ONLINE.pickN || 0) + 1;
+    return mqSeeded(mqHash(ONLINE.seed + "|pick|" + ONLINE.pickN), () => pickWordsInner(wid, st, lost, n, mix, filter));
+  }
+  return pickWordsInner(wid, st, lost, n, mix, filter);
+}
+function pickWordsInner(wid, st, lost, n = 8, mix = [1, 0, 0], filter = null) {
   if (lost) {
     const hard = shuffle(nbs().filter((x) => !x.n.learned).map((x) => x.w));
     return hard.slice(0, Math.min(10, Math.max(hard.length, 0)));
@@ -1838,7 +1859,7 @@ function pickWords(wid, st, lost, n = 8, mix = [1, 0, 0], filter = null) {
   if (filter) { const f = arr.filter(filter); if (f.length >= n) arr = f; }
   // v8: words are drawn by level (1 basic / 2 intermediate / 3 advanced) using the world's mix;
   // not-yet-known words first inside each level.
-  const fresh = (w) => !(S.known && S.known[w.en]);
+  const fresh = (w) => ONLINE.ignoreKnown || !(S.known && S.known[w.en]);
   const buckets = [1, 2, 3].map((l) => {
     const b = arr.filter((w) => (w.lvl || 1) === l);
     return shuffle(b.filter(fresh)).concat(shuffle(b.filter((w) => !fresh(w))));
@@ -2052,6 +2073,17 @@ function easyReadAloud(D, mode, text, opts) {
 }
 function setupQuestion() {
   if (!run || run.i >= run.queue.length) return;
+  if (ONLINE.on) {
+    const w0 = run.queue[run.i];
+    run.qSeen = run.qSeen || {};
+    const k = w0 ? String(w0.en) : "";
+    const occ = run.qSeen[k] = (run.qSeen[k] || 0) + 1;
+    return mqSeeded(mqHash(ONLINE.seed + "|q|" + run.i + "|" + k + "|" + occ), setupQuestionInner);
+  }
+  return setupQuestionInner();
+}
+function setupQuestionInner() {
+  if (!run || run.i >= run.queue.length) return;
   clearLetters();
   const w = run.queue[run.i];
   run.cur = w; run.hint = 0; run.wrongHere = false;
@@ -2165,6 +2197,12 @@ function letterRowS(s) {
   return s;
 }
 function spawnLetterWord(w, fromIdx = 0) {
+  if (ONLINE.on && fromIdx) {
+    return mqSeeded(mqHash(ONLINE.seed + "|l|" + (run ? run.i : 0) + "|" + (w && w.en) + "|" + fromIdx), () => spawnLetterWordInner(w, fromIdx));
+  }
+  return spawnLetterWordInner(w, fromIdx);
+}
+function spawnLetterWordInner(w, fromIdx = 0) {
   const E = (spellTarget(w) || w.en || "").toUpperCase().replace(/[^A-Z]/g, "");
   if (!fromIdx) run.spell = { rest: E, idx: 0, rows: [] };
   const D = run.layout && run.layout.diff;
@@ -2724,6 +2762,7 @@ function nextAfterResolve() {
 
 /* v12: every coin also goes to the shop wallet (Englishia-wide currency) */
 function addCoins(n) {
+  if (ONLINE.on) { if (run) run.coins += n; return; }
   S.coins += n;
   if (run) run.coins += n;
   walletEarn(n);
@@ -2741,6 +2780,7 @@ function takeHit() {
   return true;
 }
 function outOfHearts(cont) {
+  if (ONLINE.on) { finishLevel(false); return; }
   const n = Wallet.count("mq.cons.life");
   if (!n || run.lifeUsed) { finishLevel(false); return; }
   paused = true;
@@ -2872,6 +2912,12 @@ function recordRunSession() {
 }
 function finishLevel(ok) {
   paused = true;
+  if (ONLINE.on) {
+    if (ok && run) { run.barDone = true; updateTrackBar(); }
+    if (player) playAnim(player, ok ? "emote-yes" : "idle");
+    try { if (window.MQOnline && window.MQOnline.onLevelEnd) window.MQOnline.onLevelEnd(!!ok); } catch (e) { console.error(e); }
+    return;
+  }
   if (ok && run) { run.barDone = true; updateTrackBar(); }
   try { flushEarn(); } catch (e) {}
   recordRunSession();
@@ -2983,10 +3029,13 @@ function tintActor(root, hex) {
   });
 }
 async function startLevel(wid, st, lost, opt) {
+  return startLevelBody(wid, st, lost, opt);
+}
+async function startLevelBody(wid, st, lost, opt) {
   wid = wid || 1; st = st || 0;
   const world = WORLDS[wid - 1];
   if (!world) return false;
-  const bypass = isDev() && opt && opt.bypassLock;
+  const bypass = (isDev() && opt && opt.bypassLock) || (ONLINE.on && opt && opt.online);
   if (!lost && !bypass && !sOpen(wid - 1, st)) return false;
   hideModal();
   try { if (window.EnglishiaAuth && EnglishiaAuth.user) EnglishiaAuth.logEvent("stage_reached", GAME_ID, `עולם ${wid} · ${st === BOSS_ST ? "בוס" : "שלב " + (st + 1)}`); } catch (e) {}
@@ -3034,7 +3083,14 @@ async function startLevel(wid, st, lost, opt) {
   const needLen = modes.includes("build")
     ? (D.letterFirst + 10) * queue.length + spellLen * D.letterGap * 1.25 + 200
     : queue.length * (D.lead + 0.8 * D.speed) * (boss ? 3.4 : 2.2) + 260;
-  run.course = buildCourse({
+  ONLINE.pickN = 0;
+  run.course = ONLINE.on && ONLINE.seed ? mqSeeded(mqHash(ONLINE.seed + "|course"), () => buildCourse({
+    curve: run.layout.curve,
+    hillAmp: run.layout.hillAmp,
+    turnDir: run.layout.turnDir,
+    causeway: run.layout.causeway,
+    minLength: Math.min(2400, Math.round(needLen))
+  })) : buildCourse({
     curve: run.layout.curve,
     hillAmp: run.layout.hillAmp,
     turnDir: run.layout.turnDir,
@@ -3147,6 +3203,12 @@ async function startLevel(wid, st, lost, opt) {
       ${nLife ? `<span class="boost info">${UI_ICON.life}<span>גלגל הצלה מוכן (${nLife})</span></span>` : ""}
       ${nHint ? `<span class="boost info">${UI_ICON.wand}<span>רמז קסם: ${nHint}</span></span>` : ""}
     </div>` : "";
+  if (ONLINE.on) {
+    paused = true;
+    hideModal();
+    try { if (window.MQOnline && window.MQOnline.onLevelReady) window.MQOnline.onLevelReady(); } catch (e) { console.error(e); }
+    return true;
+  }
   showModal(`<h2>${title}</h2>${scene}${how}<p>${boss ? "הבוס רץ מאחוריכם! ענו נכון כדי להחליש אותו!" : (st === 0 && !lost ? INTRO[wid - 1] : "כל שלב קשה יותר מהקודם. קדימה, אתם יכולים!")}</p>${lvl}${boosts}
     <button class="btn g" id="mgo">יוצאים לדרך ▶</button>${opt && opt.quick ? `<p class="mgo-count" id="mgo-count"></p>` : ""}`);
   const bs = $("boost-super");
@@ -4657,6 +4719,44 @@ function checkLaneAlignment() {
   };
 }
 
+window.MQOnlineGame = {
+  // 12.5.0 online race hooks (used by js/online.js)
+  begin(cfg) {
+    if (!ONLINE.snap) ONLINE.snap = JSON.stringify(S);
+    ONLINE.on = true; ONLINE.ignoreKnown = true; ONLINE.seed = (cfg && cfg.seed) >>> 0;
+    const st = Object.assign({}, S.settings || {});
+    if (cfg && cfg.grade) st.age = cfg.grade;
+    if (cfg && cfg.diff) st.difficulty = cfg.diff;
+    S.settings = normSettings(st);
+  },
+  setSeed(seed) { ONLINE.seed = seed >>> 0; ONLINE.pickN = 0; },
+  isOn() { return ONLINE.on; },
+  end() {
+    ONLINE.on = false; ONLINE.ignoreKnown = false; ONLINE.seed = 0;
+    if (ONLINE.snap) { try { S = Object.assign(def(), JSON.parse(ONLINE.snap)); S.settings = normSettings(S.settings); } catch (e) {} ONLINE.snap = null; }
+    paused = true;
+    try { hideModal(); } catch (e) {}
+    goTitle();
+  },
+  start(wid, st) { return startLevel(wid, st, false, { online: true }); },
+  go() { if (!ONLINE.on || !run) return; hideModal(); paused = false; if (player) playAnim(player, "sprint"); if (isListenMode(run.activeMode)) sayCurrent(false); },
+  hold() { paused = true; },
+  isPaused() { return paused; },
+  progress() {
+    if (!run) return null;
+    let p = 0; try { p = run.barDone ? 1 : trackProgress(); } catch (e) {}
+    return { p: Math.max(0, Math.min(1, p || 0)), score: run.score || 0, coins: run.coins || 0, hearts: run.hearts, maxHearts: run.maxHearts,
+      i: run.i || 0, n: run.queue ? run.queue.length : 0, first: run.firstTry || 0, wrong: run.wrong || 0, boss: !!run.boss, mode: appMode };
+  },
+  queueWords() { return run && run.queue ? run.queue.map((w) => w.en) : []; },
+  laneOpts() { return [0, 1, 2].map((i) => { const e = $("lane-opt-" + i); return e ? e.textContent : ""; }); },
+  prompt() { const e = $("prompt-q"); return e ? e.textContent : ""; },
+  worlds() { return WORLDS.map((w) => ({ id: w.id, name: w.name })); },
+  diffs() { return Object.keys(DIFFS).map((k) => ({ k, label: DIFFS[k].label })); },
+  stageName(wid, st) { return st === BOSS_ST ? "אתגר הבוס" : "שלב " + (st + 1); },
+  sceneName(wid, st) { try { return stageSceneName(wid, st); } catch (e) { return ""; } },
+  settings() { return JSON.parse(JSON.stringify(S.settings || {})); }
+};
 window.MQ = {
   ready,
   getCoins: () => coins,
