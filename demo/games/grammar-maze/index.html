@@ -5,7 +5,7 @@
 /* If this HTML is a stale cached copy, reload once with a unique query so the phone gets the live version.
    GitHub Pages caches HTML for 10 minutes; iPhone Safari can keep an older footer after a deploy. */
 (function(){
-  var V="2.7.5";
+  var V="2.7.6";
   try {
     if (/[?&]engbust=/.test(location.search)) return;
     fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():"";}).then(function(t){
@@ -29,7 +29,7 @@
 <script src="../../js/englishia-cefr.js?v=1.0.1"></script>
 <script src="../../js/englishia-grade.js?v=1.0.0"></script>
 <script src="words-he.js?v=1.0.0"></script>
-<script src="../../js/bug-report.js?v=1.5.2" data-game="grammar-maze" data-version="2.7.5"></script>
+<script src="../../js/bug-report.js?v=1.5.2" data-game="grammar-maze" data-version="2.7.6"></script>
 <script src="../../js/login-gate.js?v=1.1.4" data-game="grammar-maze"></script>
 <script src="../../js/teacher-role.js?v=1.4.12" data-game="grammar-maze"></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -399,6 +399,9 @@ body.pseudo-full #app{height:100%; height:100svh; height:100dvh; padding-left:en
   .eng-hub-spacer{width:124px}
 }
 
+#startBtn.gm-hidden-start{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;padding:0!important;margin:0!important;border:0!important}
+.gm-modes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.gm-modes .go{margin:0}
 </style>
 </head>
 <body>
@@ -518,8 +521,8 @@ body.pseudo-full #app{height:100%; height:100svh; height:100dvh; padding-left:en
       </div>
       <div class="poolInfo" id="poolInfo"></div>
       <div class="warn" id="warn"></div>
-      <button class="go" id="startBtn">Enter the maze</button>
-      <button class="go secondary" id="duelOpenBtn" type="button"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-4px;margin-inline-end:6px"><path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/><path d="M14.5 6.5L18 3h3v3l-3.5 3.5"/><path d="M5 14l4 4"/><path d="M7 17l-3 3"/><path d="M3 19l2 2"/></svg>Duel: online or vs the computer / <span lang="he" dir="rtl">דו-קרב: מול חברים או מול המחשב</span></button>
+      <button class="go gm-hidden-start" id="startBtn" tabindex="-1" aria-hidden="true">Enter the maze</button>
+      <div class="gm-modes"><button class="go" id="mazeModeBtn" type="button">מבוך <small lang="en" dir="ltr" style="font-size:.6em;opacity:.75">Maze</small></button><button class="go secondary" id="duelOpenBtn" type="button"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-4px;margin-inline-end:6px"><path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/><path d="M14.5 6.5L18 3h3v3l-3.5 3.5"/><path d="M5 14l4 4"/><path d="M7 17l-3 3"/><path d="M3 19l2 2"/></svg>דו-קרב <small lang="en" dir="ltr" style="font-size:.6em;opacity:.75">Duel</small></button></div>
     </div>
   </div>
 
@@ -563,7 +566,7 @@ body.pseudo-full #app{height:100%; height:100svh; height:100dvh; padding-left:en
 
 <script src="../../js/englishia-auth.js?v=12.14"></script>
 <script>
-(function(){var demo=/\/demo\//.test(location.pathname),V="2.7.5";var c=document.querySelector("#startScreen .card")||document.querySelector(".overlay .card");if(!c)return;
+(function(){var demo=/\/demo\//.test(location.pathname),V="2.7.6";var c=document.querySelector("#startScreen .card")||document.querySelector(".overlay .card");if(!c)return;
 var d=document.createElement("p");d.id="gm-credit";d.className="noprint";d.dir="ltr";d.style.cssText="margin:14px 0 0;font-size:12px;opacity:.7;text-align:center";
 d.textContent="\u00A9 2026 Amir \u00B7 Englishia \u00B7 All rights reserved \u00B7 "+(demo?"Demo version "+V:"Version "+V);c.appendChild(d);})();
 </script>
@@ -4288,8 +4291,9 @@ try { mpBoot(); } catch (e) {}
 </script>
 <script>/* 2.5 Duel: PeerJS comes from the shared Word Detective lib (one copy for every game). Relative to this folder: official ../word-detective/lib, demo ../../word-detective/lib */
 (function(){var s=document.createElement("script"),demo=/\/demo\//.test(location.pathname);window.__gmdPeer=new Promise(function(r){s.onload=r;s.onerror=r;setTimeout(r,8000);});s.src=(demo?"../../":"../")+"word-detective/lib/peerjs.min.js";document.head.appendChild(s);})();</script>
-<script src="duel-net.js?v=2.7.0"></script>
-<script src="duel.js?v=2.7.0"></script>
+<script src="duel-net.js?v=2.7.6"></script>
+<script src="duel.js?v=2.7.6"></script>
+<script src="mazeroom.js?v=2.7.6"></script>
 
 <script>
 /* Silent freeze for the bug-report button: no pause overlay, so the screenshot is the game as it was. */

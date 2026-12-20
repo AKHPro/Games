@@ -14,7 +14,7 @@
    Sounds are synthesised live with WebAudio (no recorded samples). © 2026 Amir · Englishia */
 (function () {
 "use strict";
-const DV = "2.7.0";
+const DV = "2.7.6";
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -321,6 +321,50 @@ const CSS = `
 #duel .dl-myteam .sub{font-size:19px;color:#fff}
 #duel .dl-myteam .mates{font-size:16px;color:var(--muted,#b9b09b);margin-top:4px}
 #duel .dl-hpbar .nm.t0{color:#5db2ff}#duel .dl-hpbar .nm.t1{color:#ffa23d}#duel .dl-hpbar .nm.t2{color:#6fd37a}
+
+
+/* 2.7.6 */
+#duel .dl-away{text-decoration:line-through;text-decoration-thickness:2px;text-decoration-color:#e0574e;opacity:.6}
+#duel .dl-awaydot{display:inline-block;width:.55em;height:.55em;border-radius:50%;background:#e0574e;margin-inline-start:5px;vertical-align:middle}
+#duel .dl-awaytag{display:block;font-style:normal;font-size:12px;color:#ff9a90;font-weight:700}
+#duel .dl-pt.away .nm{text-decoration:line-through;text-decoration-color:#e0574e}
+#duel .dl-press{margin:6px auto 0;text-align:center;font-weight:900;font-size:clamp(18px,2vw,30px);color:#ffd9d4;background:rgba(150,25,20,.85);border:2px solid #e0574e;border-radius:12px;padding:4px 14px;animation:dlPressPulse .5s ease-in-out infinite}
+#duel .dl-phone .dl-press{font-size:clamp(18px,5vw,24px)}
+@keyframes dlPressPulse{50%{background:rgba(220,40,30,.95);transform:scale(1.03)}}
+#duel .dl-clock.press{border-color:#ff3b30!important;color:#fff!important;background:rgba(170,20,15,.92)!important;animation:dlPressPulse .45s ease-in-out infinite}
+#duel .dl-clock.press svg{color:#fff!important}
+#duel .dl-tbar.press i{background:#ff3b30}
+#duel .dl-pressclock{color:#ff6b60;font-weight:900;animation:dlPressPulse .5s ease-in-out infinite}
+#duel .dl-phone.dl-urgent{box-shadow:inset 0 0 0 4px rgba(255,59,48,.8)}
+#duel .dl-gnote{font-size:clamp(14px,1.2vw,20px);color:#ffd9a0;border:1px solid rgba(242,163,58,.5);border-radius:999px;padding:2px 12px}
+#duel .dl-kohead{display:flex;gap:14px;align-items:baseline;justify-content:center;flex-wrap:wrap;margin:4px 0}
+#duel .dl-kostage{font-weight:900;font-size:clamp(22px,2.4vw,40px);color:var(--gold,#ffd04a)}
+#duel .dl-kb{display:flex;gap:10px;justify-content:center;align-items:flex-start;overflow-x:auto;padding:4px 2px 8px;direction:rtl}
+#duel .kb-col{flex:0 0 auto;min-width:150px;display:flex;flex-direction:column;gap:5px}
+#duel .kb-h{font-weight:800;text-align:center;color:var(--gold,#ffd04a);font-size:clamp(15px,1.3vw,22px)}
+#duel .kb-m{display:flex;align-items:center;gap:5px;justify-content:center;background:rgba(0,0,0,.28);border-radius:9px;padding:3px 7px;flex-wrap:wrap}
+#duel .kb-v{font-size:.7em;opacity:.6}
+#duel .kb-p{font-weight:800;font-size:clamp(14px,1.2vw,21px);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#duel .dl-kb.compact .kb-p{font-size:clamp(13px,1.05vw,18px)}
+#duel .dl-kb.compact .kb-col{min-width:120px}
+#duel .kb-p.win{color:#b6e38f}
+#duel .kb-p.out{opacity:.5;text-decoration:line-through}
+#duel .kb-p.dl-away{text-decoration:line-through;text-decoration-color:#e0574e;opacity:.6}
+#duel .kb-by{font-size:.75em;color:#ffd9a0}
+#duel .dl-konext{font-size:clamp(18px,1.8vw,30px);text-align:center}
+#duel .dl-kohead-p{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 8px;border:2px solid var(--gold,#ffd04a);border-radius:14px;margin-bottom:6px;text-align:center}
+#duel .dl-kotag{font-weight:800;font-size:clamp(17px,4.6vw,22px)}
+#duel .dl-kotag.out{color:#ff9a90}
+#duel .dl-watchlist{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0}
+#duel .dl-wchip{font:inherit;font-weight:700;font-size:15px;padding:6px 10px;border-radius:999px;border:1.5px solid var(--line,rgba(234,217,174,.28));background:rgba(0,0,0,.3);color:inherit}
+#duel .dl-wchip.on{border-color:var(--gold,#ffd04a)}
+#duel .dl-kopod .pl{font-weight:900;font-size:clamp(16px,1.6vw,26px);color:var(--gold,#ffd04a)}
+#duel .dl-kopod .pp{display:flex;flex-direction:column;align-items:center}
+#duel .dl-kopod.phone{gap:6px}
+#duel .dl-kopod.phone .pd{min-width:0;flex:1}
+#duel .dl-kopod.phone .blk{width:100%;max-width:100px}
+#duel .dl-kopod .pn.me{color:var(--gold,#ffd04a);text-decoration:underline}
+#duel .dl-big.bad{color:#ff9a90}#duel .dl-big.good{color:#b6e38f}
 
 `;
 /* ---------- sounds: original WebAudio synthesis, routed through the game's own mixer (AU) so its mute buttons work ---------- */
@@ -666,7 +710,9 @@ function drawArena(cv, V, t) {
     g.font = `800 ${fs}px system-ui,"Segoe UI",Arial,sans-serif`; g.textAlign = "center"; g.textBaseline = "alphabetic";
     let nm = names[i] || ""; while (nm.length > 2 && g.measureText(nm).width > W * .4) nm = nm.slice(0, -1);
     if (nm !== (names[i] || "")) nm += "…";
-    g.lineWidth = fs * .22; g.strokeStyle = "rgba(0,0,0,.75)"; g.strokeText(nm, x, H * .1); g.fillStyle = V && V.me === i ? "#ffd04a" : "#f3ead6"; g.fillText(nm, x, H * .1);
+    const awayI = !!(V && V.away && V.away[i]);
+    g.lineWidth = fs * .22; g.strokeStyle = "rgba(0,0,0,.75)"; g.strokeText(nm, x, H * .1); g.fillStyle = awayI ? "#9a917f" : V && V.me === i ? "#ffd04a" : "#f3ead6"; g.fillText(nm, x, H * .1);
+    if (awayI) { const w = g.measureText(nm).width, y = H * .1 - fs * .32; g.save(); g.strokeStyle = "#e0574e"; g.lineWidth = Math.max(2, fs * .09); g.beginPath(); g.moveTo(x - w / 2 - fs * .1, y); g.lineTo(x + w / 2 + fs * .1, y); g.stroke(); g.fillStyle = "#e0574e"; g.beginPath(); g.arc(x + w / 2 + fs * .45, y, fs * .16, 0, Math.PI * 2); g.fill(); g.restore(); }
     const lostNow = anim && st.kind === "hit" && 1 - st.hitter === i && e > 470 && e < 1200 && Math.floor(e / 120) % 2 === 0;
     hearts(g, x, H * .1 + fs * .9, clamp(H * .028, 5, 18), Math.max(0, hp[i]), max, lostNow);
     if (V && V.ph === "q" && V.ans && V.ans[i] && !anim) {
@@ -1038,8 +1084,13 @@ const TEAMS = [
   { he: "הירוקים", full: "קבוצה ירוקה", col: "#6fd37a" }
 ];
 const SPLIT_HE = { auto: "אוטומטית", random: "אקראית", manual: "ידנית" };
-const MODES = { all: ["כל הכיתה בזוגות", "Everyone in pairs"], arena: ["דו-קרב אחד מול הכיתה", "One duel, the class watches"] };
-const WHY = { ko: "נוקאאוט", hp: "לפי לבבות", draw: "תיקו", forfeit: "יצא מהמשחק" };
+const MODES = { all: ["כל הכיתה בזוגות", "Everyone in pairs"], ko: ["טורניר פירמידה (נוק-אאוט)", "Knockout pyramid"], arena: ["דו-קרב אחד מול הכיתה", "One duel, the class watches"] };
+const WHY = { ko: "נוקאאוט", hp: "לפי לבבות", draw: "תיקו", forfeit: "יצא מהמשחק", kotie: "תיקו, הוכרע לפי תשובות נכונות ומהירות" };
+/* 2.7.6: "לפי לבבות" only happens when the question limit (default 7) is over and nobody lost all hearts. Say that clearly. */
+function whyHTML(why, R, sd) {
+  if (why === "hp") return '<span class="he">נגמרו</span> <span class="en">' + R + '</span> <span class="he">השאלות' + (sd ? " והסיבובים המכריעים" : "") + ' — הוכרע לפי לבבות</span>';
+  return '<span class="he">' + (WHY[why] || "") + '</span>';
+}
 const URLP = new URLSearchParams(location.search);
 function lvl(k) { return (typeof LEVELS !== "undefined" && LEVELS[k]) || { label: k, he: k, q: [2, 3] }; }
 function levelKeys() { return typeof LEVELS !== "undefined" ? Object.keys(LEVELS) : ["normal"]; }
@@ -1078,9 +1129,9 @@ function hostCreate() {
   H = {
     code: String(100000 + Math.floor(Math.random() * 900000)), net: null, status: "connecting",
     players: new Map(), banned: new Set(), nextPid: 1, mid: 1,
-    set: { mode: saved.mode === "arena" ? "arena" : "all", level: LEVELS[saved.level] ? saved.level : (settings.level || "normal"), hits: [3, 4, 5].includes(saved.hits) ? saved.hits : 3, rounds: [5, 7, 10].includes(saved.rounds) ? saved.rounds : 7, timer: [0, 10, 15, 20, 30].includes(saved.timer) ? saved.timer : 0, teams: [0, 2, 3].includes(saved.teams) ? saved.teams : 0 },
+    set: { mode: saved.mode === "arena" ? "arena" : saved.mode === "ko" ? "ko" : "all", level: LEVELS[saved.level] ? saved.level : (settings.level || "normal"), hits: [3, 4, 5].includes(saved.hits) ? saved.hits : 3, rounds: [5, 7, 10].includes(saved.rounds) ? saved.rounds : 7, timer: [0, 10, 15, 20, 30].includes(saved.timer) ? saved.timer : 0, teams: [0, 2, 3].includes(saved.teams) ? saved.teams : 0 },
     ph: "lobby", battle: 0, matches: [], played: new Set(), queue: [], deck: [], dp: 0, focus: null,
-    dock: LS.get("gm-duel-dock", true) !== false, dirty: true, lastB: 0, results: [], sndAt: 0, tickT: 0,
+    dock: LS.get("gm-duel-dock", true) !== false, dirty: true, lastB: 0, results: [], sndAt: 0, tickT: 0, T: null,
     tsplit: "auto", tpts: [0, 0, 0]
   };
   D.tsel = 0;
@@ -1175,7 +1226,7 @@ function teamBarHTML() { return teamsOn() ? `<div class="dl-tbarx" id="dlTeamBar
 function teamBarUpd(main) { const b = qs("#dlTeamBar", main); if (b) { const h = teamBarInner(); if (b._h !== h) { b._h = h; b.innerHTML = h; } } }
 function hostRecv(m, cid) {
   if (!H || !m) return;
-  if (m.t === "_drop") { const p = H.players.get(cid); if (p) { p.on = false; H.dirty = true; } return; }
+  if (m.t === "_drop") { const p = H.players.get(cid); if (p) { p.on = false; p.away = true; H.dirty = true; } return; }
   if (m.t === "hello") {
     if (H.banned.has(cid)) { H.net.send(cid, { t: "kick" }); return; }
     let p = H.players.get(cid);
@@ -1183,7 +1234,7 @@ function hostRecv(m, cid) {
       let name = cleanName(m.name) || "Player";
       const used = new Set([...H.players.values()].map(x => x.name.toLowerCase()));
       if (used.has(name.toLowerCase())) { let i = 2; while (used.has((name + " " + i).toLowerCase())) i++; name = name + " " + i; }
-      p = { pid: H.nextPid++, cid, name, on: true, joined: Date.now(), w: 0, d: 0, l: 0, dealt: 0, late: H.ph !== "lobby", col: AVATAR_COLS[(H.nextPid - 2) % AVATAR_COLS.length], avatar: 0, team: -1 };
+      p = { pid: H.nextPid++, cid, name, on: true, joined: Date.now(), w: 0, d: 0, l: 0, dealt: 0, late: H.ph !== "lobby", seenAt: Date.now(), away: !!m.away, col: AVATAR_COLS[(H.nextPid - 2) % AVATAR_COLS.length], avatar: 0, team: -1 };
       H.players.set(cid, p);
       if (teamsOn()) p.team = teamSmallest();   // new players join the smallest team; the teacher can move them
       if (H.set.mode === "arena" && !H.queue.includes(cid)) H.queue.push(cid);
@@ -1200,7 +1251,9 @@ function hostRecv(m, cid) {
   }
   const p = H.players.get(cid); if (!p) return;
   p.on = true;
+  p.seenAt = Date.now();
   if (m.t === "ans") hostAnswer(p, m);
+  else if (m.t === "away") { const v = !!m.v; if (!!p.away !== v) { p.away = v; H.dirty = true; hostRefresh(); logEv("away", { name: p.name, v }); } }
   else if (m.t === "avatar") { setAvatar(p, m.avatar); H.dirty = true; hostRefresh(); }
   else if (m.t === "bye") hostRemove(cid, "left");
 }
@@ -1209,10 +1262,13 @@ function hostAnswer(p, m) {
   if (!mt || mt.ph !== "q" || mt.rn !== m.rn) return;
   const i = mt.s.findIndex(x => x.cid === p.cid); if (i < 0) return;
   const S = mt.s[i]; if (S.pick >= 0) return;
+  // 2.7.6 speed pressure: after the deadline (+ a small network grace) the answer is too late
+  if (now() > qEnd(mt) + LATE_GRACE) { hostResolve(mt); return; }
   const a = Math.floor(Number(m.a)); if (!(a >= 0 && a < mt.q.choices.length)) return;
   S.pick = a; S.ms = Math.round(now() - mt.t0);
   logEv("ans", { m: mt.id, side: i, a, ok: a === mt.q.correct });
   H.dirty = true;
+  pressCheck(mt);
   // 2.6.4: vs the computer there is nothing to wait for. If the computer has not answered yet (its timer is still running),
   // it answers now, just after you, and the round is shown at once. If it already answered first, that stays as it was.
   if (H.solo) mt.s.forEach(x => { if (x.bot && x.pick < 0) botPick(mt, x, S.ms + 150 + Math.floor(Math.random() * 450)); });
@@ -1222,6 +1278,17 @@ function nextQ() {
   if (H.dp >= H.deck.length) { try { if (typeof refreshBank === "function") refreshBank(); } catch (e) {} H.deck = buildDeck(H.set.level); H.dp = 0; }
   return H.deck[H.dp++];
 }
+/* 2.7.6 speed pressure: when one side has answered and the other has not, the other side gets at most 1 second. */
+const PRESS_MS = 1000, LATE_GRACE = 250;
+function qEnd(m) { return m.pressEnd != null ? Math.min(m.t0 + m.dur, m.pressEnd) : m.t0 + m.dur; }
+function pressCheck(m) {
+  if (m.ph !== "q" || m.pressEnd != null) return;
+  const a0 = m.s[0].pick >= 0, a1 = m.s[1].pick >= 0;
+  if (a0 === a1) return;
+  const first = a0 ? 0 : 1;
+  m.pressAt = m.t0 + m.s[first].ms; m.pressEnd = m.pressAt + PRESS_MS; m.pressBy = first;
+  logEv("press", { m: m.id, by: first });
+}
 function roundMs() { return Math.round((H.set.timer || TIMERS[H.set.level] || 15) * 1000 * (H.set.tmul || 1)); }
 /* the room keeps one 'avatar' (1-8) per player; missing = 0 -> everyone draws the default character */
 function setAvatar(p, v) { v = avNorm(v); if (!v) return; p.avatar = v; H.matches.forEach(m => m.s.forEach(x => { if (x.cid === p.cid) x.avatar = v; })); logEv("avatar", { name: p.name, avatar: v }); }
@@ -1229,6 +1296,7 @@ function mkSide(p) { return p ? { cid: p.cid, name: p.name, hp: H.set.hits, pick
 function mkMatch(a, b) { const m = { id: H.mid++, s: [mkSide(a), mkSide(b)], r: 0, sd: 0, rn: 0, ph: "q", q: null, t0: 0, dur: 0, res: null, win: null, why: "", revAt: 0 }; m.xt = !!(teamsOn() && a && b && a.team >= 0 && b.team >= 0 && a.team !== b.team); startRound(m); return m; }
 function startRound(m) {
   m.q = nextQ(); m.ph = "q"; m.t0 = now(); m.dur = roundMs();
+  m.pressEnd = null; m.pressAt = 0; m.pressBy = -1;
   m.s.forEach(x => { x.pick = -1; x.ms = 0; if (x.bot) x.botAt = m.t0 + m.dur * (x.tw ? x.tw[0] + Math.random() * (x.tw[1] - x.tw[0]) : .3 + Math.random() * .45); });
   H.dirty = true;
 }
@@ -1238,8 +1306,8 @@ function hostResolve(m) {
   if (ok[0] && ok[1]) k = "clash";
   else if (ok[0] || ok[1]) { k = "hit"; h = ok[0] ? 0 : 1; m.s[1 - h].hp = Math.max(0, m.s[1 - h].hp - 1); const hp = H.players.get(m.s[h].cid); if (hp) hp.dealt++; }
   let f = -1; if (ok[0] && ok[1] && Math.abs(m.s[0].ms - m.s[1].ms) > 150) f = m.s[0].ms < m.s[1].ms ? 0 : 1;
-  m.rn++; m.s.forEach((x, i) => { if (ok[i]) x.right = (x.right || 0) + 1; });
-  m.res = { n: m.id * 1000 + m.rn, k, h, c, pk: [m.s[0].pick, m.s[1].pick], f, ok };
+  m.rn++; m.s.forEach((x, i) => { if (ok[i]) x.right = (x.right || 0) + 1; if (x.pick >= 0) x.tot = (x.tot || 0) + x.ms; });
+  m.res = { n: m.id * 1000 + m.rn, k, h, c, pk: [m.s[0].pick, m.s[1].pick], f, ok, late: m.s.map(x => x.pick < 0), press: m.pressEnd != null };
   m.ph = "rev"; m.revAt = now(); H.dirty = true;
   logEv("res", { m: m.id, k, h, hp: [m.s[0].hp, m.s[1].hp] });
   // sound on the projector for what it shows
@@ -1268,6 +1336,7 @@ function hostFinish(m, w, why) {
     else if (w === 1) H.queue = [b].concat(rest, H.players.has(a) ? [a] : []);
     else H.queue = rest.concat([a, b].filter(c => H.players.has(c)));
   }
+  if (koOn() && H.T) koMatchDone(m);
   logEv("end", { m: m.id, w, why });
   const visible = H.focus === m.id || H.matches.length === 1;
   if (visible && !H.solo && why !== "forfeit") setTimeout(() => SND.win(), 300);
@@ -1276,13 +1345,16 @@ function botPick(m, x, ms) { const c = m.q.correct, n = m.q.choices.length; x.pi
 function hostTick() {
   if (!H) return;
   const t = now();
+  awayTick();
+  koTick(t);
   H.matches.forEach(m => {
     if (m.ph === "q") {
       m.s.forEach(x => { if (x.bot && x.pick < 0 && t >= x.botAt) { botPick(m, x, Math.round(t - m.t0)); H.dirty = true; } });
-      if (m.s.every(x => x.pick >= 0) || t >= m.t0 + m.dur) hostResolve(m);
+      pressCheck(m);
+      if (m.s.every(x => x.pick >= 0) || t >= qEnd(m)) hostResolve(m);
     } else if (m.ph === "rev" && t - m.revAt >= REV_MS) hostAdvance(m);
   });
-  if (H.ph === "battle" && H.matches.length && H.matches.every(m => m.ph === "done") && t - Math.max(...H.matches.map(m => m.doneAt || 0)) > 2500) {
+  if (H.ph === "battle" && !koOn() && H.matches.length && H.matches.every(m => m.ph === "done") && t - Math.max(...H.matches.map(m => m.doneAt || 0)) > 2500) {
     H.ph = "between"; H.dirty = true; music("victory"); render();
   }
   if ((H.dirty && t - H.lastB > 120) || t - H.lastB > 1000) { H.dirty = false; H.lastB = t; hostSendAll(); }
@@ -1296,7 +1368,8 @@ function featured() { return H.matches.find(m => m.id === H.focus) || H.matches.
 function matchView(m, side) {
   const t = now();
   return {
-    id: m.id, rn: m.rn, r: m.r, R: H.set.rounds, sd: m.sd, ph: m.ph, left: m.ph === "q" ? Math.max(0, Math.round(m.t0 + m.dur - t)) : 0, dur: m.dur,
+    id: m.id, rn: m.rn, r: m.r, R: H.set.rounds, sd: m.sd, ph: m.ph, left: m.ph === "q" ? Math.max(0, Math.round(qEnd(m) - t)) : 0, dur: m.dur,
+    press: m.ph === "q" && m.pressEnd != null, pressBy: m.pressEnd != null ? m.pressBy : -1, away: m.s.map(x => sideAway(x)),
     me: side, tm: m.s.map(x => x.team >= 0 ? x.team : -1), names: m.s.map(x => x.name), av: m.s.map(x => x.avatar || 0), bot: m.s.map(x => !!x.bot), hp: m.s.map(x => x.hp), max: H.set.hits, ans: m.s.map(x => x.pick >= 0), my: side >= 0 ? m.s[side].pick : -1,
     q: { p: m.q.prompt, c: m.q.choices, tp: m.q.topic },
     res: (m.ph === "rev" || m.ph === "done") && m.res ? Object.assign({ ra: Math.round(t - m.revAt) }, m.res) : null,
@@ -1305,17 +1378,25 @@ function matchView(m, side) {
 }
 function stFor(p) {
   const B = board(), rank = B.indexOf(p) + 1;
-  const o = { t: "st", ph: H.ph, code: H.code, bn: H.battle, mode: H.set.mode, n: H.players.size, me: { pid: p.pid, name: p.name, w: p.w, d: p.d, l: p.l, col: p.col, avatar: p.avatar || 0 }, rank, board: B.slice(0, 5).map(x => [x.name, x.w, x.d, x.l, x.pid, teamsOn() ? x.team : -1]) };
+  const o = { t: "st", ph: H.ph, code: H.code, bn: H.battle, mode: H.set.mode, n: H.players.size, me: { pid: p.pid, name: p.name, w: p.w, d: p.d, l: p.l, col: p.col, avatar: p.avatar || 0 }, rank, board: B.slice(0, 5).map(x => [x.name, x.w, x.d, x.l, x.pid, teamsOn() ? x.team : -1, isAwayP(x) ? 1 : 0]) };
   if (teamsOn()) {
     const nn = teamCount(), sz = teamSizes();
     o.tm = { n: nn, me: p.team, sizes: sz, pts: H.tpts.slice(0, nn), mates: H.ph === "lobby" ? [...H.players.values()].filter(x => x.team === p.team && x !== p).map(x => x.name).slice(0, 12) : [] };
   }
+  o.aw = [...H.players.values()].filter(x => isAwayP(x)).map(x => x.name);
+  if (koOn() && H.T) o.ko = koInfo(p);
   if (H.ph === "battle") {
     const mm = matchOf(p.cid);
     if (mm) o.m = matchView(mm[0], mm[1]);
     else { const f = featured(); if (f) o.watch = matchView(f, -1); }
+    if (o.ko) {
+      const live = H.matches.filter(m => !mm || m !== mm[0]);
+      o.watches = live.map(m => matchView(m, -1));
+      if (!mm && o.watches.length) o.watch = o.watches.find(w => w.ph !== "done") || o.watches[0];
+    }
     if (H.set.mode === "arena") o.line = H.queue.indexOf(p.cid) + 1;
   }
+  if (o.ko && (H.ph === "between" || H.ph === "final")) { o.watches = H.matches.map(m => matchView(m, -1)); }
   return o;
 }
 function swissPairs(ps) {
@@ -1329,6 +1410,122 @@ function swissPairs(ps) {
   }
   return { pairs, odd: list[0] || null };
 }
+
+/* ================= 2.7.6: away / minimized players ================= */
+const AWAY_MS = 9000;
+function isAwayP(p) { return !!p && (!p.on || !!p.away || (p.seenAt && Date.now() - p.seenAt > AWAY_MS)); }
+function sideAway(x) { if (!x || !x.cid || !H) return false; return isAwayP(H.players.get(x.cid)); }
+function awayTick() {
+  if (!H) return;
+  let ch = false;
+  H.players.forEach(p => { const a = isAwayP(p); if (p._aw !== a) { p._aw = a; ch = true; } });
+  if (ch) { H.dirty = true; hostRefresh(); }
+}
+function awayOf(cid) { return isAwayP(H && H.players.get(cid)); }
+function nmSpan(name, away, cls) { return '<span class="en' + (cls ? " " + cls : "") + (away ? " dl-away" : "") + '">' + esc(name) + '</span>' + (away ? '<i class="dl-awaydot" aria-hidden="true"></i>' : ""); }
+function cidAwayByName(name) { if (!H) return false; for (const p of H.players.values()) if (p.name === name) return isAwayP(p); return false; }
+
+/* ================= 2.7.6: knockout pyramid tournament ================= */
+const KO_NEXT_MS = 8000;
+function koOn() { return !!(H && !H.solo && H.set.mode === "ko"); }
+function koStageName(n, idx) { return n <= 2 ? "גמר" : n <= 4 ? "חצי גמר" : n <= 8 ? "רבע גמר" : "שלב " + idx; }
+function koAlive() { return H.T ? H.T.alive.filter(c => H.players.has(c)) : []; }
+function koName(cid) { const p = H.players.get(cid); return p ? p.name : (H.T && H.T.names[cid]) || "?"; }
+function koAv(cid) { const p = H.players.get(cid); return p ? p.avatar || 0 : (H.T && H.T.avs[cid]) || 0; }
+function koBegin(ps) {
+  H.T = { stage: 0, stages: [], alive: ps.map(p => p.cid), out: [], champ: null, byeHad: new Set(), nextAt: 0, names: {}, avs: {}, startN: ps.length };
+  ps.forEach(p => { H.T.names[p.cid] = p.name; H.T.avs[p.cid] = p.avatar || 0; });
+  koStartStage();
+}
+function koStartStage() {
+  const T = H.T, alive = koAlive();
+  T.stage++;
+  const list = shuf(alive.map(c => H.players.get(c))).sort((a, b) => (b.w) - (a.w));
+  let bye = null;
+  if (list.length % 2) {
+    let k = -1; for (let i = list.length - 1; i >= 0; i--) if (!T.byeHad.has(list[i].cid)) { k = i; break; }
+    if (k < 0) k = list.length - 1;
+    bye = list.splice(k, 1)[0]; T.byeHad.add(bye.cid);
+  }
+  const st = { name: koStageName(alive.length, T.stage), n: alive.length, pairs: [], bye: bye ? bye.cid : null, mids: [] };
+  H.battle++; H.matches = []; H.focus = null;
+  while (list.length > 1) { const a = list.shift(), b = list.shift(); const m = mkMatch(a, b); m.ko = T.stage; H.matches.push(m); st.mids.push(m.id); st.pairs.push([a.cid, b.cid, null]); }
+  T.stages.push(st); T.nextAt = 0;
+  H.ph = "battle"; H.dirty = true; music("fight"); SND.round();
+  logEv("kostage", { stage: T.stage, name: st.name, n: alive.length, bye: st.bye });
+  render();
+}
+function koTieBreak(m) {
+  const r = [m.s[0].right || 0, m.s[1].right || 0];
+  if (r[0] !== r[1]) return r[0] > r[1] ? 0 : 1;
+  const t = [0, 1].map(i => m.s[i].tot || 0);
+  if (t[0] !== t[1]) return t[0] < t[1] ? 0 : 1;
+  return Math.random() < .5 ? 0 : 1;
+}
+function koMatchDone(m) {
+  if (!koOn() || !H.T || m.ko !== H.T.stage || m.koDone) return;
+  m.koDone = true;
+  let w = m.win;
+  if (w === -1) { w = koTieBreak(m); m.win = w; m.why = "kotie"; }
+  const st = H.T.stages[H.T.stage - 1];
+  const loseC = m.s[1 - w].cid;
+  st.pairs.forEach(pr => { if (pr[0] === m.s[0].cid && pr[1] === m.s[1].cid) pr[2] = w; });
+  if (loseC) { H.T.alive = H.T.alive.filter(c => c !== loseC); H.T.out.push({ cid: loseC, stage: H.T.stage, name: st.name, by: m.s[w].cid }); }
+  H.dirty = true;
+}
+function koStageOver() {
+  const T = H.T; if (!T || H.ph !== "battle") return;
+  if (!H.matches.every(m => m.ph === "done")) return;
+  H.matches.forEach(m => koMatchDone(m));
+  const alive = koAlive();
+  if (alive.length <= 1) {
+    T.champ = alive[0] || null;
+    H.ph = "final"; H.dirty = true; music("victory"); logEv("kochamp", { champ: T.champ }); render(); return;
+  }
+  H.ph = "between"; T.nextAt = now() + KO_NEXT_MS; H.dirty = true; music("victory"); render();
+}
+function koTick(t) {
+  if (!koOn() || !H.T) return;
+  if (H.ph === "battle" && H.matches.every(m => m.ph === "done") && t - Math.max(0, ...H.matches.map(m => m.doneAt || 0)) > 2500) koStageOver();
+  if (H.ph === "between" && H.T.nextAt && t >= H.T.nextAt) { H.T.nextAt = 0; koStartStage(); }
+}
+function koInfo(p) {
+  const T = H.T; if (!T) return null;
+  const st = T.stages[T.stage - 1] || { name: "", bye: null, pairs: [] };
+  const o = { stage: T.stage, name: st.name, bye: st.bye === p.cid && H.ph !== "final", champ: T.champ, done: H.ph === "final", alive: koAlive().length };
+  o.out = !T.alive.includes(p.cid);
+  if (H.ph === "between" && T.nextAt) o.next = Math.max(0, Math.ceil((T.nextAt - now()) / 1000));
+  if (H.ph === "final") o.pod = koPodium().map(x => x.map(c => [koName(c), koAv(c), c === p.cid]));
+  o.nextName = koStageName(koAlive().length, T.stage + 1);
+  return o;
+}
+function koPodium() {
+  const T = H.T; if (!T) return [[], [], []];
+  const champ = T.champ, fin = T.stages[T.stages.length - 1];
+  let second = [];
+  if (fin) fin.pairs.forEach(pr => { if (pr[2] != null) { const l = pr[1 - pr[2]]; if (l !== champ) second.push(l); } });
+  if (!second.length) second = T.out.slice(-1).map(x => x.cid).filter(c => c !== champ);
+  const semiStage = T.stages.length - 1;
+  const semi = T.out.filter(x => x.stage === semiStage && !second.includes(x.cid)).map(x => x.cid);
+  return [[champ].filter(Boolean), second, semi];
+}
+function koBracketHTML(compact) {
+  const T = H.T; if (!T) return "";
+  const cell = (cid, cls) => cid ? '<span class="kb-p ' + (cls || "") + (awayOf(cid) ? " dl-away" : "") + '">' + esc(koName(cid)) + '</span>' : '<span class="kb-p none">—</span>';
+  return '<div class="dl-kb' + (compact ? " compact" : "") + '">' + T.stages.map((st, si) => '<div class="kb-col"><div class="kb-h he">' + esc(st.name) + '</div>' + st.pairs.map(pr => {
+      const w = pr[2];
+      return '<div class="kb-m">' + cell(pr[0], w == null ? "" : w === 0 ? "win" : "out") + '<span class="kb-v">נגד</span>' + cell(pr[1], w == null ? "" : w === 1 ? "win" : "out") + '</div>';
+    }).join("") + (st.bye ? '<div class="kb-m bye">' + cell(st.bye, si < T.stages.length - 1 || H.ph === "final" ? "win" : "") + '<span class="kb-by he">עולה אוטומטית לשלב הבא</span></div>' : "") + '</div>').join("") + (H.ph === "final" && T.champ ? '<div class="kb-col"><div class="kb-h he">אלוף</div><div class="kb-m">' + cell(T.champ, "win") + '</div></div>' : "") + '</div>';
+}
+function koHeadUpd(main) {
+  const el = qs("#dlKoWrap", main); if (!el) return;
+  const h = koHeadHTML(); if (el._h !== h) { el._h = h; el.innerHTML = h; }
+}
+function koHeadHTML() {
+  if (!koOn() || !H.T) return "";
+  const st = H.T.stages[H.T.stage - 1];
+  return '<div id="dlKoWrapInner"><div class="dl-kohead"><span class="he dl-kostage">' + esc(st ? st.name : "") + '</span><span class="he muted">נשארו <b class="en">' + koAlive().length + '</b></span></div>' + koBracketHTML(true) + '</div>';
+}
 function hostStartBattle() {
   const ps = [...H.players.values()].filter(p => p.on);
   if (ps.length < 2) { toast("צריך לפחות 2 שחקנים"); return; }
@@ -1336,6 +1533,12 @@ function hostStartBattle() {
   if (!H.deck.length || H.deckLevel !== H.set.level) { H.deck = buildDeck(H.set.level); H.dp = 0; H.deckLevel = H.set.level; }
   if (H.deck.length < 4) { toast("אין מספיק שאלות. בחרו עוד נושאים בתפריט"); return; }
   LS.set("gm-duel-set", H.set);
+  if (H.set.mode === "ko") {
+    if (H.T && H.ph === "between") { koStartStage(); return; }
+    if (H.T && H.ph !== "lobby") return;
+    H.T = null;
+    koBegin(ps); return;
+  }
   H.battle++; H.matches = []; H.focus = null;
   ps.forEach(p => { p.late = false; });
   if (H.set.mode === "arena") {
@@ -1360,6 +1563,7 @@ function hostStartBattle() {
 function hostRemove(cid, why) {
   const p = H.players.get(cid); if (!p) return;
   H.players.delete(cid); H.queue = H.queue.filter(c => c !== cid);
+  if (H.T) { H.T.names[cid] = p.name; H.T.avs[cid] = p.avatar || 0; }
   H.matches.forEach(m => { if (m.ph === "done") return; const i = m.s.findIndex(x => x.cid === cid); if (i >= 0) { m.s[i].hp = 0; m.s[i].cid = null; hostFinish(m, 1 - i, "forfeit"); } });
   setTimeout(() => { try { H && H.net && H.net.forget(cid); } catch (e) {} }, 3000);
   H.dirty = true; logEv(why === "kick" ? "kick" : "left", { name: p.name });
@@ -1381,7 +1585,7 @@ function hostClose() {
 }
 function hostAgain() {
   H.players.forEach(p => { p.w = p.d = p.l = p.dealt = 0; p.late = false; });
-  H.played.clear(); H.results = []; H.matches = []; H.battle = 0; H.tpts = [0, 0, 0]; H.ph = "lobby"; H.focus = null; H.dirty = true; music("menu"); render();
+  H.played.clear(); H.results = []; H.matches = []; H.battle = 0; H.tpts = [0, 0, 0]; H.ph = "lobby"; H.focus = null; H.T = null; H.dirty = true; music("menu"); render();
 }
 function hostRefresh() { if (D.upd) D.upd(true); }
 
@@ -1411,7 +1615,7 @@ function playerConnect() {
   });
 }
 function connMsg() { const el = qs("#dlConnMsg"); if (el) el.style.display = P && P.noconn && !P.pid ? "" : "none"; }
-function sendHello() { if (P && P.net) P.net.send({ t: "hello", name: P.name, avatar: P.avatar || 0 }); }
+function sendHello() { if (P && P.net) P.net.send({ t: "hello", name: P.name, avatar: P.avatar || 0, away: !!document.hidden }); }
 function reconnectSoon() { if (!P || P.rc) return; P.rc = setTimeout(() => { if (!P) return; P.rc = 0; try { P.net.close(); } catch (e) {} P.pid = 0; playerConnect(); }, 1500); }
 function playerStop() { if (!P) return; clearInterval(P.helloT); clearTimeout(P.rc); try { P.net && P.net.close(); } catch (e) {} P = null; }
 function playerMsg(m) {
@@ -1488,10 +1692,38 @@ function closeDuel() {
   try { if (typeof AU !== "undefined" && AU.ctx) { AU.battle = false; setMusic("menu"); } } catch (e) {}
 }
 function show(view, arg) { D.view = view; D.arg = arg; D.vkey = ""; if (!D.open) openDuel(); render(); }
+function koSpec(st) { return !!(st && st.ko && st.ko.out && (!st.m || st.m.ph === "done") && st.watches && st.watches.length); }
+function specWatch(st) {
+  if (!st) return null;
+  if (st.ko && st.watches && st.watches.length && (!st.m || st.m.ph === "done")) {
+    let w = st.watches.find(x => x.id === P.watchId);
+    if (!w || (w.ph === "done" && st.watches.some(x => x.ph !== "done"))) w = st.watches.find(x => x.ph !== "done") || w || st.watches[0];
+    return w;
+  }
+  return st.watch || null;
+}
+function koHeadPhone(main, st) {
+  const el = qs("#dlKoHead", main); if (!el) return;
+  const k = st.ko;
+  if (!k) { el.hidden = true; return; }
+  el.hidden = false;
+  const tag = k.out ? "הודחת — צופה בקרבות" : k.bye ? "עלית אוטומטית לשלב הבא" : "טורניר פירמידה";
+  const h = '<span class="he dl-kostage">' + esc(k.name) + '</span><span class="he dl-kotag' + (k.out ? " out" : "") + '">' + tag + '</span>';
+  if (el._h !== h) { el._h = h; el.innerHTML = h; }
+}
+function koPhoneBoardHTML(st) {
+  const k = st.ko;
+  if (st.ph === "final" && k.pod) {
+    const champ = k.pod[0] && k.pod[0][0];
+    return `<div class="dl-phone dl-center"><div class="dl-card"><h2 class="he">אלוף הטורניר</h2>${champ && champ[2] ? `<p class="he dl-big">ניצחת! מקום 1</p>` : ""}${koPodiumHTML(k.pod, true)}<p class="muted he">מחכים שהמורה יתחיל טורניר חדש באותו חדר.</p></div></div>`;
+  }
+  const title = k.out ? "הודחת — צופה בקרבות" : "עלית לשלב הבא!";
+  return `<div class="dl-phone dl-center"><div class="dl-card"><div class="dl-kostage he">${esc(k.name)} · סוף השלב</div><div class="dl-big he ${k.out ? "bad" : "good"}">${title}</div><p class="he">השלב הבא: <b>${esc(k.nextName || "")}</b>${k.next != null ? ` · <span class="muted">מתחיל בעוד</span> <b class="en">${k.next}</b>` : ""}</p><p class="muted he">נשארו <b class="en">${k.alive}</b> שחקנים</p></div></div>`;
+}
 function curView() {
   if (H && H.solo) return H.ph === "battle" ? (P && P.st && P.st.m ? "pfight" : "solgo") : H.ph === "lobby" ? "solgo" : "solend";
   if (H) return H.ph === "lobby" ? "lobby" : H.ph === "battle" ? (H.focus != null || H.matches.length === 1 ? "focus" : "grid") : H.ph;
-  if (P) { const st = P.st; if (D.picking && st && !st.m) return "ppick"; if (!st) return "pconn"; if (st.ph === "lobby") return "pwait"; if (st.ph === "battle") return st.m ? "pfight" : "pwatch"; return "pboard"; }
+  if (P) { const st = P.st; if (D.picking && st && !st.m) return "ppick"; if (!st) return "pconn"; if (st.ph === "lobby") return "pwait"; if (st.ph === "battle") { if (koSpec(st)) return "pwatch"; return st.m ? "pfight" : "pwatch"; } return "pboard"; }
   return D.view || "menu";
 }
 function render() {
@@ -1501,7 +1733,7 @@ function render() {
   if (v === "ppick") key += "|" + (P ? "in" : "out");
   if (H && H.solo) key += "|solo|" + H.ph + "|" + H.battle + "|" + (P && P.st && P.st.m ? P.st.m.id : "");
   else if (H) key += "|" + H.code + "|" + H.battle + "|" + (H.focus == null ? "" : H.focus) + "|" + H.matches.length + "|" + (H.dock ? 1 : 0);
-  else if (P && P.st) key += "|" + (P.st.m ? P.st.m.id : "") + "|" + P.st.ph;
+  else if (P && P.st) key += "|" + (P.st.m ? P.st.m.id : "") + "|" + P.st.ph + (koSpec(P.st) ? "|spec" : "");
   else key += "|" + JSON.stringify(D.arg || "");
   if (key !== D.vkey) { D.vkey = key; build(v); toolsRefresh(); }
   else if (D.upd) D.upd(false);
@@ -1525,7 +1757,7 @@ function sayFor(mv, who) {
   const N = mv.names;
   if (mv.ph === "done") {
     if (who === "me") return mv.win === -1 ? [`<span class="he">תיקו!</span>`, "gold"] : mv.win === mv.me ? [`<span class="he">ניצחת!</span> ${mv.why === "forfeit" ? `<span class="he">(היריב יצא)</span>` : ""}`, "good"] : [`<span class="he">הפסדת. בפעם הבאה!</span>`, "bad"];
-    return mv.win === -1 ? [`<span class="he">תיקו!</span>`, "gold"] : [`<span class="he">ניצחון של</span> <b class="en">${esc(N[mv.win])}</b> <span class="muted he">(${WHY[mv.why] || ""})</span>`, "gold"];
+    return mv.win === -1 ? [`<span class="he">תיקו!</span>`, "gold"] : mv.why === "hp" ? [`<span class="he">נגמרו</span> <span class="en">${mv.R}</span> <span class="he">השאלות${mv.sd ? " והסיבובים המכריעים" : ""} — ניצחון ל-</span><b class="en">${esc(N[mv.win])}</b> <span class="he">לפי לבבות</span>`, "gold"] : [`<span class="he">ניצחון של</span> <b class="en">${esc(N[mv.win])}</b> <span class="muted">(${whyHTML(mv.why)})</span>`, "gold"];
   }
   if (mv.ph === "rev" && mv.res) {
     const r = mv.res;
@@ -1539,6 +1771,21 @@ function sayFor(mv, who) {
     return [`<span class="he">מחכים לתשובות…</span>`, ""];
   }
   return ["", ""];
+}
+function pressUpd(main, mv, phone) {
+  const el = qs("#dlPress", main); if (!el) return;
+  let txt = "";
+  if (mv && mv.ph === "q" && mv.press) {
+    if (!phone) txt = "אחד השחקנים ענה! ליריב נשארה שנייה אחת";
+    else if (mv.me >= 0 && mv.pressBy !== mv.me && mv.my < 0) txt = "היריב ענה! שנייה אחת...";
+    else if (mv.me >= 0 && mv.pressBy === mv.me) txt = "ענית ראשון! ליריב נשארה שנייה אחת";
+    else txt = "";
+  }
+  if (el._t !== txt) { el._t = txt; el.textContent = txt; el.hidden = !txt; }
+  const urgent = !!(mv && mv.ph === "q" && mv.press && (!phone || (mv.pressBy !== mv.me && mv.my < 0)));
+  const c = qs("#dlClock", main), b = qs("#dlTbar", main);
+  if (c) c.classList.toggle("press", urgent); if (b) b.classList.toggle("press", urgent);
+  const root = qs(".dl-phone", main) || qs(".dl-focus", main); if (root && phone) root.classList.toggle("dl-urgent", urgent);
 }
 function roundLabel(mv) {
   if (!mv) return "";
@@ -1560,7 +1807,7 @@ function optsHTML(mv, phone) {
     if (rev) { if (i === mv.res.c) cls += " ok"; else if (phone ? mv.my === i : mv.res.pk.includes(i)) cls += " bad"; }
     else if (phone && mv.my === i) cls += " pick";
     let who = "";
-    if (!phone && rev) { const ws = mv.names.filter((n, k) => mv.res.pk[k] === i); if (ws.length) who = `<span class="who">${ws.map(n => `<span>${esc(n)}</span>`).join("")}</span>`; }
+    if (!phone && rev) { const ws = mv.names.filter((n, k) => mv.res.pk[k] === i); if (ws.length) who = `<span class="who">${mv.names.map((n, k) => mv.res.pk[k] === i ? `<span class="${mv.away && mv.away[k] ? "dl-away" : ""}">${esc(n)}</span>` : "").join("")}</span>`; }
     const dis = phone && (mv.ph !== "q" || mv.my >= 0) ? " disabled" : "";
     return `<button type="button" class="${cls}"${phone ? ` data-act="ans" data-i="${i}"` : ""}${dis}><span>${esc(c)}</span>${who}</button>`;
   }).join("");
@@ -1576,11 +1823,11 @@ function dockHTML() {
 function wireDock(main) { const c = qs("#dlDockQr", main); if (c) qrInto(c, H.code); }
 function tileHTML(p) {
   const mm = H.ph === "battle" ? matchOf(p.cid) : null;
-  return `<button type="button" class="dl-pt${p.on ? "" : " offl"}${teamsOn() && p.team >= 0 ? " tm t" + p.team : ""}" data-act="ptile" data-pid="${p.pid}" aria-label="${esc(p.name)}">${avImg(p.avatar, "dl-av", 64)}<span class="nm en">${esc(p.name)}</span><span class="rec"><span class="en">${p.w}-${p.d}-${p.l}</span>${mm && mm[0].ph !== "done" ? " · " + ico("swords", 13, 2.4) : ""}${p.on ? "" : " · " + ico("wifioff", 13, 2.4)}</span></button>`;
+  return `<button type="button" class="dl-pt${p.on ? "" : " offl"}${isAwayP(p) ? " away" : ""}${teamsOn() && p.team >= 0 ? " tm t" + p.team : ""}" data-act="ptile" data-pid="${p.pid}" aria-label="${esc(p.name)}">${avImg(p.avatar, "dl-av", 64)}<span class="nm en${isAwayP(p) ? " dl-away" : ""}">${esc(p.name)}</span>${isAwayP(p) ? `<span class="dl-awaytag he">לא במסך</span>` : ""}<span class="rec"><span class="en">${p.w}-${p.d}-${p.l}</span>${mm && mm[0].ph !== "done" ? " · " + ico("swords", 13, 2.4) : ""}${p.on ? "" : " · " + ico("wifioff", 13, 2.4)}</span></button>`;
 }
 function fillTiles(box) {
   const ps = [...H.players.values()];
-  const sig = ps.map(p => [p.pid, p.name, p.avatar, p.on, p.w, p.d, p.l, teamsOn() ? p.team : -1, H.ph === "battle" && matchOf(p.cid) ? matchOf(p.cid)[0].ph : ""].join(":")).join("|");
+  const sig = ps.map(p => [p.pid, p.name, p.avatar, p.on, isAwayP(p), p.w, p.d, p.l, teamsOn() ? p.team : -1, H.ph === "battle" && matchOf(p.cid) ? matchOf(p.cid)[0].ph : ""].join(":")).join("|");
   if (box._sig === sig) return; box._sig = sig;
   box.innerHTML = ps.length ? ps.map(tileHTML).join("") : `<p class="muted he">מחכים לשחקנים…</p>`;
   qsa("canvas[data-col]", box).forEach(c => drawAvatar(c, c.dataset.col));
@@ -1701,6 +1948,7 @@ VIEWS.lobby = {
       <div class="dl-net" id="dlNet">${netBadge()}</div></div>
     <div class="dl-card"><h3 class="he">הגדרות</h3>
       <div class="dl-lbl he">איך משחקים</div><div class="dl-chips" id="dlc-mode">${chipsHTML("mode")}</div>
+      <p class="muted he dl-modehint" id="dlModeHint"></p>
       <div class="dl-lbl he">חלוקה לקבוצות</div><div class="dl-chips" id="dlc-teams">${chipsHTML("teams")}</div>
       <div class="dl-lbl he">רמת קושי</div><div class="dl-chips" id="dlc-level">${chipsHTML("level")}</div>
       <div class="dl-lbl he">לבבות לכל שחקן</div><div class="dl-chips" id="dlc-hits">${chipsHTML("hits")}</div>
@@ -1727,7 +1975,8 @@ VIEWS.lobby = {
       qs("#dlCount", main).textContent = String(H.players.size);
       const tc = tm ? teamCheck() : "";
       const b = qs("#dlStart", main); b.disabled = on < 2 || !!tc;
-      qs("#dlStartHint", main).textContent = on < 2 ? "צריך לפחות 2 שחקנים" : (tm ? "" : (H.set.mode === "all" && on % 2 ? "מספר אי-זוגי: שחקן אחד יילחם בגובלין" : ""));
+      qs("#dlStartHint", main).textContent = on < 2 ? "צריך לפחות 2 שחקנים" : (tm ? "" : (H.set.mode === "all" && on % 2 ? "מספר אי-זוגי: שחקן אחד יילחם בגובלין" : H.set.mode === "ko" && on % 2 ? "מספר אי-זוגי: שחקן אחד עולה אוטומטית לשלב הבא" : ""));
+      const mh = qs("#dlModeHint", main); if (mh) mh.textContent = H.set.mode === "ko" ? "טורניר פירמידה: המנצחים עולים לשלב הבא, המפסידים צופים בקרבות עד שנשאר מקום ראשון." : H.set.mode === "all" ? "כולם משחקים בכל סבב." : "";
     };
   }
 };
@@ -1736,7 +1985,7 @@ function fillTeams(box, force) {
   if (!H) return; if (!teamsOn()) { if (box._sig) { box._sig = ""; box.innerHTML = ""; } return; }
   const n = teamCount(), ps = [...H.players.values()].sort((a, b) => a.pid - b.pid);
   if (D.tsel && !ps.some(p => p.pid === D.tsel)) D.tsel = 0;
-  const sig = [n, H.tsplit, D.tsel, teamCheck(), ps.map(p => [p.pid, p.name, p.avatar, p.on, p.team].join(":")).join("|")].join("#");
+  const sig = [n, H.tsplit, D.tsel, teamCheck(), ps.map(p => [p.pid, p.name, p.avatar, p.on, isAwayP(p), p.team].join(":")).join("|")].join("#");
   if (!force && box._sig === sig) return; box._sig = sig;
   const sz = teamSizes(), sel = ps.find(p => p.pid === D.tsel), msg = teamCheck();
   let h = `<div class="dl-ttools"><span class="dl-tsplit he">אופן החלוקה: <b>${SPLIT_HE[H.tsplit] || ""}</b></span>
@@ -1748,7 +1997,7 @@ function fillTeams(box, force) {
     const mem = ps.filter(p => p.team === i);
     h += `<div class="dl-tcol t${i}${sel ? " pick" : ""}" data-act="tdrop" data-team="${i}">
       <div class="dl-thead"><span class="num en">${i + 1}</span><span class="nm he">${TEAMS[i].full}</span><span class="cnt"><b class="en">${sz[i]}</b></span></div>
-      <div class="dl-tlist">${mem.length ? mem.map(p => `<button type="button" class="dl-tp${p.pid === D.tsel ? " sel" : ""}${p.on ? "" : " offl"}" draggable="true" data-act="tpick" data-pid="${p.pid}" aria-pressed="${p.pid === D.tsel}">${avImg(p.avatar, "dl-av", 48)}<span class="nm en">${esc(p.name)}</span></button>`).join("") : `<p class="dl-tempty he">אין שחקנים בקבוצה</p>`}</div>
+      <div class="dl-tlist">${mem.length ? mem.map(p => `<button type="button" class="dl-tp${p.pid === D.tsel ? " sel" : ""}${p.on ? "" : " offl"}" draggable="true" data-act="tpick" data-pid="${p.pid}" aria-pressed="${p.pid === D.tsel}">${avImg(p.avatar, "dl-av", 48)}<span class="nm en${isAwayP(p) ? " dl-away" : ""}">${esc(p.name)}</span></button>`).join("") : `<p class="dl-tempty he">אין שחקנים בקבוצה</p>`}</div>
       ${sel && sel.team !== i ? `<div class="dl-there he">${ico("check", 22, 3)} להעביר לכאן</div>` : ""}
     </div>`;
   }
@@ -1757,13 +2006,25 @@ function fillTeams(box, force) {
 }
 function refreshTeams(force) { const b = qs("#dlTeamPanel"); if (b && H) fillTeams(b, force); const st = qs("#dlStart"); if (st && H) { const on = [...H.players.values()].filter(p => p.on).length; st.disabled = on < 2 || !!teamCheck(); } }
 /* ---- host battle: all pairs ---- */
+function onlineN() { return H ? [...H.players.values()].filter(p => p.on).length : 0; }
+function goblinNote() {
+  if (!H || H.solo) return "";
+  const g = H.matches.filter(m => m.s.some(x => x.bot && !x.npc));
+  if (!g.length) return "";
+  const late = [...H.players.values()].filter(p => p.late).length, off = H.players.size - onlineN();
+  let why = "מספר השחקנים ששיחקו בסבב היה אי-זוגי";
+  if (late) why = "שחקן הצטרף אחרי תחילת הסבב";
+  else if (off) why = "שחקן לא מחובר לא שובץ בסבב";
+  return '<span class="dl-gnote he" id="dlGNote">מול Goblin: ' + why + '</span>';
+}
+function goblinNoteUpd(main) { const el = qs("#dlGNote", main), h = goblinNote(); if (!h) { if (el) el.remove(); return; } if (el) { const t = el; const tmp = document.createElement("div"); tmp.innerHTML = h; if (t.textContent !== tmp.textContent) t.textContent = tmp.textContent; } }
 function battleHead(extra) {
-  return `<div class="dl-bhead">${extra || ""}<span class="bt"><span class="he">סבב</span> <span class="en">${H.battle}</span></span><span class="muted he">${MODES[H.set.mode][0]}</span><span style="flex:1"></span>
-    <button type="button" class="dl-btn sec" data-act="roster">${ico("users", 22)}<span class="he">שחקנים</span> <span class="en" id="dlCount">${H.players.size}</span></button>
+  return `<div class="dl-bhead">${extra || ""}<span class="bt"><span class="he">סבב</span> <span class="en">${H.battle}</span></span><span class="muted he">${MODES[H.set.mode][0]}</span>${goblinNote()}<span style="flex:1"></span>
+    <button type="button" class="dl-btn sec" data-act="roster">${ico("users", 22)}<span class="he">שחקנים</span> <span class="en" id="dlCount">${onlineN()}</span></button>
     <button type="button" class="dl-btn sec" data-act="endbattle">${ico("skip", 22)}<span class="he">סיום הסבב</span></button></div>${teamBarHTML()}`;
 }
 VIEWS.grid = {
-  html: () => `<div class="dl-wrap dl-battle">${battleHead()}<div class="dl-grid" style="--cols:${H.matches.length <= 1 ? 1 : H.matches.length <= 4 ? 2 : H.matches.length <= 9 ? 3 : 4}">${H.matches.map(m => `<button type="button" class="dl-mc" data-act="focus" data-mid="${m.id}" aria-label="הגדלת הקרב"><canvas id="mc-${m.id}"></canvas><div class="mq" id="mq-${m.id}"></div><div class="ms"><span id="mr-${m.id}"></span><span id="mt-${m.id}"></span></div></button>`).join("")}</div></div>${dockHTML()}`,
+  html: () => `<div class="dl-wrap dl-battle">${battleHead()}<div id="dlKoWrap">${koHeadHTML()}</div><div class="dl-grid" style="--cols:${H.matches.length <= 1 ? 1 : H.matches.length <= 4 ? 2 : H.matches.length <= 9 ? 3 : 4}">${H.matches.map(m => `<button type="button" class="dl-mc" data-act="focus" data-mid="${m.id}" aria-label="הגדלת הקרב"><canvas id="mc-${m.id}"></canvas><div class="mq" id="mq-${m.id}"></div><div class="ms"><span id="mr-${m.id}"></span><span id="mt-${m.id}"></span></div></button>`).join("")}</div></div>${dockHTML()}`,
   wire(main) {
     wireDock(main);
     H.matches.forEach(m => D.canvases.push({ cv: qs("#mc-" + m.id, main), V: () => matchView(m, -1) }));
@@ -1773,10 +2034,10 @@ VIEWS.grid = {
         const qh = m.ph === "done" ? sayFor(mv, "host")[0] : promptHTML(mv.q.p);
         if (q && q._h !== qh) { q._h = qh; q.innerHTML = qh; q.style.direction = m.ph === "done" ? "rtl" : "ltr"; }
         const rl = m.ph === "done" ? "" : roundLabel(mv); if (r && r._h !== rl) { r._h = rl; r.innerHTML = rl; }
-        if (tt) { const s = m.ph === "q" ? Math.ceil(mv.left / 1000) + "s" : ""; if (tt._s !== s) { tt._s = s; tt.textContent = s; } }
+        if (tt) { const s = m.ph === "q" ? Math.ceil(mv.left / 1000) + "s" : ""; if (tt._s !== s) { tt._s = s; tt.textContent = s; } tt.classList.toggle("dl-pressclock", !!(m.ph === "q" && mv.press)); }
       });
     };
-    D.upd = () => { const c = qs("#dlCount", main); if (c) c.textContent = String(H.players.size); teamBarUpd(main); };
+    D.upd = () => { const c = qs("#dlCount", main); if (c) c.textContent = String(onlineN()); teamBarUpd(main); koHeadUpd(main); goblinNoteUpd(main); };
   }
 };
 /* ---- host battle: one duel big ---- */
@@ -1784,10 +2045,10 @@ VIEWS.focus = {
   html() {
     const m = featured(); if (!m) return "";
     const back = H.matches.length > 1 ? `<button type="button" class="dl-btn sec" data-act="grid">${ico("grid", 22)}<span class="he">כל הזוגות</span></button>` : "";
-    return `<div class="dl-wrap dl-battle">${battleHead(back)}
+    return `<div class="dl-wrap dl-battle">${battleHead(back)}<div id="dlKoWrap">${koHeadHTML()}</div>
       <div class="dl-focus"><canvas class="big" id="dlBig"></canvas>
         <div class="dl-qbox"><div class="dl-qtop"><span id="dlRound"></span><span class="en" id="dlTopic"></span><span id="dlClock"></span></div>
-          <div class="dl-tbar" id="dlTbar"><i></i></div>
+          <div class="dl-tbar" id="dlTbar"><i></i></div><div class="dl-press he" id="dlPress" hidden></div>
           <div class="dl-q" id="dlQ"></div><div class="dl-opts" id="dlOpts"></div>
           <div class="dl-say" id="dlSay" aria-live="polite"></div></div>
         ${H.set.mode === "arena" ? `<p class="he muted" id="dlLine"></p>` : ""}
@@ -1800,7 +2061,7 @@ VIEWS.focus = {
     let lastQ = "", lastO = "", lastS = "";
     D.tick = () => {
       const mv = matchView(m, -1);
-      timerUpd(qs("#dlClock", main), qs("#dlTbar", main), mv.left, mv.dur);
+      timerUpd(qs("#dlClock", main), qs("#dlTbar", main), mv.left, mv.dur); pressUpd(main, mv, false);
       const rl = m.ph === "done" ? "" : roundLabel(mv), re = qs("#dlRound", main); if (re._h !== rl) { re._h = rl; re.innerHTML = rl; }
       const tp = qs("#dlTopic", main); if (tp.textContent !== mv.q.tp) tp.textContent = mv.q.tp;
       const qk = mv.rn + ":" + mv.q.p; if (qk !== lastQ) { lastQ = qk; qs("#dlQ", main).innerHTML = promptHTML(mv.q.p); }
@@ -1809,26 +2070,50 @@ VIEWS.focus = {
       const ln = qs("#dlLine", main);
       if (ln) { const nx = H.queue.slice(2, 5).map(c => H.players.get(c)).filter(Boolean).map(p => esc(p.name)).join(" · "); const h = nx ? `<span class="he">הבאים בתור:</span> <span class="en">${nx}</span>` : ""; if (ln._h !== h) { ln._h = h; ln.innerHTML = h; } }
     };
-    D.upd = () => { const c = qs("#dlCount", main); if (c) c.textContent = String(H.players.size); teamBarUpd(main); };
+    D.upd = () => { const c = qs("#dlCount", main); if (c) c.textContent = String(onlineN()); teamBarUpd(main); koHeadUpd(main); goblinNoteUpd(main); };
   }
 };
 function boardHTML(rows, meName) {
-  return `<div class="dl-board">${rows.map((p, i) => `<div class="dl-br${p.name === meName ? " me" : ""}"><span class="r">${i < 3 ? ico(i === 0 ? "crown" : "trophy", 22, 2.4, ["#ffd04a", "#d6dbe3", "#d08a4a"][i]) : i + 1}</span><span class="n en">${p.team >= 0 ? `<i class="dl-td t${p.team}"></i>` : ""}${esc(p.name)}</span><span class="w"><span class="he">ניצחונות:</span> <b class="en">${p.w}</b></span></div>`).join("")}</div>`;
+  return `<div class="dl-board">${rows.map((p, i) => `<div class="dl-br${p.name === meName ? " me" : ""}"><span class="r">${i < 3 ? ico(i === 0 ? "crown" : "trophy", 22, 2.4, ["#ffd04a", "#d6dbe3", "#d08a4a"][i]) : i + 1}</span><span class="n en">${p.team >= 0 ? `<i class="dl-td t${p.team}"></i>` : ""}<span class="${p.away ? "dl-away" : ""}">${esc(p.name)}</span></span><span class="w"><span class="he">ניצחונות:</span> <b class="en">${p.w}</b></span></div>`).join("")}</div>`;
 }
 VIEWS.between = {
-  html: () => `<div class="dl-wrap dl-wide"><div class="dl-card"><h2><span class="he">סוף סבב</span> <span class="en">${H.battle}</span></h2>
-    <div class="dl-results">${H.results.filter(r => r.b === H.battle).map(r => `<div class="dl-res">${r.w === -1 ? `<span class="en">${esc(r.names[0])}</span> · <span class="en">${esc(r.names[1])}</span> · <span class="he">תיקו</span>` : `${ico("crown", 20, 2.4, "#ffd04a")} <b class="en">${esc(r.names[r.w])}</b> <span class="he">ניצח/ה את</span> <span class="en">${esc(r.names[1 - r.w])}</span> <span class="muted he">(${WHY[r.why] || ""})</span>`}</div>`).join("")}</div>
+  html: () => koOn() && H.T ? koBetweenHTML() : `<div class="dl-wrap dl-wide"><div class="dl-card"><h2><span class="he">סוף סבב</span> <span class="en">${H.battle}</span></h2>
+    <div class="dl-results">${H.results.filter(r => r.b === H.battle).map(r => `<div class="dl-res">${r.w === -1 ? `${nmSpan(r.names[0], cidAwayByName(r.names[0]))} · ${nmSpan(r.names[1], cidAwayByName(r.names[1]))} · <span class="he">תיקו</span>` : `${ico("crown", 20, 2.4, "#ffd04a")} <b>${nmSpan(r.names[r.w], cidAwayByName(r.names[r.w]))}</b> <span class="he">ניצח/ה את</span> ${nmSpan(r.names[1 - r.w], cidAwayByName(r.names[1 - r.w]))} <span class="muted">(${whyHTML(r.why, H.set.rounds)})</span>`}</div>`).join("")}</div>
     ${teamsOn() ? `<h3 class="he">טבלת הקבוצות</h3>${teamTableHTML(teamBoard(), -1)}<p class="muted he dl-tnote">ניצחון בקרב נותן נקודה לקבוצה. תיקו: חצי נקודה לכל קבוצה. קרב מול הגובלין לא נספר.</p>` : ""}
-    <h3 class="he">טבלת ניצחונות</h3>${boardHTML(board())}
+    <h3 class="he">טבלת ניצחונות</h3>${boardHTML(board().map(p => Object.assign({}, p, { away: isAwayP(p) })))}
     <div class="dl-row" style="margin-top:16px"><button type="button" class="dl-btn" data-act="next">${ico("swords", 24, 2.4)}<span class="he">הסבב הבא</span></button>
       <button type="button" class="dl-btn sec" data-act="final">${ico("trophy", 24, 2.4)}<span class="he">תוצאות סופיות</span></button></div></div></div>${dockHTML()}`,
-  wire: main => wireDock(main)
+  wire(main) {
+    wireDock(main);
+    if (koOn() && H.T) D.tick = () => { const e = qs("#dlKoNext", main); if (e && H.T.nextAt) e.textContent = String(Math.max(0, Math.ceil((H.T.nextAt - now()) / 1000))); };
+  }
 };
+function koBetweenHTML() {
+  const T = H.T, st = T.stages[T.stage - 1], nx = koStageName(koAlive().length, T.stage + 1);
+  const res = H.results.filter(r => r.b === H.battle).map(r => `<div class="dl-res">${ico("crown", 20, 2.4, "#ffd04a")} <b>${nmSpan(r.names[r.w < 0 ? 0 : r.w], false)}</b> <span class="he">עולה לשלב הבא</span> <span class="muted he">(ניצח/ה את</span> ${nmSpan(r.names[r.w < 0 ? 1 : 1 - r.w], false)}<span class="muted he">)</span></div>`).join("");
+  return `<div class="dl-wrap dl-wide"><div class="dl-card"><h2><span class="he">סוף</span> <span class="he">${esc(st.name)}</span></h2>
+    <div class="dl-results">${res}${st.bye ? `<div class="dl-res">${nmSpan(koName(st.bye), awayOf(st.bye))} <span class="he">· עולה אוטומטית לשלב הבא</span></div>` : ""}</div>
+    ${koBracketHTML(false)}
+    <p class="he dl-konext">השלב הבא: <b>${esc(nx)}</b> · <span class="muted">מתחיל אוטומטית בעוד</span> <b class="en" id="dlKoNext"></b></p>
+    <div class="dl-row" style="margin-top:12px"><button type="button" class="dl-btn" data-act="next">${ico("swords", 24, 2.4)}<span class="he">התחל שלב הבא</span></button>
+      <button type="button" class="dl-btn sec" data-act="final">${ico("trophy", 24, 2.4)}<span class="he">סיום הטורניר</span></button></div></div></div>${dockHTML()}`;
+}
+function koPodiumHTML(pod, phone) {
+  const lab = ["מקום 1", "מקום 2", "חצי גמר"];
+  const order = [1, 0, 2].filter(i => pod[i] && pod[i].length);
+  return `<div class="dl-podium dl-kopod${phone ? " phone" : ""}">${order.map(i => `<div class="pd"><div class="pl he">${lab[i]}</div>${pod[i].map(x => `<div class="pp">${avImg(x[1], "dl-av", 64)}<div class="pn en${x[2] ? " me" : ""}">${esc(x[0])}</div></div>`).join("")}<div class="blk" style="height:${[120, 86, 64][i]}px">${i + 1}</div></div>`).join("")}</div>`;
+}
+function koPodiumHost() { return koPodium().map(col => col.map(c => [koName(c), koAv(c), false])); }
 VIEWS.final = {
   html() {
+    if (koOn() && H.T) return `<div class="dl-wrap dl-wide"><div class="dl-card dl-center"><h2 class="he">אלוף הטורניר</h2>
+      ${koPodiumHTML(koPodiumHost(), false)}
+      ${koBracketHTML(false)}
+      <div class="dl-row" style="margin-top:16px;justify-content:center"><button type="button" class="dl-btn" data-act="again">${ico("play", 22, 2.6)}<span class="he">טורניר חדש באותו חדר</span></button>
+        <button type="button" class="dl-btn sec" data-act="exit">${ico("logout", 22)}<span class="he">סגירת החדר</span></button></div></div></div>`;
     const B = board(), top = B.slice(0, 3), order = [1, 0, 2].filter(i => top[i]);
     return `<div class="dl-wrap dl-wide"><div class="dl-card dl-center"><h2 class="he">אלופי הדו-קרב</h2>
-      <div class="dl-podium">${order.map(i => `<div class="pd">${avImg(top[i].avatar, "dl-av", 64)}<div class="pn en">${esc(top[i].name)}</div><div class="blk" style="height:${[120, 86, 64][i]}px">${i + 1}</div></div>`).join("")}</div>
+      <div class="dl-podium">${order.map(i => `<div class="pd">${avImg(top[i].avatar, "dl-av", 64)}<div class="pn en${isAwayP(top[i]) ? " dl-away" : ""}">${esc(top[i].name)}</div><div class="blk" style="height:${[120, 86, 64][i]}px">${i + 1}</div></div>`).join("")}</div>
       ${teamsOn() ? (() => { const tb = teamBoard(), tie = tb.length > 1 && tb[0].pts === tb[1].pts; return `<h3 class="he">${tie ? "תיקו בין הקבוצות" : "הקבוצה המנצחת: " + TEAMS[tb[0].i].full}</h3>${teamTableHTML(tb, -1)}`; })() : ""}
       ${boardHTML(B)}
       <div class="dl-row" style="margin-top:16px;justify-content:center"><button type="button" class="dl-btn" data-act="again">${ico("play", 22, 2.6)}<span class="he">משחק חדש באותו חדר</span></button>
@@ -1857,7 +2142,7 @@ VIEWS.pwait = {
 VIEWS.pfight = {
   html: () => `<div class="dl-phone">
     <div class="dl-qtop"><span id="dlRound"></span><span id="dlTeam"></span><span id="dlClock"></span></div>
-    <div class="dl-tbar" id="dlTbar"><i></i></div>
+    <div class="dl-tbar" id="dlTbar"><i></i></div><div class="dl-press he" id="dlPress" hidden></div>
     <div class="dl-fp" id="dlFp"><canvas class="dl-fpfx" aria-hidden="true"></canvas></div>
     <div class="dl-hpbar"><span class="side"><span class="chip" id="dlA0"></span><span class="nm en" id="dlN0"></span><span id="dlH0"></span></span><span class="side"><span id="dlH1"></span><span class="nm en" id="dlN1"></span><span class="chip" id="dlA1"></span></span></div>
     <div class="dl-say" id="dlSay" aria-live="polite"></div>
@@ -1871,7 +2156,7 @@ VIEWS.pfight = {
     D.tick = () => {
       const mv = P && P.st && P.st.m; if (!mv) return;
       const left = mv.ph === "q" ? leftOf(mv, P.recvAt) : 0;
-      timerUpd(qs("#dlClock", main), qs("#dlTbar", main), left, mv.dur);
+      timerUpd(qs("#dlClock", main), qs("#dlTbar", main), left, mv.dur); pressUpd(main, Object.assign({}, mv, { left }), true);
       if (mv.ph === "q" && mv.my < 0) { const s = Math.ceil(left / 1000), k = mv.id + ":" + mv.rn + ":" + s; if (s > 0 && s <= 3 && !P.ticked[k]) { P.ticked[k] = 1; SND.tick(); } }
     };
     D.upd = () => {
@@ -1879,7 +2164,7 @@ VIEWS.pfight = {
       const me = mv.me, op = 1 - me;
       const rl = mv.ph === "done" ? "" : roundLabel(mv), re = qs("#dlRound", main); if (re._h !== rl) { re._h = rl; re.innerHTML = rl; }
       const tc = qs("#dlTeam", main), tk = P.st.tm && mv.tm && mv.tm[me] >= 0 ? teamChipHTML(mv.tm[me]) : ""; if (tc && tc._h !== tk) { tc._h = tk; tc.innerHTML = tk; }
-      [0, 1].forEach(i => { const n = qs("#dlN" + i, main); n.textContent = (i === me ? "\u25B8 " : "") + mv.names[i]; n.classList.toggle("me", i === me); ["t0", "t1", "t2"].forEach(c => n.classList.remove(c)); if (P.st.tm && mv.tm && mv.tm[i] >= 0) n.classList.add("t" + mv.tm[i]); const hh = heartsHTML(mv.hp[i], mv.max, i === me ? 20 : 16); const he = qs("#dlH" + i, main); if (he._h !== hh) { he._h = hh; he.innerHTML = hh; }
+      [0, 1].forEach(i => { const n = qs("#dlN" + i, main); n.textContent = (i === me ? "\u25B8 " : "") + mv.names[i]; n.classList.toggle("dl-away", !!(mv.away && mv.away[i])); n.classList.toggle("me", i === me); ["t0", "t1", "t2"].forEach(c => n.classList.remove(c)); if (P.st.tm && mv.tm && mv.tm[i] >= 0) n.classList.add("t" + mv.tm[i]); const hh = heartsHTML(mv.hp[i], mv.max, i === me ? 20 : 16); const he = qs("#dlH" + i, main); if (he._h !== hh) { he._h = hh; he.innerHTML = hh; }
         const ae = qs("#dlA" + i, main), av = mv.bot && mv.bot[i] && !avNorm(mv.av && mv.av[i]) ? -1 : avOr(mv.av && mv.av[i]); if (ae && ae._v !== av) { ae._v = av; ae.innerHTML = av < 0 ? "" : avImg(av, "dl-av", 64); } });
       void op;
       const qk = mv.rn + ":" + mv.q.p; if (qk !== lastQ) { lastQ = qk; qs("#dlQ", main).innerHTML = promptHTML(mv.q.p); }
@@ -1889,27 +2174,36 @@ VIEWS.pfight = {
   }
 };
 VIEWS.pwatch = {
-  html: () => `<div class="dl-phone"><div class="dl-tline" id="dlTeam"></div><div class="dl-say gold"><span class="he">צופים בקרב</span></div>
+  html: () => `<div class="dl-phone"><div class="dl-kohead-p" id="dlKoHead" hidden></div><div class="dl-tline" id="dlTeam"></div><div class="dl-say gold" id="dlWatchT"><span class="he">צופים בקרב</span></div>
     <canvas class="mini" id="dlMini"></canvas><div class="dl-say" id="dlSay"></div>
-    <div class="dl-qbox"><div class="dl-q" id="dlQ" style="font-size:20px"></div></div><p class="dl-center he" id="dlLine"></p></div>`,
+    <div class="dl-qbox"><div class="dl-q" id="dlQ" style="font-size:20px"></div></div><div class="dl-watchlist" id="dlWatchList"></div><p class="dl-center he" id="dlLine"></p></div>`,
   wire(main) {
-    D.canvases.push({ cv: qs("#dlMini", main), V: () => { const mv = P && P.st && P.st.watch; if (!mv) return null; const v = Object.assign({}, mv); if (v.res) v.res = Object.assign({}, v.res, { ra: v.res.ra + (now() - P.recvAt) }); return v; } });
+    D.canvases.push({ cv: qs("#dlMini", main), V: () => { const mv = P && P.st ? specWatch(P.st) : null; if (!mv) return null; const v = Object.assign({}, mv); if (v.res) v.res = Object.assign({}, v.res, { ra: v.res.ra + (now() - P.recvAt) }); return v; } });
     D.upd = () => {
-      const st = P.st, mv = st.watch;
+      const st = P.st, mv = specWatch(st);
+      koHeadPhone(main, st);
       const tc = qs("#dlTeam", main), tk = st.tm && st.tm.me >= 0 ? teamChipHTML(st.tm.me) : ""; if (tc && tc._h !== tk) { tc._h = tk; tc.innerHTML = tk; }
       if (mv) { qs("#dlQ", main).innerHTML = promptHTML(mv.q.p); const [s, cls] = sayFor(mv, "watch"); const el = qs("#dlSay", main); el.innerHTML = s; el.className = "dl-say " + cls; }
+      const wl = qs("#dlWatchList", main);
+      if (wl) {
+        const ws = st.ko && st.watches ? st.watches : [];
+        const h = ws.length > 1 ? ws.map(w => `<button type="button" class="dl-wchip${mv && w.id === mv.id ? " on" : ""}" data-act="watchpick" data-mid="${w.id}"><span class="en ${w.away && w.away[0] ? "dl-away" : ""}">${esc(w.names[0])}</span> <span class="he">נגד</span> <span class="en ${w.away && w.away[1] ? "dl-away" : ""}">${esc(w.names[1])}</span></button>`).join("") : "";
+        if (wl._h !== h) { wl._h = h; wl.innerHTML = h; }
+      }
+      if (st.ko) { qs("#dlLine", main).innerHTML = st.ko.out ? `<span class="he">הודחת מהטורניר. אפשר לצפות בקרבות שנשארו.</span>` : st.ko.bye ? `<span class="he">עלית אוטומטית לשלב הבא. צופים בקרבות.</span>` : `<span class="he">הקרב שלך נגמר. צופים בקרבות האחרים.</span>`; return; }
       qs("#dlLine", main).innerHTML = st.mode === "arena" && st.line ? `<span class="he">המקום שלך בתור:</span> <b class="en">${st.line}</b>` : `<span class="he">הקרב שלך יתחיל בסבב הבא.</span>`;
     };
   }
 };
 VIEWS.pboard = {
-  html: () => `<div class="dl-phone dl-center"><div class="dl-card"><div class="dl-big he" id="dlT"></div>
+  html: () => P && P.st && P.st.ko ? koPhoneBoardHTML(P.st) : `<div class="dl-phone dl-center"><div class="dl-card"><div class="dl-big he" id="dlT"></div>
     <p><span class="he">המקום שלך:</span> <b class="en" id="dlRank" style="font-size:28px"></b></p>
     <p class="muted"><span class="he">ניצחונות</span> <b class="en" id="dlW"></b> · <span class="he">תיקו</span> <b class="en" id="dlD"></b> · <span class="he">הפסדים</span> <b class="en" id="dlL"></b></p>
     <div id="dlTeamRes" style="display:none;text-align:start"></div><div id="dlBoard" style="text-align:start"></div></div></div>`,
   wire(main) {
     D.upd = () => {
       const st = P.st;
+      if (st.ko) { const k = st.ko.next; const box = qs(".dl-phone .dl-card", main); return; }
       const tr = qs("#dlTeamRes", main);
       if (st.tm && st.tm.n) {
         const rows = []; for (let i = 0; i < st.tm.n; i++) rows.push({ i, pts: st.tm.pts[i] || 0, size: st.tm.sizes[i] || 0 });
@@ -1919,7 +2213,7 @@ VIEWS.pboard = {
       } else if (tr._h) { tr._h = ""; tr.innerHTML = ""; tr.style.display = "none"; }
       qs("#dlT", main).textContent = st.ph === "final" ? "המשחק נגמר!" : "הסבב נגמר";
       qs("#dlRank", main).textContent = st.rank + " / " + st.n; qs("#dlW", main).textContent = st.me.w; qs("#dlD", main).textContent = st.me.d; qs("#dlL", main).textContent = st.me.l;
-      const h = boardHTML(st.board.map(r => ({ name: r[0], w: r[1], d: r[2], l: r[3], team: r[5] == null ? -1 : r[5] })), st.me.name); const b = qs("#dlBoard", main); if (b._h !== h) { b._h = h; b.innerHTML = h; }
+      const h = boardHTML(st.board.map(r => ({ name: r[0], w: r[1], d: r[2], l: r[3], team: r[5] == null ? -1 : r[5], away: !!r[6] })), st.me.name); const b = qs("#dlBoard", main); if (b._h !== h) { b._h = h; b.innerHTML = h; }
     };
   }
 };
@@ -2079,7 +2373,7 @@ function onClick(e) {
     case "tpick": { const pid = +a.dataset.pid; D.tsel = D.tsel === pid ? 0 : pid; refreshTeams(true); break; }
     case "tdrop": { if (D.tsel && !D.drag) { const pid = D.tsel; D.tsel = 0; teamMove(pid, +a.dataset.team); refreshTeams(true); } break; }
     case "start": case "next": hostStartBattle(); break;
-    case "final": H.ph = "final"; H.dirty = true; music("victory"); render(); break;
+    case "final": if (koOn() && H.T && !H.T.champ) { const a = koAlive(); H.T.champ = a.length === 1 ? a[0] : null; } H.ph = "final"; H.dirty = true; music("victory"); render(); break;
     case "again": hostAgain(); break;
     case "focus": H.focus = +a.dataset.mid; render(); break;
     case "grid": H.focus = null; render(); break;
@@ -2095,6 +2389,7 @@ function onClick(e) {
     case "rosterx": closeConf(); break;
     case "endbattle": confirmBox("לסיים את הסבב עכשיו? המנצח ייקבע לפי הלבבות.", "סיום הסבב", hostEndBattle); break;
     case "ans": playerAnswer(+a.dataset.i); break;
+    case "watchpick": if (P) { P.watchId = +a.dataset.mid; if (D.upd) D.upd(true); } break;
     case "solo": D.soloCfg = null; show("solo"); break;
     case "solome": case "solonpc": if (now() - (D.pickAt || 0) < 300) break; soloPick(act === "solome" ? "me" : "npc", a.dataset.av); SND.pick(); break;
     case "solodiff": soloPick("diff", a.dataset.d); SND.pick(); break;
@@ -2110,6 +2405,7 @@ function onClick(e) {
 function hostEndBattle() {
   if (!H) return;
   H.matches.forEach(m => { if (m.ph === "done") return; const a = m.s[0].hp, b = m.s[1].hp; hostFinish(m, a === b ? -1 : a > b ? 0 : 1, a === b ? "draw" : "hp"); });
+  if (koOn() && H.T) { H.matches.forEach(m => koMatchDone(m)); H.dirty = true; koStageOver(); if (H.ph === "battle") { H.ph = "between"; H.T.nextAt = now() + KO_NEXT_MS; } render(); return; }
   H.ph = "between"; H.dirty = true; music("victory"); render();
 }
 /* popover: who is this player + remove */
@@ -2122,8 +2418,8 @@ function openPop(pid, anchor, confirmStep) {
   if (mm && mm[0].ph !== "done") { const o = mm[0].s[1 - mm[1]]; now2 = `<span class="he">בקרב נגד</span> <span class="en">${esc(o.name)}</span>`; }
   const via = { p: "WebRTC", s: "relay", n: "relay (https)" }[p.via] || "-";
   const el = document.createElement("div"); el.className = "dl-pop"; el.setAttribute("role", "dialog");
-  el.innerHTML = `<div class="pn en">${esc(p.name)}</div><dl>
-      <dt class="he">מצב</dt><dd class="he">${p.on ? "מחובר/ת" : "לא מחובר/ת"}</dd>
+  el.innerHTML = `<div class="pn en${isAwayP(p) ? " dl-away" : ""}">${esc(p.name)}</div><dl>
+      <dt class="he">מצב</dt><dd class="he">${!p.on ? "לא מחובר/ת" : isAwayP(p) ? "לא במסך (יצא/ה או מזער/ה)" : "מחובר/ת"}</dd>
       <dt class="he">הצטרף/ה ב-</dt><dd class="en">${hhmm(p.joined)}</dd>
       <dt class="he">ניצחונות</dt><dd class="en">${p.w} <span class="muted">(${p.d}-${p.l})</span></dd>
       <dt class="he">פגיעות</dt><dd class="en">${p.dealt}</dd>
@@ -2187,6 +2483,13 @@ window.addEventListener("keydown", e => {
   if (!typing) e.stopPropagation();   // keep the maze's own shortcuts (P, S, F, M…) quiet behind the duel
 }, true);
 
+/* 2.7.6: tell the host when this phone leaves / minimizes the game, and send a heartbeat while it is open */
+function playerAwaySend(v) { if (!P || !P.net) return; try { P.net.send({ t: "away", v: !!v }); } catch (e) {} }
+function playerBeat() { if (!P || !P.net || !P.pid) return; try { P.net.send({ t: "away", v: !!document.hidden }); } catch (e) {} }
+document.addEventListener("visibilitychange", () => playerAwaySend(document.hidden));
+window.addEventListener("pagehide", () => playerAwaySend(true));
+window.addEventListener("pageshow", () => playerAwaySend(!!document.hidden));
+setInterval(playerBeat, 3000);
 /* ---------- boot ---------- */
 function boot() {
   const btn = document.getElementById("duelOpenBtn");
