@@ -78,6 +78,17 @@
       "level": "קל, בינוני וקשה",
       "path": "memory-game/",
       "thumbnail": "assets/thumbs/memory-game.jpg"
+    },
+    {
+      "id": "reading-texts",
+      "title": "Reading Texts",
+      "subtitleHe": "טקסטים לקריאה",
+      "description": "Interactive English reading passages for elementary, middle school, and Bagrut Modules A, C, E and G. Tap any word in the title, text or questions to hear it read aloud with its Hebrew translation and part of speech. Includes full Hebrew translation toggle, grammar focus settings, answer keys, and custom topic generation.",
+      "category": "Reading",
+      "tags": ["Reading", "Bagrut", "Modules A/C/E", "Projector"],
+      "level": "יסודי, חטיבה ובגרות A/C/E",
+      "path": "reading-texts/",
+      "thumbnail": "assets/thumbs/reading-texts.jpg"
     }
   ]
 }
