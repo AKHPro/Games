@@ -1,4 +1,4 @@
-/* Reading Texts · Live AI Generator & Word Lookup (Pollinations + MyMemory fallback) · v1.1.1 */
+/* Reading Texts · Live AI Generator & Word Lookup (Pollinations + MyMemory fallback) · v1.1.2 */
 (function (global) {
   "use strict";
 
@@ -203,6 +203,9 @@
       qInstruction,
       "Multiple-choice questions need 4 options labeled A/B/C/D and an answer matching one full option. Other questions use options: []. Translate every title, paragraph, question and suggested answer into Hebrew.",
       "If there is a separate opinion-writing task in automatic mode for Module C or G, begin its Hebrew question with the writing instruction and keep it last.",
+      cfg.styleExample ? "STYLE EXAMPLE ONLY: use the following passage as a model for writing style, vocabulary difficulty and structure. Do not copy its plot, title, sentences or questions. Write a completely new text and always follow the requested level, grammar, length, paragraph count and question types above." + String.fromCharCode(10) + JSON.stringify(cfg.styleExample) : "",
+      cfg.avoidParagraph ? "The previous attempt repeated an existing passage. Write a completely different story, with a new title and new content. Do not use this opening: " + cfg.avoidParagraph : "",
+      cfg.avoidTitles && cfg.avoidTitles.length ? "Do not reuse these previous titles: " + cfg.avoidTitles.join("; ") : "",
       "Return ONLY JSON with this exact schema:",
       '{"title":"...","titleHe":"...","paragraphs":[{"en":"...","he":"..."}],"questions":[{"type":"mc/open/opinion","format":"mc/open/completion/truefalse/vocabulary/inference/opinion","en":"...","he":"...","options":[],"answer":"...","answerHe":"..."}]}'
     ].join("\n");
@@ -235,6 +238,7 @@
   var aiQueue = [];
   var activeAi = null;
   var rateLimitUntil = 0;
+  var lastAiRequestAt = 0;
 
   function abortError() {
     try { return new DOMException("Aborted", "AbortError"); } catch (e) {
@@ -270,7 +274,9 @@
     return job;
   }
 
+  var lastRequestWasGrading = false;
   function aiResponse(payloadBody, timeoutMs, job) {
+    lastRequestWasGrading = !!(job && job.grading);
     var ctrl = new AbortController();
     job.ctrl = ctrl;
     return new Promise(function (resolve, reject) {
@@ -287,6 +293,7 @@
         if (err) reject(err); else resolve(value);
       }
       job.rejectActive = function () { finish(abortError()); };
+      lastAiRequestAt = Date.now();
       fetch(POLLINATIONS_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -338,11 +345,11 @@
             var left = Math.ceil((end - Date.now()) / 1000);
             if (left <= 0) {
               cleanup();
-              notify("מנסה שוב ליצור את הטקסט...", false);
+              notify("יוצר טקסט חדש...", false);
               resolve(null);
               return;
             }
-            notify("מנסה שוב בעוד " + left + " שניות", true);
+            notify("יוצר טקסט חדש... מנסה שוב בעוד " + left + (left === 1 ? " שנייה" : " שניות"), true);
             timer = setTimeout(tick, 250);
           }
           function cleanup() { clearTimeout(timer); cancelWait = null; }
@@ -382,7 +389,7 @@
         });
       }
       /* Respect a cooldown left by an earlier rate-limited request. */
-      var cooldown = rateLimitUntil - Date.now();
+      var cooldown = Math.max(rateLimitUntil - Date.now(), lastRequestWasGrading ? gradingCooldown() : 0);
       if (cooldown > 0) {
         return waitFor(Math.min(cooldown, 45000)).then(next);
       }
@@ -605,7 +612,97 @@
     return queueLookup(key, function (request) { return lookupPhraseOnlineNow(phrase, contextSentence, request); });
   }
 
+  function gradingCooldown() {
+    return Math.max(0, rateLimitUntil - Date.now(), lastAiRequestAt ? lastAiRequestAt + 45000 - Date.now() : 0);
+  }
+
+  function parseGrades(content) {
+    var obj;
+    try { obj = JSON.parse(String(content || "").trim()); } catch (e) { throw new Error("Invalid grading JSON"); }
+    if (!obj || !Array.isArray(obj.grades)) throw new Error("Invalid grading JSON");
+    var map = { "נכון": "good", "חלקי": "partial", "שגוי": "bad" };
+    var result = Object.create(null), seen = Object.create(null);
+    obj.grades.forEach(function (g) {
+      if (!g || typeof g.id !== "string") return;
+      if (seen[g.id]) { delete result[g.id]; return; }
+      seen[g.id] = true;
+      if (!Object.prototype.hasOwnProperty.call(map, g.verdict)) return;
+      if (typeof g.reason !== "string" || !/[\u0590-\u05ff]/.test(g.reason)) return;
+      result[g.id] = { verdict: map[g.verdict], reason: g.reason.trim().slice(0, 240) };
+    });
+    return result;
+  }
+
+  /* One queued job grades an entire batch. Prepare lazily to include answers received while queued. */
+  function gradeAnswers(prepare, onStatus) {
+    var timer = null;
+    var job = enqueueAi(false, function (current) {
+      current.grading = true;
+      return new Promise(function (resolve, reject) {
+        var tries = 0, batch = null;
+        function fail(err) { clearTimeout(timer); reject(err); }
+        function wait(ms, message) {
+          current.waitUntil = Date.now() + ms;
+          var end = current.waitUntil;
+          function tick() {
+            if (current.cancelled) { fail(abortError()); return; }
+            var left = end - Date.now();
+            if (left <= 0) {
+              current.waitUntil = 0;
+              // Another request cannot run while this job is active.
+              run();
+              return;
+            }
+            onStatus(message + " בעוד " + Math.ceil(left / 1000) + " שניות");
+            timer = setTimeout(tick, Math.min(1000, left));
+          }
+          current.cancelWait = function () { clearTimeout(timer); fail(abortError()); };
+          tick();
+        }
+        function run() {
+          if (current.cancelled) { fail(abortError()); return; }
+          var cool = gradingCooldown();
+          if (cool > 0) { wait(cool, "הבדיקה תתחיל"); return; }
+          try {
+            batch = prepare();
+          } catch (e) { fail(e); return; }
+          if (!batch) { resolve(null); return; }
+          tries++;
+          onStatus("בודק את כל התשובות הפתוחות ב־AI...");
+          aiResponse(batch.payload, 60000, current).then(function (data) {
+            var content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+            var grades = parseGrades(content);
+            var valid = batch.items.filter(function (it) { return !!grades[it.id]; });
+            if (!valid.length) throw new Error("No valid grades from AI");
+            return { batch: batch, grades: grades };
+          }).then(resolve, function (err) {
+            if (current.cancelled) { fail(abortError()); return; }
+            if (tries >= 3) { fail(err); return; }
+            var limited = err && (err.status === 429 || err.status === 402);
+            var delay = limited ? Math.max(45000, err.retryMs || 0) : gradingCooldown();
+            if (!limited && delay <= 0) delay = 3000 * tries;
+            wait(delay, "מנסה שוב לבדוק ב־AI");
+          });
+        }
+        run();
+      });
+    });
+    return {
+      promise: job.promise,
+      cancel: function () {
+        job.cancelled = true;
+        if (job.cancelWait) job.cancelWait();
+        if (job.rejectActive) job.rejectActive();
+        if (job.ctrl) job.ctrl.abort();
+        var i = aiQueue.indexOf(job);
+        if (i >= 0) { aiQueue.splice(i, 1); job.reject(abortError()); }
+      }
+    };
+  }
+
   global.RT_AI = {
+    gradeAnswers: gradeAnswers,
+    gradingCooldown: gradingCooldown,
     POLLINATIONS_URL: POLLINATIONS_URL,
     generateText: generateText,
     lookupWordOnline: lookupWordOnline,

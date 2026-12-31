@@ -1,8 +1,8 @@
-/* Reading Texts · טקסטים לקריאה · Main App · Demo v1.1.1 */
+/* Reading Texts · טקסטים לקריאה · Main App · Demo v1.1.2 */
 (function () {
   "use strict";
 
-  var VERSION = "1.1.1";
+  var VERSION = "1.1.2";
   var LS_MUTED = "englishia_rt_muted";
   var LS_SCALE = "englishia_rt_scale";
   var LS_SETTINGS = "englishia_rt_settings_v1";
@@ -506,7 +506,142 @@
     return copy;
   }
 
+  function sameReadingText(a, b) {
+    if (!a || !b) return false;
+    if (a.id && b.id && a.id === b.id) return true;
+    var norm = function (t) {
+      return String(t.title || "").trim().toLowerCase() + "|" +
+        (t.paragraphs || []).map(function (p) { return String(p.en || "").trim(); }).join("|");
+    };
+    return norm(a) === norm(b);
+  }
+
+  function classroomUsedTexts() {
+    var r = window.RTRoom && window.RTRoom.state;
+    var out = [];
+    if (state.current) out.push(state.current);
+    if (r && r.role === "host") {
+      if (r.usedTexts) out = out.concat(r.usedTexts);
+      (r.history || []).forEach(function (h) {
+        var matching = (window.RT_BANK || []).filter(function (t) { return t.title === h.title; })[0];
+        if (matching) out.push(matching);
+        else out.push({ title: h.title, paragraphs: [] });
+      });
+    }
+    return out;
+  }
+
+  function usedInRoom(t, used) {
+    return used.some(function (u) {
+      return sameReadingText(t, u) || (!!u && !!(u.title) && String(u.title).trim().toLowerCase() === String(t.title || "").trim().toLowerCase() && (!u.paragraphs || !u.paragraphs.length));
+    });
+  }
+
+  /* Choose a fresh text, relaxing filters before ever repeating an earlier classroom text. */
+  function freshBankText(settings, used, explicitId, widen) {
+    settings = settings || state.settings;
+    var bank = window.RT_BANK || [];
+    var saved = state.settings;
+    var chosen = null;
+    try {
+      state.settings = Object.assign({}, saved, settings);
+      var available = bank.filter(function (t) { return !usedInRoom(t, used || []); });
+      if (explicitId) chosen = available.filter(function (t) { return t.id === explicitId; })[0] || null;
+      if (!chosen) {
+        var lv = state.settings.level || "";
+        var gs = selectedList(state.settings.grammar, "mixed");
+        var order = ["elem-4", "elem-5", "elem-6", "middle", "mod-a", "mod-c", "mod-e", "mod-g"];
+        var exact = available.filter(function (t) { return t.level === lv && bankMatchesGrammar(t, gs); });
+        var sameLevel = available.filter(function (t) { return t.level === lv; });
+        var pool = exact.length ? exact : [];
+        if (!pool.length && widen) {
+          var group = function (l) { return l.indexOf("elem-") === 0 ? "elem" : (l === "mod-g" ? "mod-e" : l); };
+          var distance = function (t) {
+            var a = order.indexOf(t.level), b = order.indexOf(lv);
+            var grammarMatch = bankMatchesGrammar(t, gs);
+            var sameGroup = group(t.level || "") === group(lv);
+            var rank = sameGroup && grammarMatch ? 0 : t.level === lv ? 1 : sameGroup ? 2 : grammarMatch ? 3 : 4;
+            return rank * 20 + (a < 0 || b < 0 ? 10 : Math.abs(a - b));
+          };
+          var sorted = available.slice().sort(function (a, b) { return distance(a) - distance(b); });
+          if (sorted.length) {
+            var best = distance(sorted[0]);
+            pool = sorted.filter(function (t) { return distance(t) === best; });
+          }
+        }
+        if (!pool.length) return null;
+        var unseen = pool.filter(function (t) { return state.seenBankIds.indexOf(t.id) < 0; });
+        if (unseen.length) pool = unseen;
+        chosen = pool[Math.floor(Math.random() * pool.length)];
+      }
+      state.seenBankIds.push(chosen.id);
+      return bankCopy(chosen);
+    } finally {
+      state.settings = saved;
+    }
+  }
+
+  function nearestBankText(settings) {
+    settings = settings || state.settings;
+    var bank = window.RT_BANK || [];
+    var order = ["elem-4", "elem-5", "elem-6", "middle", "mod-a", "mod-c", "mod-e", "mod-g"];
+    var lv = settings.level || "";
+    var selected = selectedList(settings.grammar, "mixed");
+    function levelGroup(l) {
+      if (l.indexOf("elem-") === 0) return "elem";
+      if (l === "mod-g") return "mod-e";
+      return l;
+    }
+    var pool = bank.filter(function (t) { return t.level === lv && bankMatchesGrammar(t, selected); });
+    if (!pool.length) pool = bank.filter(function (t) { return levelGroup(t.level) === levelGroup(lv) && bankMatchesGrammar(t, selected); });
+    if (!pool.length) pool = bank.filter(function (t) { return t.level === lv; });
+    if (!pool.length) pool = bank.filter(function (t) { return levelGroup(t.level) === levelGroup(lv); });
+    if (!pool.length && selected.length) pool = bank.filter(function (t) { return bankMatchesGrammar(t, selected); });
+    if (!pool.length) pool = bank.slice();
+    pool = pool.slice().sort(function (a, b) {
+      function distance(t) {
+        var x = order.indexOf(t.level), y = order.indexOf(lv);
+        return x < 0 || y < 0 ? 10 : Math.abs(x - y);
+      }
+      return distance(a) - distance(b);
+    });
+    return pool[0] || null;
+  }
+
+  function uniqueTitles(texts) {
+    var titles = [];
+    texts.forEach(function (t) { if (t && t.title && titles.indexOf(t.title) < 0) titles.push(t.title); });
+    return titles;
+  }
+
+  function classroomBankCandidates(settings, includeRoom) {
+    settings = settings || state.settings;
+    var gs = selectedList(settings.grammar, "mixed");
+    var used = includeRoom ? classroomUsedTexts() : [];
+    return (window.RT_BANK || []).filter(function (t) {
+      return t.level === settings.level && bankMatchesGrammar(t, gs) && !usedInRoom(t, used);
+    });
+  }
+
+  function styleExample(settings) {
+    var t = nearestBankText(settings);
+    if (!t) return null;
+    return {
+      title: t.title,
+      paragraphs: (t.paragraphs || []).map(function (p) { return p.en; }),
+      questions: (t.questions || []).map(function (q) { return { type: q.type, en: q.en }; })
+    };
+  }
+
   function pickFromBank(preferExact, classroom) {
+    if (window.RTRoom && window.RTRoom.state.role === "host" && state.view === "host-room") {
+      var used = classroomUsedTexts();
+      var fresh = freshBankText(state.settings, used, classroom ? state.bankChoice : "", true);
+      if (fresh) return fresh;
+      /* All bank texts have been used: at minimum avoid the current text. */
+      var alternatives = (window.RT_BANK || []).filter(function (t) { return !sameReadingText(t, state.current); });
+      if (alternatives.length) return bankCopy(alternatives[Math.floor(Math.random() * alternatives.length)]);
+    }
     var bank = window.RT_BANK || [];
     if (!bank.length) return null;
     if (classroom && state.bankChoice) {
@@ -600,12 +735,15 @@
     state.loading = false;
   }
 
+  var loadingFallback = false;
   function bankInfo(t, prefix) {
     var notes = prefix ? [prefix] : [];
     if (!t) return notes.join(" ");
     var gs = selectedList(state.settings.grammar, "mixed");
     if ((t.level !== state.settings.level || !bankMatchesGrammar(t, gs)) && !(state.classSource === "bank" && state.bankChoice && (state.view === "host-setup" || state.view === "host-room"))) {
-      notes.push("אין במאגר טקסט שתואם בדיוק לרמה ולדקדוק שנבחרו. נבחר הטקסט הקרוב ביותר: " +
+      notes.push((state.view === "host-setup" && !state.loading && !prefix && !loadingFallback
+        ? "אין במאגר טקסט שתואם בדיוק לרמה ולדקדוק שנבחרו. בעת פתיחת החדר ייווצר טקסט חדש ב־AI. בתצוגה המקדימה מוצג טקסט מהמאגר: "
+        : "טקסט חלופי מהמאגר, הקרוב ביותר לרמה ולדקדוק שנבחרו: ") +
         ((LEVELS[t.level] && LEVELS[t.level].he) || t.level) + " · " + grammarLabel(t.grammar) + ".");
     }
     return notes.join(" ");
@@ -629,23 +767,53 @@
         setCurrentText(txt, info);
       }
     }
+    var inRoom = window.RTRoom && window.RTRoom.state.role === "host" && state.view === "host-room";
+    var bankGenerated = false;
+
     function bank(info) {
       var b = pickFromBank(false, !!done && state.classSource === "bank");
-      if (b) deliver(b, bankInfo(b, info));
-      else {
+      if (b) {
+        if (inRoom && usedInRoom(b, classroomUsedTexts())) {
+          b.allowRepeat = true;
+          info = (info ? info + " " : "") + "המאגר והיצירה ב־AI לא סיפקו טקסט חדש. הטקסט הזה כבר הופיע בחדר ויוצג שוב.";
+        }
+        loadingFallback = !useBankOnly || bankGenerated;
+        var deliveredInfo;
+        try { deliveredInfo = bankInfo(b, info); } finally { loadingFallback = false; }
+        deliver(b, deliveredInfo);
+      } else {
         state.errorMsg = "לא ניתן לטעון טקסט כרגע. נסו שוב.";
         render();
       }
     }
     if (useBankOnly && !customTopic) {
-      state.errorMsg = "";
-      bank("");
-      return;
+      if (done && (inRoom || state.view === "host-setup")) {
+        var usedBank = inRoom ? classroomUsedTexts() : [];
+        var explicitBank = state.bankChoice && (window.RT_BANK || []).filter(function (t) { return t.id === state.bankChoice; })[0];
+        var exactAvailable = classroomBankCandidates(snapshot, inRoom).length > 0;
+        var explicitFresh = explicitBank && !usedInRoom(explicitBank, usedBank);
+        if (!exactAvailable && !explicitFresh) {
+          bankGenerated = true;
+        } else {
+          state.errorMsg = "";
+          bank("");
+          return;
+        }
+      } else {
+        state.errorMsg = "";
+        bank("");
+        return;
+      }
+    }
+
+    if (inRoom || bankGenerated) {
+      cfg.styleExample = styleExample(snapshot);
+      cfg.avoidTitles = inRoom ? uniqueTitles(classroomUsedTexts()) : [];
     }
 
     state.loading = true;
     state.errorMsg = "";
-    state.infoMsg = customTopic
+    state.infoMsg = (inRoom || bankGenerated) ? "יוצר טקסט חדש..." : customTopic
       ? "יוצר טקסט חדש בנושא שביקשתם..."
       : "יוצר טקסט חדש באנגלית לפי ההגדרות (" + cfg.levelHe + ")...";
     render();
@@ -655,15 +823,40 @@
     pendingDone = function () {
       /* Cancelling delivers a bank text immediately. */
       var b = pickFromBank(false, false);
-      if (b) deliver(b, bankInfo(b, ""));
+      if (b) {
+        var message = "יצירת הטקסט ב־AI הופסקה. נבחר טקסט חלופי מהמאגר" +
+          (inRoom ? (usedInRoom(b, classroomUsedTexts()) ? "." : ", שעדיין לא הופיע בחדר.") : ".");
+        if (inRoom && usedInRoom(b, classroomUsedTexts())) {
+          b.allowRepeat = true;
+          message += " לא נמצא טקסט חדש. הטקסט הזה כבר הופיע בחדר ויוצג שוב.";
+        }
+        loadingFallback = true;
+        var info;
+        try { info = bankInfo(b, message); } finally { loadingFallback = false; }
+        deliver(b, info);
+      }
       else render();
     };
 
-    window.RT_AI.generateText(cfg, customTopic, ctrl.signal, function (message) {
+    function generateOnStatus(message) {
       if (state.abortCtrl !== ctrl) return;
       state.infoMsg = message;
       var el = document.getElementById("rtLoadingMessage");
       if (el) el.textContent = message;
+      if (window.RTTeacher) window.RTTeacher.changed();
+    }
+    window.RT_AI.generateText(cfg, customTopic, ctrl.signal, generateOnStatus).then(function (txt) {
+      if (state.abortCtrl !== ctrl) return txt;
+      if (inRoom && !customTopic && usedInRoom(txt, classroomUsedTexts())) {
+        state.infoMsg = "יוצר טקסט חדש...";
+        generateOnStatus(state.infoMsg);
+        var retryCfg = Object.assign({}, cfg, { avoidParagraph: txt.paragraphs && txt.paragraphs[0] ? txt.paragraphs[0].en : "" });
+        return window.RT_AI.generateText(retryCfg, customTopic, ctrl.signal, generateOnStatus).then(null, function (err) {
+          if (err && err.name === "AbortError") throw err;
+          return txt;
+        });
+      }
+      return txt;
     }).then(function (txt) {
       if (state.abortCtrl !== ctrl) return;
       state.loading = false;
@@ -671,7 +864,17 @@
       pendingDone = null;
       if (state.view !== "host-setup" && state.view !== "host-room") state.settingsOpen = false;
       if (customTopic) state.customOpen = false;
-      deliver(txt, "");
+      if (inRoom && usedInRoom(txt, classroomUsedTexts())) {
+        var other = freshBankText(snapshot, classroomUsedTexts(), "", true);
+        if (other) {
+          deliver(other, bankInfo(other, "המערכת החזירה טקסט שכבר הופיע בחדר. נבחר טקסט אחר מהמאגר, שעדיין לא הופיע בחדר."));
+        } else {
+          txt.allowRepeat = true;
+          deliver(txt, "המאגר והיצירה ב־AI לא סיפקו טקסט חדש. הטקסט הזה כבר הופיע בחדר ויוצג שוב.");
+        }
+        return;
+      }
+      deliver(txt, bankGenerated ? "נוצר טקסט חדש ב־AI לפי ההגדרות שנבחרו." : "");
     }).catch(function (err) {
       if (state.abortCtrl !== ctrl) return;
       state.loading = false;
@@ -684,7 +887,9 @@
         state.infoMsg = "";
         render();
       } else {
-        bank("נטען טקסט מהמאגר המובנה (היצירה האוטומטית אונליין הייתה איטית או לא זמינה).");
+        bank(bankGenerated
+          ? "יצירת טקסט חדש ב־AI לא הצליחה לאחר כמה ניסיונות. נבחר טקסט חלופי מהמאגר" + (inRoom ? "; ניתנה עדיפות לטקסט שעדיין לא הופיע בחדר." : ".")
+          : "נטען טקסט מהמאגר המובנה (היצירה האוטומטית אונליין הייתה איטית או לא זמינה).");
       }
     });
   }
@@ -754,7 +959,11 @@
         '<option value="">בחירה אוטומטית לפי ההגדרות</option>' +
         candidates.map(function (t) { return '<option value="' + esc(t.id) + '"' + (state.bankChoice === t.id ? " selected" : "") + ">" + esc(t.title) + " — " + esc(grammarLabel(t.grammar)) + "</option>"; }).join("") +
         "</select></div>";
-      if (!candidates.length) html += '<p class="rt-custom-hint">אין במאגר טקסט שתואם בדיוק לרמה ולדקדוק האלה. הבחירה תהיה בטקסט קרוב; ליצירת טקסט מדויק בחרו ״טקסט חדש אקראי״.</p>';
+      if (!candidates.length) html += '<p class="rt-custom-hint">אין במאגר טקסט שתואם בדיוק לרמה ולדקדוק האלה. בעת פתיחת החדר או שליחת הטקסט ייווצר טקסט חדש ב־AI לפי ההגדרות שנבחרו.</p>';
+      else if (inRoom && !classroomBankCandidates(state.settings, true).length &&
+               (!state.bankChoice || usedInRoom(bank.filter(function (t) { return t.id === state.bankChoice; })[0], classroomUsedTexts()))) {
+        html += '<p class="rt-custom-hint">כל הטקסטים המתאימים במאגר כבר הופיעו בחדר. בעת השליחה ייווצר טקסט חדש ב־AI לפי ההגדרות שנבחרו.</p>';
+      }
       else if (state.settings.length !== "auto" || state.settings.paragraphs !== "auto" || state.settings.difficulty !== "normal") {
         html += '<p class="rt-custom-hint">מהמאגר נבחר הטקסט הקרוב ביותר להגדרות. ליצירת טקסט באורך ובקושי המדויקים בחרו ״טקסט חדש אקראי״.</p>';
       }
@@ -799,6 +1008,10 @@
       state.classDirty = false;
       window.RTRoom.startHostRoom(window.RTRoom.state.allowTranslate);
     };
+    if (!state.classDirty && state.classSource === "bank" && !state.bankChoice && state.current &&
+        (state.current.level !== state.settings.level || !bankMatchesGrammar(state.current, selectedList(state.settings.grammar, "mixed")))) {
+      state.classDirty = true;
+    }
     if (state.classDirty) {
       prepareClassroom(function (txt, info, snapshot) {
         state.current = txt;
@@ -815,6 +1028,15 @@
     var conn = window.RTRoom.state.conn;
     prepareClassroom(function (txt, info, snapshot) {
       if (!window.RTRoom || window.RTRoom.state.conn !== conn || window.RTRoom.state.role !== "host") return;
+      if (usedInRoom(txt, classroomUsedTexts()) && !txt.allowRepeat) {
+        var replacementText = freshBankText(snapshot, classroomUsedTexts(), "", true);
+        if (replacementText) {
+          txt = replacementText;
+          info = "נבחר טקסט אחר כדי שהכיתה לא תקבל שוב את אותו טקסט.";
+        } else {
+          info = "לא נמצא טקסט חדש. הטקסט הזה כבר הופיע בחדר ויוצג שוב.";
+        }
+      }
       window.RTRoom.pushNewText(txt, snapshot, info);
     });
   }
@@ -1145,12 +1367,58 @@
   }
 
   var backgroundRendering = false;
+  var teacherShadow = false;
+
   function render() {
+    if (window.RTTeacher && window.RTTeacher.isViewer()) return;
+    var wasTeacher = teacherShadow;
+    renderView();
+    if (!wasTeacher && window.RTTeacher) window.RTTeacher.changed();
+  }
+
+  function withTeacherDashboard(fn) {
+    if (teacherShadow) throw new Error("Nested teacher dashboard rendering");
+    var shadow = document.createElement("div");
+    shadow.hidden = true;
+    shadow.setAttribute("aria-hidden", "true");
+    shadow.style.display = "none";
+    shadow.inert = true;
+    var names = ["getElementById", "querySelector", "querySelectorAll"];
+    var originals = {};
+    names.forEach(function (n) {
+      originals[n] = { fn: document[n], own: Object.prototype.hasOwnProperty.call(document, n) };
+    });
+    var oldBackground = backgroundRendering;
+    teacherShadow = true;
+    backgroundRendering = false;
+    try {
+      document.body.appendChild(shadow);
+      document.getElementById = function (id) {
+        if (id === "app") return shadow;
+        return shadow.querySelector("#" + CSS.escape(String(id)));
+      };
+      document.querySelector = function (sel) { return shadow.querySelector(sel); };
+      document.querySelectorAll = function (sel) { return shadow.querySelectorAll(sel); };
+      renderView();
+      return fn(shadow);
+    } finally {
+      names.forEach(function (n) {
+        if (originals[n].own) document[n] = originals[n].fn;
+        else delete document[n];
+      });
+      shadow.remove();
+      teacherShadow = false;
+      backgroundRendering = oldBackground;
+    }
+  }
+
+  function renderView() {
     applyScale();
     var app = document.getElementById("app");
     if (!app) return;
     var room = window.RTRoom && window.RTRoom.state;
-    var projecting = state.view === "host-room" && room && room.role === "host" && room.showText;
+    var projecting = !teacherShadow && state.view === "host-room" && room && room.role === "host" && room.showText;
+    var privateBoard = !teacherShadow && state.view === "host-room" && room && room.role === "host" && room.hideResults;
     var classroom = state.view === "host-setup" || state.view === "host-room";
 
     if (backgroundRendering && state.view === "host-room" && room) {
@@ -1247,7 +1515,7 @@
       questionsHtml = cur.questions.map(function (q, qi) {
         var qSid = "q-" + qi;
         var chosenIdx = projecting ? undefined : state.mcChoice[qi];
-        var showThisAns = projecting ? !!room.revealAnswers : (state.showAnswers || !!state.openAns[qi]);
+        var showThisAns = projecting ? (!room.hideResults && !!room.revealAnswers) : (state.showAnswers || !!state.openAns[qi]);
 
         var body = "";
         if (q.type === "mc" && q.options && q.options.length) {
@@ -1311,6 +1579,8 @@
     if (existingTopicInput) {
       prevTopicVal = existingTopicInput.value;
       state.classTopic = prevTopicVal;
+    } else if (state.view === "host-room") {
+      prevTopicVal = state.classTopic || "";
     }
 
     fieldHtml = {
@@ -1381,7 +1651,7 @@
     } else if (state.view === "host-setup" && window.RTRoom) {
       bodyHtml = window.RTRoom.renderHostSetup(cfg, cur, settingsPanelHtml, customPanelHtml, statusHtml);
     } else if (state.view === "host-room" && window.RTRoom && !projecting) {
-      bodyHtml = window.RTRoom.renderHostRoom(cur);
+      bodyHtml = privateBoard ? window.RTRoom.renderPublicBoard(cur) : window.RTRoom.renderHostRoom(cur);
     } else if (state.view === "join" && window.RTRoom) {
       bodyHtml = window.RTRoom.renderJoinScreen(state.prefillCode);
     } else if (state.view === "student-room" && window.RTRoom) {
@@ -1427,7 +1697,7 @@
               '<div class="rt-q-head">' +
                 "<h2>שאלות הבנת הנקרא</h2>" +
                 (projecting
-                  ? '<button type="button" class="btn btn-soft" id="btnRevealAll">' + IC.check + "<span>" + (room.revealAnswers ? "הסתר מפתח תשובות" : "חשוף מפתח תשובות לתלמידים") + "</span></button>"
+                  ? (room.hideResults ? "" : '<button type="button" class="btn btn-soft" id="btnRevealAll">' + IC.check + "<span>" + (room.revealAnswers ? "הסתר מפתח תשובות" : "חשוף מפתח תשובות לתלמידים") + "</span></button>")
                   : '<button type="button" class="btn btn-soft" id="btnAnswers">' + IC.check + "<span>" + (state.showAnswers ? "הסתר מפתח תשובות" : "הצג מפתח תשובות") + "</span></button>") +
               "</div>" +
               questionsHtml +
@@ -1460,6 +1730,7 @@
     app.innerHTML =
       '<div class="rt-shell' + (projecting ? " rt-projecting" : "") + '">' +
         headerHtml +
+        (window.RTTeacher && !teacherShadow ? window.RTTeacher.controlsHtml(!!projecting) : "") +
 
         bodyHtml +
 
@@ -1498,6 +1769,7 @@
     wireEvents();
 
     try {
+      if (teacherShadow) return;
       var restore = focusId ? document.getElementById(focusId) : null;
       if (!restore && focusMulti) {
         document.querySelectorAll("[data-multi]").forEach(function (el) {
@@ -1567,6 +1839,7 @@
     };
 
     if (window.RTRoom) window.RTRoom.wireRoomEvents();
+    if (window.RTTeacher) window.RTTeacher.wire();
 
     if (byId("btnMute")) byId("btnMute").onclick = function () {
       state.muted = !state.muted;
@@ -1998,6 +2271,21 @@
     optionLetter: optionLetter,
     stripOptionPrefix: stripOptionPrefix,
     isCorrectOption: isCorrectOption,
+    stripOptionPrefix: stripOptionPrefix,
+    optionLetter: optionLetter,
+    extraBankText: function (settings, used, explicitId, widen) {
+      return freshBankText(settings, used, explicitId, widen);
+    },
+    extraConfig: function (settings) {
+      var saved = state.settings;
+      try {
+        state.settings = Object.assign({}, saved, settings);
+        var cfg = resolvedConfig();
+        cfg.styleExample = styleExample(settings);
+        cfg.avoidTitles = uniqueTitles(classroomUsedTexts());
+        return cfg;
+      } finally { state.settings = saved; }
+    },
     levelLabel: function (k) { return (LEVELS[k] && LEVELS[k].he) || k; },
     grammarLabel: grammarLabel,
     chipButton: chipButton,
@@ -2020,6 +2308,8 @@
         '<div class="rt-panel-head"><h2>הגדרות וטקסט חדש</h2><button type="button" class="btn btn-sm btn-icon" id="btnCloseRoomSettings" aria-label="סגירת הגדרות">' + IC.close + "</button></div>" +
         '<p class="rt-custom-hint">בחרו הגדרות ושלחו טקסט חדש. התלמידים יישארו באותו חדר, והתשובות יאופסו לסבב חדש.</p>' +
         fieldPanelWithoutClose() +
+        window.RTRoom.aiGradingHtml("settings") +
+        window.RTRoom.extrasHtml("settings") +
         sourceChooserHtml() + commonStatusHtml +
         '<div class="rt-panel-foot">' +
           '<button type="button" class="btn btn-accent btn-xl" id="btnSendClassText"' + (state.loading ? " disabled" : "") + ">שלח טקסט חדש לכיתה</button>" +
@@ -2040,6 +2330,7 @@
       state.mcChoice = {}; state.openAns = {}; state.showAnswers = false;
     },
     closeChip: function () { state.chipOpen = ""; },
+    isTeacherShadow: function () { return teacherShadow; },
     closeSettings: function () { state.settingsOpen = false; state.customOpen = false; },
     openChipName: function () { return state.chipOpen; },
     getSharedStatus: function () { return commonStatusHtml; },
@@ -2062,6 +2353,17 @@
     setView: function (v) { stopSpeech(); closePopup(); state.view = v; render(); }
   };
 
+  if (window.RTTeacher) window.RTTeacher.init({
+    withDashboard: withTeacherDashboard,
+    isShadow: function () { return teacherShadow; },
+    isHost: function () { return state.view === "host-room"; },
+    render: function () { render(); },
+    scale: function () { return state.scale; },
+    current: function () { return state.current; },
+    muted: function () { return state.muted; },
+    clear: function () { closePopup(); }
+  });
+
   /* Boot: load a random bank text; if ?code= is in URL, go straight to student join screen */
   var first = pickFromBank();
   state.current = first;
@@ -2072,5 +2374,9 @@
       state.view = "join";
     }
   } catch (e) {}
-  render();
+  var teacherParams = new URLSearchParams(location.search);
+  if (teacherParams.has("teacherView") && window.RTTeacher) {
+    state.view = "teacher";
+    window.RTTeacher.startViewer(teacherParams.get("teacherView"), teacherParams.get("host"));
+  } else render();
 })();

@@ -1,4 +1,4 @@
-/* Reading Texts · Built-in Dictionary & POS helpers · v1.1.1 */
+/* Reading Texts · Built-in Dictionary & POS helpers · v1.1.2 */
 (function (global) {
   "use strict";
 
