@@ -1,10 +1,11 @@
-/* Reading Texts · Live AI Generator & Word Lookup (Pollinations + MyMemory fallback) · v1.0.0 */
+/* Reading Texts · Live AI Generator & Word Lookup (Pollinations + MyMemory fallback) · v1.0.1 */
 (function (global) {
   "use strict";
 
   var POLLINATIONS_URL = "https://text.pollinations.ai/openai";
   var MYMEMORY_URL = "https://api.mymemory.translated.net/get";
-  var CACHE_KEY = "englishia_rt_word_cache_v1";
+  var CACHE_KEY = "englishia_rt_word_cache_v2_context";
+  try { localStorage.removeItem("englishia_rt_word_cache_v1"); } catch (e) {}
   var wordCache = {};
 
   try {
@@ -75,14 +76,32 @@
       }
     }
 
+    function entry(v) {
+      if (Array.isArray(v)) v = { he: v[0], pos: v[1], base: v[2] };
+      if (!v || typeof v.he !== "string" || !v.he.trim() || !/[\u0590-\u05ff]/.test(v.he)) return null;
+      return { he: v.he.trim(), pos: String(v.pos || "").trim(), base: String(v.base || "").trim().toLowerCase() };
+    }
+
     var glossary = {};
     if (obj.glossary && typeof obj.glossary === "object") {
       Object.keys(obj.glossary).forEach(function (k) {
-        var v = obj.glossary[k];
-        var ck = global.RT_DICT.cleanWord(k);
-        if (ck && v && typeof v.he === "string" && v.he.trim()) {
-          glossary[ck] = { he: v.he.trim(), pos: String(v.pos || "").trim() };
-        }
+        var ck = global.RT_DICT.normalizeWord(k).replace(/^[^a-z\u00c0-\u024f']+|[^a-z\u00c0-\u024f']+$/g, "");
+        var e = entry(obj.glossary[k]);
+        if (ck && e && ck !== "__proto__") glossary[ck] = e;
+      });
+    }
+
+    var contexts = [];
+    if (Array.isArray(obj.contexts)) {
+      obj.contexts.forEach(function (c) {
+        if (!c || typeof c.sentence !== "string" || typeof c.word !== "string") return;
+        var e = entry(c);
+        if (e) contexts.push({
+          sentence: c.sentence.trim(),
+          word: global.RT_DICT.normalizeWord(c.word),
+          occurrence: typeof c.occurrence === "number" ? c.occurrence : null,
+          entry: e
+        });
       });
     }
 
@@ -93,7 +112,8 @@
       titleHe: String(obj.titleHe || "").trim(),
       paragraphs: paras,
       questions: qs,
-      glossary: glossary
+      glossary: glossary,
+      contexts: contexts
     };
   }
 
@@ -146,9 +166,12 @@
       "Length: about " + cfg.words + " English words total, divided into EXACTLY " + cfg.paragraphs + " paragraphs.",
       grammarInstruction,
       qInstruction,
-      "Also include a 'glossary' object mapping the 30 to 45 most important / less-common lowercase English words appearing in the title, paragraphs, and questions to {'he': 'accurate Hebrew translation in context', 'pos': 'noun|verb|adjective|adverb|preposition|pronoun|conjunction|determiner|number'}.",
+      "Also include a 'glossary' object covering EVERY distinct English word appearing in the title, paragraphs, questions and answer options (including function words). Use the exact lowercase word as written as the key. Each value must be [Hebrew translation, POS, English base form].",
+      "IMPORTANT: Translate the EXACT form as used in its sentence into Hebrew in the matching form (tense, voice, number). Passive verbs must be passive in Hebrew; past verbs must be past in Hebrew; plural nouns must be plural. Example: in 'The bottles are sorted and washed', washed = [\"נשטפים / נשטפו\", \"verb (past participle, passive)\", \"wash\"]. In 'He washed the car', washed = [\"שטף\", \"verb (past)\", \"wash\"]. Do not label passive or past verbs as adjectives unless they truly describe a noun.",
+      "Allowed POS values: noun, noun (plural), proper noun, verb, verb (present), verb (past), verb (past participle), verb (past participle, passive), verb (present participle), noun (gerund), adjective, adjective (comparative), adverb, pronoun, preposition, conjunction, determiner, number, modal, auxiliary.",
+      "Add 'contexts' for every word that has different meanings or grammatical forms in different sentences: [{\"sentence\":\"the full sentence\",\"word\":\"exact word\",\"occurrence\":0,\"he\":\"Hebrew in that sentence\",\"pos\":\"POS\",\"base\":\"base form\"}]. occurrence is 0 for the first appearance of that word in the sentence.",
       "Return ONLY JSON with this exact schema:",
-      "{\"title\":string,\"titleHe\":string,\"paragraphs\":[{\"en\":string,\"he\":string}],\"questions\":[{\"type\":\"mc\"|\"open\"|\"opinion\",\"en\":string,\"he\":string,\"options\":[string],\"answer\":string,\"answerHe\":string}],\"glossary\":{\"word\":{\"he\":string,\"pos\":string}}}"
+      "{\"title\":\"...\",\"titleHe\":\"...\",\"paragraphs\":[{\"en\":\"...\",\"he\":\"...\"}],\"questions\":[{\"type\":\"mc\",\"en\":\"...\",\"he\":\"...\",\"options\":[\"...\"],\"answer\":\"...\",\"answerHe\":\"...\"}],\"glossary\":{\"word\":[\"...\",\"...\",\"...\"]},\"contexts\":[]}"
     ].join("\n");
 
     var payload = JSON.stringify({
@@ -189,23 +212,59 @@
     });
   }
 
-  function lookupWordOnline(word, contextSentence) {
-    var clean = global.RT_DICT.cleanWord(word);
+  var pending = {};
+
+  function lookupWordOnline(word, contextSentence, occurrence) {
+    var clean = global.RT_DICT.normalizeWord(word);
     if (!clean) return Promise.resolve(null);
-    if (wordCache[clean]) return Promise.resolve(wordCache[clean]);
+    var sentence = String(contextSentence || "");
+    var occ = Number(occurrence || 0);
+    var key = clean + "\n" + sentence + "\n" + occ;
+    if (wordCache[key]) return Promise.resolve(wordCache[key]);
+    if (pending[key]) return pending[key];
 
-    var prompt = "Translate the English word \"" + clean + "\" to concise natural Hebrew" +
-      (contextSentence ? " in the context of: \"" + String(contextSentence).slice(0, 160) + "\"" : "") +
-      ". Also give its part of speech (one of: noun, verb, adjective, adverb, pronoun, preposition, conjunction, determiner, number, proper noun). Return ONLY JSON: {\"he\":\"...\",\"pos\":\"...\"}.";
+    var prompt = "Exact English token: " + JSON.stringify(word) + "\n" +
+      "Full sentence: " + JSON.stringify(sentence) + "\n" +
+      "Occurrence of this token in the sentence (0 = first): " + occ + "\n" +
+      "Translate THIS form as used in THIS sentence into Hebrew in the matching form (tense/voice/number). " +
+      "Give its part of speech in context and its English dictionary base form. " +
+      "If the verb is passive, use a passive Hebrew translation. If it is past tense, use Hebrew past tense. If it is plural, use Hebrew plural. " +
+      "Example: 'What is done to the plastic bottles right after they are sorted and washed?' -> washed = {\"he\":\"נשטפים / נשטפו\",\"pos\":\"verb (past participle, passive)\",\"base\":\"wash\"}. " +
+      "Use only natural Hebrew for he. Allowed pos: noun, noun (plural), proper noun, verb, verb (present), verb (past), verb (past participle), verb (past participle, passive), verb (present participle), noun (gerund), adjective, adjective (comparative), adverb, pronoun, preposition, conjunction, determiner, number, modal, auxiliary. " +
+      "Return ONLY JSON: {\"he\":\"...\",\"pos\":\"...\",\"base\":\"...\"}.";
 
-    return fetchWithTimeout(POLLINATIONS_URL, {
+    function fallbackMyMemory() {
+      var lemma = global.RT_DICT.cleanWord(word);
+      return fetchWithTimeout(
+        MYMEMORY_URL + "?q=" + encodeURIComponent(lemma) + "&langpair=en|he",
+        { method: "GET" },
+        7000
+      ).then(function (r) {
+        if (!r.ok) throw new Error("MyMemory HTTP " + r.status);
+        return r.json();
+      }).then(function (j) {
+        var tr = j && j.responseData && j.responseData.translatedText;
+        if (tr && !/MYMEMORY WARNING/i.test(tr) && /[\u0590-\u05ff]/.test(tr)) {
+          // Do not cache a non-contextual machine translation.
+          var guessed = global.RT_DICT.guessPos(word, sentence);
+          if (/(ed|ing)$/.test(clean) || global.RT_DICT.isInflected(clean)) {
+            return { he: "תרגום כללי (לא לפי ההקשר): " + tr.trim(), pos: guessed, source: "mymemory" };
+          }
+          return { he: tr.trim(), pos: guessed, source: "mymemory" };
+        }
+        return null;
+      }).catch(function () { return null; });
+    }
+
+    pending[key] = fetchWithTimeout(POLLINATIONS_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        // Only one anonymous model is currently offered; openai is an alias of openai-fast.
         model: "openai-fast",
         jsonMode: true,
         messages: [
-          { role: "system", content: "Return ONLY valid JSON with keys he (clean Hebrew only) and pos (English part of speech)." },
+          { role: "system", content: "You are an expert English-Hebrew teacher. Return ONLY valid JSON with keys he, pos and base." },
           { role: "user", content: prompt }
         ]
       })
@@ -215,33 +274,42 @@
     }).then(function (data) {
       var content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
       var parsed = extractJson(content);
-      if (parsed && typeof parsed.he === "string" && parsed.he.trim()) {
-        var res = { he: parsed.he.trim(), pos: global.RT_DICT.formatPos(parsed.pos), source: "ai" };
-        wordCache[clean] = res;
+      if (parsed && typeof parsed.he === "string" && parsed.he.trim() && /[\u0590-\u05ff]/.test(parsed.he)) {
+        var pos = String(parsed.pos || "").trim();
+        var translated = parsed.he.trim();
+        var known = global.RT_DICT.lookupLocal(word, null, sentence);
+        // Correct an obviously wrong adjective label for a passive verb (e.g. "are sorted and washed").
+        var passiveKnown = global.RT_DICT.isPassiveContext(clean, sentence) && known && /Verb/.test(known.pos) &&
+          (/(ed)$/.test(clean) || global.RT_DICT.isInflected(clean));
+        if (passiveKnown && /adj|^$/.test(pos.toLowerCase()) && !/^(tired|excited|bored|interested|surprised|worried|scared)$/.test(clean)) {
+          pos = "verb (past participle, passive)";
+          if (known.derived) {
+            // The model returned a suspicious grammatical analysis; prefer the clearly marked base-form fallback.
+            return { he: known.he, pos: global.RT_DICT.formatPos(pos), base: known.base, derived: true, source: "local" };
+          }
+          translated = known.he;
+          return { he: translated, pos: global.RT_DICT.formatPos(pos), base: known.base || null, source: "local" };
+        }
+        var base = typeof parsed.base === "string" ? parsed.base.trim().toLowerCase() : "";
+        var res = {
+          he: translated,
+          pos: pos ? global.RT_DICT.formatPos(pos) : global.RT_DICT.guessPos(word, sentence),
+          base: base && base !== clean && /^[a-z\u00c0-\u024f' -]+$/.test(base) ? base : null,
+          source: "ai"
+        };
+        wordCache[key] = res;
         saveCache();
         return res;
       }
       throw new Error("Bad word JSON");
-    }).catch(function () {
-      /* Fallback: MyMemory free translation API */
-      return fetchWithTimeout(
-        MYMEMORY_URL + "?q=" + encodeURIComponent(clean) + "&langpair=en|he",
-        { method: "GET" },
-        7000
-      ).then(function (r) {
-        if (!r.ok) throw new Error("MyMemory HTTP " + r.status);
-        return r.json();
-      }).then(function (j) {
-        var tr = j && j.responseData && j.responseData.translatedText;
-        if (tr && !/MYMEMORY WARNING/i.test(tr)) {
-          var res = { he: tr.trim(), pos: global.RT_DICT.guessPos(clean), source: "mymemory" };
-          wordCache[clean] = res;
-          saveCache();
-          return res;
-        }
-        return null;
-      }).catch(function () { return null; });
+    }).catch(fallbackMyMemory).then(function (res) {
+      delete pending[key];
+      return res;
+    }, function () {
+      delete pending[key];
+      return null;
     });
+    return pending[key];
   }
 
   global.RT_AI = {

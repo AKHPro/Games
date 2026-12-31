@@ -1,4 +1,4 @@
-/* Reading Texts · Built-in Fallback Bank (15 texts across Elementary, Middle, Bagrut A/C/E) · v1.0.0 */
+/* Reading Texts · Built-in Fallback Bank (15 texts across Elementary, Middle, Bagrut A/C/E) · v1.0.1 */
 (function (global) {
   "use strict";
   global.RT_BANK = [

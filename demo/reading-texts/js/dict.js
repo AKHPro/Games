@@ -1,4 +1,4 @@
-/* Reading Texts · Built-in Dictionary & POS helpers · v1.0.0 */
+/* Reading Texts · Built-in Dictionary & POS helpers · v1.0.1 */
 (function (global) {
   "use strict";
 
@@ -24,6 +24,20 @@
     if (!raw) return "—";
     var k = String(raw).toLowerCase().trim();
     if (POS_MAP[k]) return POS_MAP[k];
+    if (/[\u0590-\u05ff]/.test(k)) return String(raw);
+    if (k === "proper noun" || k.indexOf("proper noun") >= 0) return POS_MAP["proper noun"];
+    if (k.indexOf("gerund") >= 0) return "שם פעולה · Gerund (Noun)";
+    if (k.indexOf("modal") >= 0) return POS_MAP["modal"];
+    if (k.indexOf("aux") >= 0) return POS_MAP["auxiliary"];
+    if (k.indexOf("phrasal") >= 0) return POS_MAP["phrasal verb"];
+    if (k.indexOf("passive") >= 0) return "פועל (צורת עבר / סביל) · Verb (Passive)";
+    if (k.indexOf("past participle") >= 0) return "פועל (בינוני פעול / צורת עבר) · Verb (Past Participle)";
+    if (k.indexOf("present participle") >= 0 || k.indexOf("progressive") >= 0 || k.indexOf("continuous") >= 0) return "פועל (הווה ממושך) · Verb (-ing)";
+    if (k.indexOf("past") >= 0) return "פועל (זמן עבר) · Verb (Past)";
+    if (k.indexOf("future") >= 0) return "פועל (זמן עתיד) · Verb (Future)";
+    if (k.indexOf("verb") >= 0 && k.indexOf("present") >= 0) return "פועל (זמן הווה) · Verb (Present)";
+    if (k.indexOf("noun") >= 0 && k.indexOf("plural") >= 0) return "שם עצם (רבים) · Noun (Plural)";
+    if (k.indexOf("adjective") >= 0 && (k.indexOf("comparative") >= 0 || k.indexOf("superlative") >= 0)) return "שם תואר (השוואה / הפלגה) · Adjective (Comparative)";
     if (k.indexOf("noun") >= 0) return POS_MAP["noun"];
     if (k.indexOf("verb") >= 0) return POS_MAP["verb"];
     if (k.indexOf("adj") >= 0) return POS_MAP["adjective"];
@@ -31,9 +45,10 @@
     if (k.indexOf("prep") >= 0) return POS_MAP["preposition"];
     if (k.indexOf("pron") >= 0) return POS_MAP["pronoun"];
     if (k.indexOf("conj") >= 0) return POS_MAP["conjunction"];
-    if (k.indexOf("det") >= 0 || k.indexOf("art") >= 0) return POS_MAP["determiner"];
+    if (k.indexOf("det") >= 0 || k == "art" || k.indexOf("article") >= 0) return POS_MAP["determiner"];
     if (k.indexOf("num") >= 0) return POS_MAP["number"];
-    return raw;
+    if (k.indexOf("interj") >= 0) return POS_MAP["interjection"];
+    return String(raw);
   }
 
   /* High-frequency English -> Hebrew + POS dictionary */
@@ -462,6 +477,10 @@
     "bus": ["אוטובוס", "noun"],
     "text": ["טקסט", "noun"],
     "paragraph": ["פסקה", "noun"],
+    "wash": ["לשטוף", "verb"],
+    "sort": ["למיין", "verb"],
+    "spin": ["לטוות / להסתובב", "verb"],
+    "throw": ["לזרוק", "verb"],
     "according": ["לפי / בהתאם ל-", "preposition"],
     "library": ["ספרייה", "noun"],
     "libraries": ["ספריות", "noun"],
@@ -482,15 +501,34 @@
     "board": ["לוח", "noun"]
   };
 
-  function cleanWord(raw) {
-    return String(raw || "")
-      .toLowerCase()
-      .replace(/^[^a-z']+|[^a-z']+$/gi, "")
-      .replace(/['’]s$/, "");
+  function normalizeWord(raw) {
+    return String(raw || "").toLowerCase().replace(/’/g, "'");
   }
+
+  function cleanWord(raw) {
+    return normalizeWord(raw)
+      .replace(/^[^a-z\u00c0-\u024f']+|[^a-z\u00c0-\u024f']+$/gi, "")
+      .replace(/'s$/, "");
+  }
+
+  var IRREGULAR = {
+    went:"go", gone:"go", came:"come", made:"make", took:"take", taken:"take", gave:"give", given:"give",
+    got:"get", gotten:"get", saw:"see", seen:"see", knew:"know", known:"know", thought:"think", said:"say",
+    told:"tell", found:"find", wrote:"write", written:"write", spoke:"speak", spoken:"speak", felt:"feel",
+    kept:"keep", began:"begin", begun:"begin", ate:"eat", eaten:"eat", ran:"run", bought:"buy",
+    brought:"bring", built:"build", spent:"spend", became:"become", met:"meet", left:"leave", grew:"grow",
+    grown:"grow", chose:"choose", chosen:"choose", spun:"spin", woven:"weave", threw:"throw", thrown:"throw",
+    sold:"sell", did:"do", done:"do", had:"have", heard:"hear", drank:"drink", drunk:"drink", drove:"drive",
+    driven:"drive", flew:"fly", flown:"fly", hid:"hide", hidden:"hide", broke:"break", broken:"break",
+    caught:"catch", taught:"teach", sent:"send", lost:"lose", sat:"sit", stood:"stand", understood:"understand",
+    won:"win", wore:"wear", worn:"wear", swam:"swim", sang:"sing", fell:"fall", fallen:"fall", held:"hold",
+    led:"lead", paid:"pay", cut:"cut", children:"child", people:"person", men:"man", women:"woman",
+    teeth:"tooth", feet:"foot", mice:"mouse"
+  };
 
   function candidateForms(w) {
     var list = [w];
+    if (IRREGULAR[w] && IRREGULAR[w] !== w) list.push(IRREGULAR[w]);
     if (w.endsWith("ies") && w.length > 4) list.push(w.slice(0, -3) + "y");
     if (w.endsWith("ied") && w.length > 4) list.push(w.slice(0, -3) + "y");
     if (w.endsWith("es") && w.length > 3) list.push(w.slice(0, -2));
@@ -511,34 +549,116 @@
     return list;
   }
 
-  function lookupLocal(rawWord, glossary) {
+  function isPassiveContext(w, sentence) {
+    var ws = normalizeWord(sentence).match(/[a-z\u00c0-\u024f']+/g) || [];
+    var i = ws.indexOf(w);
+    if (i < 0) return false;
+    var sawVerbChain = false;
+    for (var j = i - 1; j >= 0 && j >= i - 7; j--) {
+      var p = ws[j];
+      if (/^(am|is|are|was|were|be|been|being|get|gets|got)$/.test(p)) return true;
+      if (j !== i - 1 && (p === "and" || p === "or")) { sawVerbChain = true; continue; }
+      if (/^(not|also|often|already|still|never|always|usually|widely|first|then)$/.test(p) || /ly$/.test(p)) continue;
+      if (/ed$/.test(p) || IRREGULAR[p]) continue;
+      break;
+    }
+    return false;
+  }
+
+  function inflectedPos(w, basePos, sentence) {
+    var bp = String(basePos || "").toLowerCase();
+    if (bp.indexOf("noun") >= 0 && bp.indexOf("pronoun") < 0 &&
+        (/s$/.test(w) || /^(children|men|women|teeth|feet|mice)$/.test(w))) return formatPos("noun (plural)");
+    if (bp.indexOf("adjective") >= 0 && /(er|est)$/.test(w)) return formatPos("adjective (comparative)");
+    if (bp.indexOf("verb") >= 0) {
+      if (/ing$/.test(w)) return formatPos("verb (present participle)");
+      if (IRREGULAR[w] && /s$/.test(w) === false) {
+        return isPassiveContext(w, sentence) ? formatPos("verb (past participle, passive)") : "פועל (צורת עבר / בינוני פעול) · Verb (Past)";
+      }
+      if (/ed$/.test(w)) {
+        return isPassiveContext(w, sentence) ? formatPos("verb (past participle, passive)") : "פועל (צורת עבר / בינוני פעול) · Verb (Past / Participle)";
+      }
+      if (/s$/.test(w)) return formatPos("verb (present)");
+    }
+    if (/ly$/.test(w)) return formatPos("adverb");
+    return formatPos(basePos);
+  }
+
+  function exact(key, glossary) {
+    if (glossary && Object.prototype.hasOwnProperty.call(glossary, key)) {
+      var g = glossary[key];
+      if (g && g.he) return { he: g.he, rawPos: g.pos || "", pos: formatPos(g.pos), base: g.base && g.base !== key ? g.base : null, derived: false };
+    }
+    return null;
+  }
+
+  function basic(key) {
+    if (Object.prototype.hasOwnProperty.call(D, key)) return { he: D[key][0], rawPos: D[key][1], pos: formatPos(D[key][1]), base: null, derived: false };
+    return null;
+  }
+
+  function isInflected(w) {
+    if (IRREGULAR[w] && IRREGULAR[w] !== w) return true;
+    return /(ed|ing|ies|es|ly|er|est|s)$/.test(w) && w.length > 3;
+  }
+
+  function lookupLocal(rawWord, glossary, sentence) {
+    var n = normalizeWord(rawWord);
     var w = cleanWord(rawWord);
     if (!w) return null;
-    var forms = candidateForms(w);
-    if (glossary && typeof glossary === "object") {
-      for (var i = 0; i < forms.length; i++) {
-        var g = glossary[forms[i]];
-        if (g && g.he) {
-          return { he: g.he, pos: formatPos(g.pos), base: forms[i] !== w ? forms[i] : null };
-        }
+    var hit = exact(n, glossary) || exact(w, glossary);
+    // Prefer exact matches (including the built-in dictionary) over any stripped form.
+    var b = basic(w);
+    if (hit && b && hit.rawPos === "") hit = null;
+    if (hit) {
+      if (/['’]s$/.test(n) && hit && !exact(n, glossary)) {
+        return { he: "של " + hit.he, pos: "שייכות · Possessive", base: w, derived: false };
       }
+      // An older glossary could store an inflected verb with a generic label; keep its translation.
+      return hit;
     }
-    for (var j = 0; j < forms.length; j++) {
-      var d = D[forms[j]];
-      if (d) {
-        return { he: d[0], pos: formatPos(d[1]), base: forms[j] !== w ? forms[j] : null };
+    if (b) {
+      if (/['’]s$/.test(n)) return { he: "של " + b.he, pos: "שייכות · Possessive", base: w, derived: false };
+      return b;
+    }
+    var forms = candidateForms(w).slice(1);
+    for (var i = 0; i < forms.length; i++) {
+      var f = forms[i];
+      var m = exact(f, glossary) || basic(f);
+      if (m) {
+        var root = m.base || f;
+        return {
+          he: "צורת יסוד: \u2066" + root + "\u2069 — " + m.he,
+          pos: inflectedPos(w, m.rawPos, sentence),
+          base: root,
+          derived: true
+        };
       }
     }
     return null;
   }
 
-  function guessPos(rawWord) {
+  function lookupBankContext(text, rawWord, sentence, tokenIndex) {
+    var data = global.RT_BANK_CONTEXT;
+    if (!data || !text || text.source !== "bank") return null;
+    var t = data.texts[text.id];
+    var arr = t && t[sentence];
+    if (!arr || tokenIndex < 0 || tokenIndex >= arr.length) return null;
+    var e = data.entries[arr[tokenIndex]];
+    if (!e) return null;
+    return { he: e[0], pos: formatPos(e[1]), base: e[2] || null, derived: false, contextual: true };
+  }
+
+  function guessPos(rawWord, sentence) {
     var w = cleanWord(rawWord);
     if (!w) return "—";
     if (/(tion|sion|ment|ness|ity|ance|ence|ship|ism|ist)$/.test(w)) return formatPos("noun");
-    if (/(ous|ful|less|able|ible|ive|al|ic|ory)$/.test(w)) return formatPos("adjective");
+    if (/(ed)$/.test(w) && w.length > 4) return isPassiveContext(w, sentence) ? formatPos("verb (past participle, passive)") : "פועל (צורת עבר / בינוני פעול) · Verb (Past / Participle)";
+    if (/(ing)$/.test(w) && w.length > 4) return formatPos("verb (present participle)");
+    if (IRREGULAR[w] && IRREGULAR[w] !== w) return isPassiveContext(w, sentence) ? formatPos("verb (past participle, passive)") : formatPos("verb (past)");
+    if (/(ous|ful|less|able|ible|ive|ic|ory)$/.test(w)) return formatPos("adjective");
     if (/(ly)$/.test(w) && w.length > 4) return formatPos("adverb");
-    if (/(ize|ise|ify|ate|ing|ed)$/.test(w) && w.length > 4) return formatPos("verb");
+    if (/(ize|ise|ify|ate)$/.test(w) && w.length > 4) return formatPos("verb");
     return "—";
   }
 
@@ -546,7 +666,11 @@
     POS_MAP: POS_MAP,
     formatPos: formatPos,
     cleanWord: cleanWord,
+    normalizeWord: normalizeWord,
     lookupLocal: lookupLocal,
+    lookupBankContext: lookupBankContext,
+    isPassiveContext: isPassiveContext,
+    isInflected: isInflected,
     guessPos: guessPos
   };
 })(window);

@@ -1,8 +1,8 @@
-/* Reading Texts · טקסטים לקריאה · Main App · Demo v1.0.0 */
+/* Reading Texts · טקסטים לקריאה · Main App · Demo v1.0.1 */
 (function () {
   "use strict";
 
-  var VERSION = "1.0.0";
+  var VERSION = "1.0.1";
   var LS_MUTED = "englishia_rt_muted";
   var LS_SCALE = "englishia_rt_scale";
   var LS_SETTINGS = "englishia_rt_settings_v1";
@@ -247,13 +247,39 @@
   }
 
   /* ===================== TOKENIZER (Tap-to-Learn) ===================== */
-  function renderTappable(sentence) {
-    var s = String(sentence || "");
-    var ctxAttr = esc(s.slice(0, 160));
-    /* Split into English word tokens (letters + internal apostrophe/hyphen) vs non-words */
-    return s.replace(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g, function (tok) {
-      return '<button type="button" class="w" data-word="' + esc(tok) + '" data-ctx="' + ctxAttr + '">' + esc(tok) + "</button>";
-    });
+  function renderTappable(block) {
+    var s = String(block || "");
+    var out = "";
+    var last = 0;
+    // Keep punctuation and all separating text exactly as written.
+    var sentenceRe = /[^.!?]+(?:[.!?]+['’")\]]*|$)|[.!?]+/g;
+    var sm;
+    while ((sm = sentenceRe.exec(s)) !== null) {
+      if (!sm[0]) { sentenceRe.lastIndex++; continue; }
+      out += esc(s.slice(last, sm.index));
+      var seg = sm[0];
+      var ctxAttr = esc(seg.trim());
+      var seen = Object.create(null);
+      var tokenIndex = 0;
+      var pos = 0;
+      var wordRe = /[A-Za-z\u00C0-\u024F]+(?:['’-][A-Za-z\u00C0-\u024F]+)*/g;
+      var wm;
+      while ((wm = wordRe.exec(seg)) !== null) {
+        var tok = wm[0];
+        var key = window.RT_DICT.normalizeWord(tok);
+        var occurrence = seen[key] || 0;
+        seen[key] = occurrence + 1;
+        out += esc(seg.slice(pos, wm.index));
+        out += '<button type="button" class="w" data-word="' + esc(tok) + '" data-ctx="' + ctxAttr +
+          '" data-ti="' + tokenIndex + '" data-occ="' + occurrence + '">' + esc(tok) + "</button>";
+        tokenIndex++;
+        pos = wm.index + tok.length;
+      }
+      out += esc(seg.slice(pos));
+      last = sm.index + seg.length;
+    }
+    out += esc(s.slice(last));
+    return out;
   }
 
   /* ===================== BANK PICKER ===================== */
@@ -413,30 +439,74 @@
     pop.setAttribute("data-word", raw);
 
     var glossary = state.current && state.current.glossary;
-    var local = window.RT_DICT.lookupLocal(raw, glossary);
+    var tokenIndex = parseInt(el.getAttribute("data-ti") || "-1", 10);
+    var occurrence = parseInt(el.getAttribute("data-occ") || "0", 10);
+    var local = window.RT_DICT.lookupBankContext(state.current, raw, ctx, tokenIndex);
+    var cur = state.current;
 
-    if (local) {
-      heEl.textContent = local.he;
-      posEl.textContent = local.pos;
-      noteEl.textContent = local.base ? ("צורת יסוד: " + local.base) : "";
+    if (!local && cur && Array.isArray(cur.contexts)) {
+      var norm = window.RT_DICT.normalizeWord(raw);
+      for (var ci = 0; ci < cur.contexts.length; ci++) {
+        var c = cur.contexts[ci];
+        if (c.word === norm && c.sentence.replace(/[.!?]+$/, "") === ctx.replace(/[.!?]+$/, "") &&
+            (c.occurrence === null || c.occurrence === occurrence)) {
+          local = { he: c.entry.he, pos: window.RT_DICT.formatPos(c.entry.pos), base: c.entry.base && c.entry.base !== norm ? c.entry.base : null, contextual: true };
+          break;
+        }
+      }
+    }
+    if (!local) local = window.RT_DICT.lookupLocal(raw, glossary, ctx);
+
+    function display(res) {
+      heEl.textContent = res.he;
+      posEl.textContent = res.pos || "—";
+      noteEl.textContent = res.source === "mymemory" ? "תרגום מילוני אוטומטי" :
+        (res.base && !res.derived ? "צורת יסוד: \u2066" + res.base + "\u2069" : "");
+    }
+
+    var onlineAvailable = typeof navigator === "undefined" || navigator.onLine !== false;
+
+    // A generated text has one glossary entry per spelling. If that spelling occurs in
+    // several sentences, resolve the tapped occurrence online unless an override exists.
+    var ambiguousGenerated = false;
+    if (local && !local.contextual && !local.derived && cur && cur.source === "ai") {
+      var target = window.RT_DICT.normalizeWord(raw);
+      var occurrences = 0;
+      var allWords = document.querySelectorAll("#rtMain .w, #rtQuestions .w");
+      for (var wi = 0; wi < allWords.length; wi++) {
+        if (window.RT_DICT.normalizeWord(allWords[wi].getAttribute("data-word")) === target) occurrences++;
+      }
+      var functionWord = /^(a|an|the|and|or|but|of|in|on|at|to|for|with|from|by|is|are|was|were|i|you|he|she|it|we|they|my|your|his|her|its|our|their)$/.test(target);
+      ambiguousGenerated = occurrences > 1 && !functionWord;
+    }
+
+    var needsOnline = !local || local.derived || ambiguousGenerated;
+    if (local && (!needsOnline || !onlineAvailable)) {
+      display(local);
       pop.hidden = false;
       positionPopup(pop, el);
     } else {
-      heEl.innerHTML = '<span class="rt-spin" style="width:15px;height:15px;vertical-align:middle;margin-left:6px"></span>מחפש תרגום...';
-      posEl.textContent = window.RT_DICT.guessPos(raw);
-      noteEl.textContent = "";
+      if (local) {
+        display(local);
+        noteEl.textContent = (noteEl.textContent ? noteEl.textContent + " · " : "") + "מחפש תרגום לפי המשפט...";
+      } else {
+        heEl.innerHTML = '<span class="rt-spin" style="width:15px;height:15px;vertical-align:middle;margin-left:6px"></span>מחפש תרגום...';
+        posEl.textContent = window.RT_DICT.guessPos(raw, ctx);
+        noteEl.textContent = "";
+      }
       pop.hidden = false;
       positionPopup(pop, el);
 
-      window.RT_AI.lookupWordOnline(raw, ctx).then(function (res) {
-        if (pop.hidden || pop.getAttribute("data-word") !== raw) return;
+      window.RT_AI.lookupWordOnline(raw, ctx, occurrence).then(function (res) {
+        if (pop.hidden || state.activeWordEl !== el || state.current !== cur) return;
         if (res && res.he) {
-          heEl.textContent = res.he;
-          posEl.textContent = res.pos || "—";
-          noteEl.textContent = res.source === "mymemory" ? "תרגום מילוני אוטומטי" : "";
+          if (res.source === "mymemory" && local) display(local);
+          else display(res);
+        } else if (local) {
+          display(local);
         } else {
           heEl.textContent = "לא נמצא תרגום כרגע";
-          posEl.textContent = window.RT_DICT.guessPos(raw);
+          posEl.textContent = window.RT_DICT.guessPos(raw, ctx);
           noteEl.textContent = "בדקו חיבור לאינטרנט ונסו שוב.";
         }
         positionPopup(pop, el);
@@ -452,13 +522,13 @@
   }
 
   function optionLetter(opt, idx) {
-    var m = String(opt || "").match(/^([A-D])[.):s]/i);
+    var m = String(opt || "").match(/^([A-D])[.):\s]/i);
     if (m) return m[1].toUpperCase();
     return ["A", "B", "C", "D"][idx] || String(idx + 1);
   }
 
   function stripOptionPrefix(opt) {
-    return String(opt || "").replace(/^[A-D][.):]s*/i, "");
+    return String(opt || "").replace(/^[A-D][.):]\s*/i, "");
   }
 
   function isCorrectOption(opt, answer, idx) {
