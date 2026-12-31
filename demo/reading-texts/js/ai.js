@@ -1,4 +1,4 @@
-/* Reading Texts · Live AI Generator & Word Lookup (Pollinations + MyMemory fallback) · v1.1.0 */
+/* Reading Texts · Live AI Generator & Word Lookup (Pollinations + MyMemory fallback) · v1.1.1 */
 (function (global) {
   "use strict";
 
@@ -67,6 +67,7 @@
         if (qtype === "mc" && opts.length < 2) qtype = "open";
         qs.push({
           type: qtype,
+          format: qtype === "open" && ["completion", "truefalse", "vocabulary", "inference"].indexOf(q.format) >= 0 ? q.format : qtype,
           en: q.en.trim(),
           he: String(q.he || "").trim(),
           options: opts,
@@ -143,35 +144,67 @@
     "how weather affects daily life around the world"
   ];
 
-  function generateText(cfg, customTopic, signal) {
+  function generateText(cfg, customTopic, signal, onStatus) {
     var topicText = (customTopic || "").trim();
     var theme = topicText || RANDOM_THEMES[Math.floor(Math.random() * RANDOM_THEMES.length)];
 
-    var grammarInstruction = cfg.grammar === "mixed"
+    var selectedGrammar = cfg.grammar && cfg.grammar !== "mixed" ? String(cfg.grammar).split(",") : [];
+    var grammarInstruction = !selectedGrammar.length
       ? "Use natural level-appropriate grammar."
-      : "IMPORTANT GRAMMAR FOCUS: Write the text so that almost every sentence uses " + cfg.grammarEn + " (" + cfg.grammarDesc + "). Keep other tenses minimal.";
+      : selectedGrammar.length === 1
+        ? "IMPORTANT GRAMMAR FOCUS: Write the text so that almost every sentence uses " + cfg.grammarEn + " (" + cfg.grammarDesc + "). Keep other tenses minimal."
+        : "IMPORTANT GRAMMAR FOCUS: Use only or primarily these grammatical structures: " + cfg.grammarDesc + ". Include EACH selected structure several times. Avoid other tenses as much as possible.";
 
-    var qInstruction = "";
-    if (cfg.qType === "mc") qInstruction = "Include 4 multiple-choice questions (type: 'mc', 4 options each labeled A/B/C/D).";
-    else if (cfg.qType === "open") qInstruction = "Include 4 open-ended comprehension questions (type: 'open', options: []).";
-    else if (cfg.qType === "opinion") qInstruction = "Include 3 opinion / personal-response writing questions (type: 'opinion', options: [], answer: a clear short model answer or writing guide).";
-    else qInstruction = cfg.qAutoPrompt || "Include 2 multiple-choice questions (type: 'mc'), 2 open questions (type: 'open'), and 1 opinion question (type: 'opinion').";
+    var difficultyInstruction = cfg.difficulty === "easy"
+      ? "Use easier vocabulary, shorter sentences and simpler questions than usual for this level."
+      : cfg.difficulty === "hard"
+        ? "Use richer vocabulary, more complex sentences and more challenging questions than usual for this level."
+        : "Use the normal difficulty for this level.";
+
+    var selectedQ = cfg.qType && cfg.qType !== "auto"
+      ? (cfg.qType === "mixed" ? ["mc", "open", "opinion"] : String(cfg.qType).split(","))
+      : [];
+    var manualCount = parseInt(cfg.qCount, 10) || 0;
+    var defaults = (global.RT_MODULE_STRUCTURE || {})[cfg.level];
+    var defaultCounts = { "elem-4": 3, "elem-5": 3, "elem-6": 3, "middle": 4 };
+    var targetCount = manualCount || (defaults ? defaults.count : (defaultCounts[cfg.level] || 4));
+    var qInstruction = cfg.qAutoPrompt || "Include 2 multiple-choice questions (type: 'mc'), 2 open questions (type: 'open'), and 1 opinion question (type: 'opinion').";
+
+    if (selectedQ.length) {
+      var plan = [];
+      selectedQ.forEach(function (type, i) {
+        var n = Math.floor(targetCount / selectedQ.length) + (i < targetCount % selectedQ.length ? 1 : 0);
+        for (var j = 0; j < n; j++) plan.push(type);
+      });
+      qInstruction = "Include EXACTLY " + targetCount + " questions, ONLY of the requested types, in this exact order: " + plan.join(", ") + ".";
+    } else if (manualCount) {
+      var hasOpinion = cfg.level === "mod-c" || cfg.level === "mod-g" || cfg.level === "middle";
+      if (manualCount !== (defaults && defaults.count)) {
+        var sequence = [];
+        var comprehensionCount = manualCount - (hasOpinion && manualCount > 1 ? 1 : 0);
+        for (var k = 0; k < comprehensionCount; k++) sequence.push(k % 2 === 0 ? "mc" : "open");
+        sequence.sort(function (a, b) { return a === b ? 0 : a === "mc" ? -1 : 1; });
+        if (hasOpinion && manualCount > 1) sequence.push("opinion");
+        qInstruction = "Include EXACTLY " + manualCount + " questions in this exact order: " + sequence.join(", ") + ".";
+        if (hasOpinion && manualCount > 1) qInstruction += " The final opinion question is a separate writing task" +
+          (cfg.level === "mod-c" ? " of 70-90 words." : cfg.level === "mod-g" ? " of 120-140 words." : ".");
+      }
+    }
 
     var systemPrompt = "You are an experienced Israeli English teacher writing classroom reading-comprehension passages. Return ONLY valid JSON matching the exact schema, with no markdown code fences and no extra commentary. All Hebrew translations must be natural, accurate, clean Hebrew (never mix English letters into Hebrew words).";
 
     var userPrompt = [
       "Create an original English reading text for Israeli students.",
       "Level: " + cfg.levelEn + " (" + cfg.levelDesc + ").",
+      difficultyInstruction,
       "Topic: " + theme + (topicText ? " (if the topic is written in Hebrew, write the reading text in English about that exact topic)." : "."),
       "Length: about " + cfg.words + " English words total, divided into EXACTLY " + cfg.paragraphs + " paragraphs.",
       grammarInstruction,
       qInstruction,
-      "Also include a 'glossary' object covering EVERY distinct English word appearing in the title, paragraphs, questions and answer options (including function words). Use the exact lowercase word as written as the key. Each value must be [Hebrew translation, POS, English base form].",
-      "IMPORTANT: Translate the EXACT form as used in its sentence into Hebrew in the matching form (tense, voice, number). Passive verbs must be passive in Hebrew; past verbs must be past in Hebrew; plural nouns must be plural. Example: in 'The bottles are sorted and washed', washed = [\"נשטפים / נשטפו\", \"verb (past participle, passive)\", \"wash\"]. In 'He washed the car', washed = [\"שטף\", \"verb (past)\", \"wash\"]. Do not label passive or past verbs as adjectives unless they truly describe a noun.",
-      "Allowed POS values: noun, noun (plural), proper noun, verb, verb (present), verb (past), verb (past participle), verb (past participle, passive), verb (present participle), noun (gerund), adjective, adjective (comparative), adverb, pronoun, preposition, conjunction, determiner, number, modal, auxiliary.",
-      "Add 'contexts' for every word that has different meanings or grammatical forms in different sentences: [{\"sentence\":\"the full sentence\",\"word\":\"exact word\",\"occurrence\":0,\"he\":\"Hebrew in that sentence\",\"pos\":\"POS\",\"base\":\"base form\"}]. occurrence is 0 for the first appearance of that word in the sentence.",
+      "Multiple-choice questions need 4 options labeled A/B/C/D and an answer matching one full option. Other questions use options: []. Translate every title, paragraph, question and suggested answer into Hebrew.",
+      "If there is a separate opinion-writing task in automatic mode for Module C or G, begin its Hebrew question with the writing instruction and keep it last.",
       "Return ONLY JSON with this exact schema:",
-      "{\"title\":\"...\",\"titleHe\":\"...\",\"paragraphs\":[{\"en\":\"...\",\"he\":\"...\"}],\"questions\":[{\"type\":\"mc\",\"en\":\"...\",\"he\":\"...\",\"options\":[\"...\"],\"answer\":\"...\",\"answerHe\":\"...\"}],\"glossary\":{\"word\":[\"...\",\"...\",\"...\"]},\"contexts\":[]}"
+      '{"title":"...","titleHe":"...","paragraphs":[{"en":"...","he":"..."}],"questions":[{"type":"mc/open/opinion","format":"mc/open/completion/truefalse/vocabulary/inference/opinion","en":"...","he":"...","options":[],"answer":"...","answerHe":"..."}]}'
     ].join("\n");
 
     var payload = JSON.stringify({
@@ -184,37 +217,207 @@
       ]
     });
 
-    function attempt(tryNum) {
-      return fetchWithTimeout(POLLINATIONS_URL, {
+
+    return runGeneration(payload, signal, onStatus).then(function (txt) {
+      txt.level = cfg.level;
+      txt.grammar = cfg.grammar;
+      txt.difficulty = cfg.difficulty || "normal";
+      txt.glossary = {};
+      txt.contexts = [];
+      if (global.RT_HELPERS && global.RT_HELPERS.normalizeGeneratedQuestions) {
+        global.RT_HELPERS.normalizeGeneratedQuestions(txt, cfg, targetCount, selectedQ);
+      }
+      return txt;
+    });
+  }
+
+  /* All Pollinations traffic is serialized. Waiting generations take priority over lookups. */
+  var aiQueue = [];
+  var activeAi = null;
+  var rateLimitUntil = 0;
+
+  function abortError() {
+    try { return new DOMException("Aborted", "AbortError"); } catch (e) {
+      var err = new Error("Aborted"); err.name = "AbortError"; return err;
+    }
+  }
+  function pumpAi() {
+    if (activeAi || !aiQueue.length) return;
+    var index = 0;
+    for (var i = 0; i < aiQueue.length; i++) {
+      if (aiQueue[i].priority) { index = i; break; }
+    }
+    var job = aiQueue.splice(index, 1)[0];
+    activeAi = job;
+    Promise.resolve().then(function () {
+      if (job.cancelled) throw abortError();
+      return job.run(job);
+    }).then(function (value) {
+      activeAi = null;
+      job.resolve(value);
+      pumpAi();
+    }, function (err) {
+      activeAi = null;
+      job.reject(err);
+      pumpAi();
+    });
+  }
+  function enqueueAi(priority, run) {
+    var job = { priority: priority, run: run, cancelled: false };
+    job.promise = new Promise(function (resolve, reject) { job.resolve = resolve; job.reject = reject; });
+    aiQueue.push(job);
+    pumpAi();
+    return job;
+  }
+
+  function aiResponse(payloadBody, timeoutMs, job) {
+    var ctrl = new AbortController();
+    job.ctrl = ctrl;
+    return new Promise(function (resolve, reject) {
+      var finished = false;
+      var timer = setTimeout(function () {
+        finish(new Error("AI request timed out"));
+        ctrl.abort();
+      }, Math.max(1, timeoutMs));
+      function finish(err, value) {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        if (job.ctrl === ctrl) job.ctrl = null;
+        if (err) reject(err); else resolve(value);
+      }
+      job.rejectActive = function () { finish(abortError()); };
+      fetch(POLLINATIONS_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: payload
-      }, 28000, signal).then(function (r) {
-        if ((r.status === 402 || r.status === 429 || r.status === 502 || r.status === 503 || r.status === 504) && tryNum < 2) {
-          return new Promise(function (resolve, reject) {
-            var t = setTimeout(function () { attempt(tryNum + 1).then(resolve, reject); }, 2500);
-            if (signal) signal.addEventListener("abort", function () { clearTimeout(t); reject(new DOMException("Aborted", "AbortError")); }, { once: true });
-          });
+        body: payloadBody,
+        signal: ctrl.signal
+      }).then(function (r) {
+        if (!r.ok) {
+          var err = new Error("HTTP " + r.status);
+          err.status = r.status;
+          var retry = r.headers && r.headers.get("Retry-After");
+          if (retry) {
+            var seconds = Number(retry);
+            if (isFinite(seconds)) err.retryMs = Math.max(0, seconds * 1000);
+            else {
+              var date = Date.parse(retry);
+              if (isFinite(date)) err.retryMs = Math.max(0, date - Date.now());
+            }
+          }
+          if (r.status === 429 || r.status === 402) {
+            rateLimitUntil = Date.now() + Math.min(60000, err.retryMs || 45000);
+          }
+          try { if (r.body && r.body.cancel) r.body.cancel(); } catch (e) {}
+          throw err;
         }
-        if (!r.ok) throw new Error("HTTP " + r.status);
         return r.json();
-      });
+      }).then(function (value) { finish(null, value); }, function (err) { finish(err); });
+    });
+  }
+
+  function runGeneration(payloadBody, signal, onStatus) {
+    var started = Date.now();
+    var deadline = started + 90000;
+    var job;
+    var cancelWait = null;
+
+    function notify(message, retrying) {
+      if (onStatus) onStatus(message, !!retrying);
     }
 
-    return attempt(0).then(function (data) {
-      var content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-      var parsed = extractJson(content);
-      var valid = validateTextObj(parsed);
-      if (!valid) throw new Error("Invalid JSON structure from AI");
-      valid.level = cfg.level;
-      valid.grammar = cfg.grammar;
-      return valid;
+    job = enqueueAi(true, function (current) {
+      var tries = 0;
+
+      function waitFor(ms) {
+        return new Promise(function (resolve, reject) {
+          var end = Date.now() + ms;
+          var timer;
+          function tick() {
+            if (current.cancelled) { cleanup(); reject(abortError()); return; }
+            var left = Math.ceil((end - Date.now()) / 1000);
+            if (left <= 0) {
+              cleanup();
+              notify("מנסה שוב ליצור את הטקסט...", false);
+              resolve(null);
+              return;
+            }
+            notify("מנסה שוב בעוד " + left + " שניות", true);
+            timer = setTimeout(tick, 250);
+          }
+          function cleanup() { clearTimeout(timer); cancelWait = null; }
+          cancelWait = function () { cleanup(); reject(abortError()); };
+          tick();
+        });
+      }
+
+      function next() {
+        if (current.cancelled) return Promise.reject(abortError());
+        var remaining = deadline - Date.now();
+        if (remaining <= 0) return Promise.reject(new Error("AI generation timed out"));
+        tries++;
+        return aiResponse(payloadBody, Math.min(35000, remaining), current).then(function (data) {
+          var content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+          var valid = validateTextObj(extractJson(content));
+          if (!valid) throw new Error("Invalid JSON structure from AI");
+          if (!valid.questions.length) throw new Error("Generated text has no questions");
+          return valid;
+        }).catch(function (err) {
+          if (current.cancelled) throw abortError();
+          var limited = err && (err.status === 429 || err.status === 402);
+          var delay;
+          if (limited) {
+            delay = err.retryMs && err.retryMs > 0 ? err.retryMs : 45000;
+          } else {
+            delay = Math.min(10000, 3000 * tries);
+          }
+          remaining = deadline - Date.now();
+          if (remaining < 2000 || tries >= 5) throw err;
+          /* Leave time for another attempt before the overall 90-second limit. */
+          if (delay > remaining - 5000) {
+            if (remaining < 8000) throw err;
+            delay = remaining - 5000;
+          }
+          return waitFor(delay).then(next);
+        });
+      }
+      /* Respect a cooldown left by an earlier rate-limited request. */
+      var cooldown = rateLimitUntil - Date.now();
+      if (cooldown > 0) {
+        return waitFor(Math.min(cooldown, 45000)).then(next);
+      }
+      return next();
+    });
+
+    // Attach cancellation to this specific job.
+    function cancel() {
+      job.cancelled = true;
+      if (cancelWait) cancelWait();
+      if (job.rejectActive) job.rejectActive();
+      if (job.ctrl) job.ctrl.abort();
+      var idx = aiQueue.indexOf(job);
+      if (idx >= 0) {
+        aiQueue.splice(idx, 1);
+        job.reject(abortError());
+      }
+    }
+    if (signal) {
+      if (signal.aborted) cancel();
+      else signal.addEventListener("abort", cancel, { once: true });
+    }
+    if (activeAi !== job) notify("ממתין לסיום בקשת התרגום הקודמת...", false);
+    return job.promise.then(function (v) {
+      if (signal) signal.removeEventListener("abort", cancel);
+      return v;
+    }, function (e) {
+      if (signal) signal.removeEventListener("abort", cancel);
+      throw e;
     });
   }
 
   var pending = {};
 
-  function lookupWordOnline(word, contextSentence, occurrence) {
+  function lookupWordOnlineNow(word, contextSentence, occurrence, aiRequest) {
     var clean = global.RT_DICT.normalizeWord(word);
     if (!clean) return Promise.resolve(null);
     var sentence = String(contextSentence || "");
@@ -256,10 +459,7 @@
       }).catch(function () { return null; });
     }
 
-    pending[key] = fetchWithTimeout(POLLINATIONS_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    pending[key] = aiRequest(JSON.stringify({
         // Only one anonymous model is currently offered; openai is an alias of openai-fast.
         model: "openai-fast",
         jsonMode: true,
@@ -267,11 +467,7 @@
           { role: "system", content: "You are an expert English-Hebrew teacher. Return ONLY valid JSON with keys he, pos and base." },
           { role: "user", content: prompt }
         ]
-      })
-    }, 9000).then(function (r) {
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      return r.json();
-    }).then(function (data) {
+      }), 9000).then(function (data) {
       var content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
       var parsed = extractJson(content);
       if (parsed && typeof parsed.he === "string" && parsed.he.trim() && /[\u0590-\u05ff]/.test(parsed.he)) {
@@ -313,7 +509,7 @@
   }
 
 
-  function lookupPhraseOnline(phrase, contextSentence) {
+  function lookupPhraseOnlineNow(phrase, contextSentence, aiRequest) {
     var clean = String(phrase || "").replace(/\s+/g, " ").trim();
     if (!clean) return Promise.resolve(null);
     var sentence = String(contextSentence || "").replace(/\s+/g, " ").trim();
@@ -345,21 +541,14 @@
       }).catch(function () { return null; });
     }
 
-    pending[key] = fetchWithTimeout(POLLINATIONS_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    pending[key] = aiRequest(JSON.stringify({
         model: "openai-fast",
         jsonMode: true,
         messages: [
           { role: "system", content: "You are an expert English-Hebrew teacher. Return ONLY valid JSON: {\"he\":\"...\"}." },
           { role: "user", content: prompt }
         ]
-      })
-    }, 10000).then(function (r) {
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      return r.json();
-    }).then(function (data) {
+      }), 10000).then(function (data) {
       var content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
       var parsed = extractJson(content);
       if (parsed && typeof parsed.he === "string" && parsed.he.trim() && /[\u0590-\u05ff]/.test(parsed.he)) {
@@ -377,6 +566,43 @@
       return null;
     });
     return pending[key];
+  }
+
+  var queuedLookups = {};
+
+  function queueLookup(key, run) {
+    if (wordCache[key]) return Promise.resolve(wordCache[key]);
+    if (queuedLookups[key]) return queuedLookups[key];
+    var job = enqueueAi(false, function (current) {
+      var request = function (body, timeout) {
+        if (Date.now() < rateLimitUntil) return Promise.reject(new Error("AI rate limited"));
+        return aiResponse(body, timeout, current);
+      };
+      return run(request);
+    });
+    queuedLookups[key] = job.promise.then(function (v) {
+      delete queuedLookups[key];
+      return v;
+    }, function (e) {
+      delete queuedLookups[key];
+      throw e;
+    });
+    return queuedLookups[key];
+  }
+
+  function lookupWordOnline(word, contextSentence, occurrence) {
+    var clean = global.RT_DICT.normalizeWord(word);
+    if (!clean) return Promise.resolve(null);
+    var key = clean + "\n" + String(contextSentence || "") + "\n" + Number(occurrence || 0);
+    return queueLookup(key, function (request) { return lookupWordOnlineNow(word, contextSentence, occurrence, request); });
+  }
+
+  function lookupPhraseOnline(phrase, contextSentence) {
+    var clean = String(phrase || "").replace(/\s+/g, " ").trim();
+    if (!clean) return Promise.resolve(null);
+    var sentence = String(contextSentence || "");
+    var key = "PHRASE\n" + clean.toLowerCase() + "\n" + sentence.slice(0, 180).toLowerCase();
+    return queueLookup(key, function (request) { return lookupPhraseOnlineNow(phrase, contextSentence, request); });
   }
 
   global.RT_AI = {

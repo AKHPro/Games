@@ -1,4 +1,4 @@
-/* Reading Texts · Classroom Mode (Host Dashboard + Student Room) · Demo v1.1.0 */
+/* Reading Texts · Classroom Mode (Host Dashboard + Student Room) · Demo v1.1.1 */
 (function (global) {
   "use strict";
 
@@ -10,9 +10,17 @@
     conn: null,
     status: "",       /* host: "connecting"|"open"|"lost"; student: "connecting"|"online"|"noconn"|"noroom"|"lost" */
     allowTranslate: true,
+    allowWordTranslate: true,
+    allowPhraseTranslate: true,
+    translationOpen: false,
     revealAnswers: false,
     ended: false,
     qrZoomed: false,
+    round: 1,
+    roundSettings: null,
+    history: [],
+    showText: false,
+    editSettings: false,
     /* Host state */
     students: {},     /* cid -> { cid, name, status, away, lastSeen, answered, total, attempt, answers, grades, score, mistakes, expanded } */
     studentOrder: [],
@@ -70,7 +78,10 @@
   function buildTextPayload(cur) {
     if (!cur) return null;
     if (cur.source === "bank" && cur.id) {
-      return { kind: "bank", bankId: cur.id };
+      var bankPayload = { kind: "bank", bankId: cur.id };
+      if (cur.adaptedQuestions) bankPayload.questions = cur.questions;
+      if (cur.difficulty) bankPayload.difficulty = cur.difficulty;
+      return bankPayload;
     }
     /* Custom/AI text: fit safely under relay frame size */
     var copy = {
@@ -78,6 +89,7 @@
       source: "ai",
       level: cur.level || "",
       grammar: cur.grammar || "",
+      difficulty: cur.difficulty || "normal",
       title: cur.title || "",
       titleHe: cur.titleHe || "",
       paragraphs: cur.paragraphs || [],
@@ -106,7 +118,10 @@
       var list = global.RT_BANK || [];
       for (var i = 0; i < list.length; i++) {
         if (list[i].id === payload.bankId) {
-          return Object.assign({}, list[i], { source: "bank" });
+          var bt = Object.assign({}, list[i], { source: "bank" });
+          if (Array.isArray(payload.questions)) bt.questions = payload.questions;
+          if (payload.difficulty) bt.difficulty = payload.difficulty;
+          return bt;
         }
       }
     }
@@ -132,6 +147,12 @@
     R.qrZoomed = false;
     R.students = {};
     R.studentOrder = [];
+    R.round = 1;
+    R.roundSettings = null;
+    R.history = [];
+    R.showText = false;
+    R.editSettings = false;
+    R.hostPayload = null;
   }
 
   /* ==================== GRADING LOGIC (HOST AUTHORITATIVE) ==================== */
@@ -218,13 +239,27 @@
     R.students = {};
     R.studentOrder = [];
 
-    var payload = buildTextPayload(cur);
-    var totalQ = (cur.questions || []).length;
+    R.hostPayload = buildTextPayload(cur);
+    R.roundSettings = H().getTextSettings();
+
+    function welcomeMessage(stu) {
+      return {
+        t: "welcome", round: R.round, payload: R.hostPayload,
+        allowTranslate: R.allowTranslate, allowWordTranslate: R.allowWordTranslate, allowPhraseTranslate: R.allowPhraseTranslate, revealAnswers: R.revealAnswers, ended: R.ended,
+        studentState: {
+          attempt: stu.attempt, submitted: stu.status === "submitted",
+          score: stu.score, mistakes: stu.mistakes, qStates: stu.qStates,
+          answers: stu.answers, status: stu.status,
+          wrongIndices: wrongIndicesFor(stu, H().getCurrent())
+        }
+      };
+    }
 
     R.conn = global.RTNet.host(R.code, function onMsg(m, cid) {
       if (!m || !cid) return;
       var stu = R.students[cid];
       if (m.t === "hello") {
+        var freshHello = !stu || stu.away !== !!m.away || stu.name !== (String(m.name || "תלמיד").trim().slice(0, 24) || "תלמיד");
         var cleanName = String(m.name || "תלמיד").trim().slice(0, 24) || "תלמיד";
         if (!stu) {
           stu = {
@@ -234,7 +269,7 @@
             away: !!m.away,
             lastSeen: Date.now(),
             answered: 0,
-            total: totalQ,
+            total: ((H().getCurrent() || {}).questions || []).length,
             attempt: 1,
             answers: {},
             manualGrades: {},
@@ -251,42 +286,34 @@
           stu.away = !!m.away;
           stu.lastSeen = Date.now();
         }
-        R.conn.send(cid, {
-          t: "welcome",
-          payload: payload,
-          allowTranslate: R.allowTranslate,
-          revealAnswers: R.revealAnswers,
-          ended: R.ended,
-          studentState: {
-            attempt: stu.attempt,
-            submitted: stu.status === "submitted",
-            score: stu.score,
-            mistakes: stu.mistakes,
-            qStates: stu.qStates
-          }
-        });
-        H().render();
+        R.conn.send(cid, welcomeMessage(stu));
+        if (freshHello) H().backgroundRender();
         return;
       }
 
       if (!stu) return;
       stu.lastSeen = Date.now();
 
+      if ((m.t === "prog" || m.t === "submit") && (Number(m.round) || 1) !== R.round) {
+        R.conn.send(cid, welcomeMessage(stu));
+        return;
+      }
+
       if (m.t === "away") {
         stu.away = !!m.away;
-        H().render();
+        H().backgroundRender();
       } else if (m.t === "prog") {
         stu.answered = Number(m.answered || 0);
-        stu.total = Number(m.total || totalQ);
+        stu.total = Number(m.total || ((H().getCurrent() || {}).questions || []).length);
         if (stu.status === "joined") stu.status = "answering";
-        H().render();
+        H().backgroundRender();
       } else if (m.t === "submit") {
         if (R.ended) return;
         stu.status = "submitted";
         stu.attempt = Number(m.attempt || stu.attempt || 1);
         var incoming = m.answers || {};
         /* Keep manual grades for questions that were already locked good in fix mode; clear for changed open answers */
-        for (var qi = 0; qi < totalQ; qi++) {
+        for (var qi = 0; qi < ((H().getCurrent() || {}).questions || []).length; qi++) {
           if (incoming[qi] !== undefined) {
             if (stu.answers[qi] !== incoming[qi]) {
               delete stu.manualGrades[qi];
@@ -294,11 +321,11 @@
             stu.answers[qi] = incoming[qi];
           }
         }
-        stu.answered = totalQ;
+        stu.answered = ((H().getCurrent() || {}).questions || []).length;
         stu.expanded = true;
         computeStudentScore(stu, H().getCurrent());
         R.conn.send(cid, {
-          t: "grade",
+          t: "grade", round: R.round,
           attempt: stu.attempt,
           score: stu.score,
           mistakes: stu.mistakes,
@@ -306,12 +333,12 @@
           qStates: stu.qStates,
           revealAnswers: R.revealAnswers
         });
-        H().render();
+        H().backgroundRender();
       }
     }, function onStatus(ev) {
       if (ev === "open") R.status = "open";
       else if (ev === "closed") R.status = "lost";
-      H().render();
+      H().backgroundRender();
     });
 
     /* Mark students away if no heartbeat for > 25s */
@@ -325,7 +352,7 @@
           changed = true;
         }
       });
-      if (changed) H().render();
+      if (changed) H().backgroundRender();
     }, 6000);
 
     H().setView("host-room");
@@ -338,7 +365,7 @@
     computeStudentScore(stu, H().getCurrent());
     if (R.conn) {
       R.conn.send(cid, {
-        t: "grade",
+        t: "grade", round: R.round,
         attempt: stu.attempt,
         score: stu.score,
         mistakes: stu.mistakes,
@@ -360,7 +387,7 @@
     stu.status = "fixing";
     wrong.forEach(function (qi) { delete stu.manualGrades[qi]; });
     R.conn.send(cid, {
-      t: "fix",
+      t: "fix", round: R.round,
       attempt: stu.attempt,
       wrongIndices: wrong,
       qStates: stu.qStates
@@ -380,7 +407,7 @@
     stu.mistakes = 0;
     stu.answered = 0;
     R.conn.send(cid, {
-      t: "retry",
+      t: "retry", round: R.round,
       attempt: stu.attempt
     });
     H().render();
@@ -404,13 +431,95 @@
   function hostBroadcastOpts() {
     if (R.conn) {
       R.conn.broadcast({
-        t: "opts",
-        allowTranslate: R.allowTranslate,
-        revealAnswers: R.revealAnswers,
+        t: "opts", round: R.round,
+        allowTranslate: R.allowTranslate, allowWordTranslate: R.allowWordTranslate, allowPhraseTranslate: R.allowPhraseTranslate, revealAnswers: R.revealAnswers,
         ended: R.ended
       });
     }
     H().render();
+  }
+
+  function pushNewText(txt, settings, info) {
+    if (R.role !== "host" || !R.conn || R.ended || !txt) return;
+    var old = H().getCurrent();
+    var students = R.studentOrder.map(function (cid) { return R.students[cid]; }).filter(Boolean);
+    R.history.push({
+      round: R.round,
+      title: old ? old.title : "",
+      level: old ? old.level : "",
+      students: students.map(function (s) {
+        return { name: s.name, score: s.status === "submitted" ? s.score : null, status: statusBadgeHe(s), mistakes: s.mistakes };
+      })
+    });
+    R.round += 1;
+    R.roundSettings = Object.assign({}, settings || H().getSettings());
+    R.hostPayload = buildTextPayload(txt);
+    R.revealAnswers = false;
+    R.editSettings = false;
+    R.qrZoomed = false;
+    students.forEach(function (s) {
+      s.status = "joined";
+      s.answered = 0;
+      s.total = (txt.questions || []).length;
+      s.attempt = 1;
+      s.answers = {};
+      s.manualGrades = {};
+      s.qStates = {};
+      s.score = null;
+      s.mistakes = 0;
+      s.pendingCount = 0;
+      s.expanded = true;
+    });
+    H().clearInteraction(true);
+    H().setCurrentSilent(txt);
+    H().syncClassSettings(R.roundSettings);
+    H().setInfo(info || "");
+    R.conn.broadcast({
+      t: "newround", round: R.round, payload: R.hostPayload,
+      allowTranslate: R.allowTranslate, allowWordTranslate: R.allowWordTranslate, allowPhraseTranslate: R.allowPhraseTranslate, revealAnswers: false, ended: false
+    });
+    H().render();
+    window.scrollTo(0, 0);
+  }
+
+  function resetStudentForRound(m) {
+    var txt = unpackTextPayload(m.payload);
+    if (!txt) return false;
+    H().clearInteraction(true);
+    H().setCurrentSilent(txt);
+    R.round = Number(m.round) || 1;
+    R.attempt = 1;
+    R.submitted = false;
+    R.answers = {};
+    R.lockedGood = {};
+    R.fixIndices = null;
+    R.qStates = {};
+    R.score = null;
+    R.mistakes = null;
+    R.allowTranslate = m.allowTranslate !== false;
+        receiveTranslationSettings(m);
+    R.revealAnswers = !!m.revealAnswers;
+    R.ended = !!m.ended;
+    R.banner = "המורה שלח טקסט חדש — סבב " + R.round + ". התשובות אופסו.";
+    var ss = m.studentState;
+    if (ss) {
+      R.attempt = ss.attempt || 1;
+      R.submitted = !!ss.submitted;
+      R.answers = Object.assign({}, ss.answers || {});
+      R.score = ss.score;
+      R.mistakes = ss.mistakes;
+      R.qStates = ss.qStates || {};
+      if (ss.status === "fixing") {
+        R.fixIndices = (ss.wrongIndices || []).slice();
+        (txt.questions || []).forEach(function (q, i) {
+          if (R.fixIndices.indexOf(i) < 0) R.lockedGood[i] = true;
+        });
+      }
+    }
+    R.joined = true;
+    H().setView("student-room");
+    window.scrollTo(0, 0);
+    return true;
   }
 
   /* ==================== STUDENT FLOW ==================== */
@@ -457,10 +566,29 @@
 
     R.conn = global.RTNet.join(R.code, R.cid, function onMsg(m) {
       if (!m) return;
+      if (m.t === "newround") {
+        if ((Number(m.round) || 1) <= R.round) return;
+        resetStudentForRound(m);
+        return;
+      }
+      if (m.t === "welcome") {
+        var incomingRound = Number(m.round) || 1;
+        if (!R.joined) R.round = incomingRound;
+        else if (incomingRound < R.round) return;
+        else if (incomingRound > R.round) { resetStudentForRound(m); return; }
+        else if (R.allowTranslate === (m.allowTranslate !== false) && R.allowWordTranslate === (m.allowWordTranslate !== false) && R.allowPhraseTranslate === (m.allowPhraseTranslate !== false) && R.revealAnswers === !!m.revealAnswers && R.ended === !!m.ended &&
+                 R.submitted === !!(m.studentState && m.studentState.submitted) && R.attempt === ((m.studentState && m.studentState.attempt) || 1)) {
+          /* Unchanged heartbeat: keep the student's reading view, selection and focus. */
+          return;
+        }
+      } else if (m.round && Number(m.round) !== R.round) {
+        return;
+      }
       if (m.t === "welcome") {
         var txt = unpackTextPayload(m.payload);
         if (txt) H().setCurrentSilent(txt);
         R.allowTranslate = m.allowTranslate !== false;
+        receiveTranslationSettings(m);
         if (!R.allowTranslate) H().setShowHebrew(false);
         R.revealAnswers = !!m.revealAnswers;
         R.ended = !!m.ended;
@@ -511,6 +639,7 @@
         H().render();
       } else if (m.t === "opts") {
         R.allowTranslate = m.allowTranslate !== false;
+        receiveTranslationSettings(m);
         if (!R.allowTranslate) H().setShowHebrew(false);
         R.revealAnswers = !!m.revealAnswers;
         R.ended = !!m.ended;
@@ -543,7 +672,7 @@
       var a = R.answers[i];
       if (typeof a === "number" || (typeof a === "string" && a.trim().length > 0)) count++;
     }
-    R.conn.send({ t: "prog", answered: count, total: qs.length });
+    R.conn.send({ t: "prog", round: R.round, answered: count, total: qs.length });
   }
 
   function studentSubmit() {
@@ -555,7 +684,7 @@
     });
     R.submitted = true;
     R.banner = "שולח תשובות למורה...";
-    R.conn.send({ t: "submit", attempt: R.attempt, answers: R.answers });
+    R.conn.send({ t: "submit", round: R.round, attempt: R.attempt, answers: R.answers });
     H().render();
   }
 
@@ -568,44 +697,111 @@
     return "הצטרף";
   }
 
+  function textChips(cur, cfg) {
+    if (!cur) return "";
+    var wc = H().countWords(cur);
+    var pc = (cur.paragraphs || []).length;
+    var qc = (cur.questions || []).length;
+    var settings = cfg || H().getSettings();
+    return '<div class="rt-pills rt-summary-chips">' +
+      H().chipButton("level", H().levelLabel(cur.level || settings.level), "rt-pill-level") +
+      H().chipButton("difficulty", "קושי: " + H().difficultyShort(cur.difficulty || settings.difficulty || "normal"), "") +
+      H().chipButton("grammar", H().grammarLabel(cur.grammar || settings.grammar), "") +
+      H().chipButton("details", wc + " מילים · " + pc + " פסקאות · " + qc + " שאלות", "") +
+      "</div>";
+  }
+
+  function translationCount() {
+    return Number(!!R.allowTranslate) + Number(!!R.allowWordTranslate) + Number(!!R.allowPhraseTranslate);
+  }
+  function translationSettingsHtml() {
+    var opts = [
+      ["allowTranslate", "תרגום כל הטקסט"],
+      ["allowWordTranslate", "תרגום מילה בלחיצה"],
+      ["allowPhraseTranslate", "תרגום בסימון מילים"]
+    ];
+    return '<section class="rt-panel rt-translation-settings" id="rtTranslationSettings">' +
+      '<div class="rt-panel-head"><h2>הגדרות תרגום לתלמידים</h2>' +
+      (R.role === "host" ? '<button type="button" class="btn btn-sm" id="btnCloseTranslationSettings">סגירה</button>' : "") +
+      "</div>" +
+      '<div class="rt-translation-options">' + opts.map(function (o) {
+        return '<label class="rt-translation-option"><span>' + o[1] + '</span><span class="rt-translation-switch"><input type="checkbox" role="switch" data-translation="' + o[0] + '"' + (R[o[0]] ? " checked" : "") + ">" + (R[o[0]] ? "מותר" : "חסום") + "</span></label>";
+      }).join("") + "</div></section>";
+  }
+  function receiveTranslationSettings(m) {
+    var word = m.allowWordTranslate !== false;
+    var phrase = m.allowPhraseTranslate !== false;
+    var changedWord = R.allowWordTranslate !== word;
+    var changedPhrase = R.allowPhraseTranslate !== phrase;
+    R.allowWordTranslate = word;
+    R.allowPhraseTranslate = phrase;
+    if ((changedWord || changedPhrase) && H().closeRestrictedPopup) H().closeRestrictedPopup();
+  }
+
   function renderHostSetup(cfg, cur, settingsPanelHtml, customPanelHtml, statusHtml) {
     var esc = H().esc, IC = H().IC;
-    var wc = H().countWords(cur);
-    var pc = cur && cur.paragraphs ? cur.paragraphs.length : 0;
-    var qc = cur && cur.questions ? cur.questions.length : 0;
-
+    var chip = !!H().openChipName();
     return '<section class="rt-panel">' +
       '<div class="rt-panel-head">' +
         '<h2>הכנת חדר כיתתי · עונים בטלפונים</h2>' +
         '<button type="button" class="btn btn-sm" id="btnSetupBack">' + IC.back + '<span>חזרה לדף הראשי</span></button>' +
       "</div>" +
-      '<div class="rt-bar-btns" style="margin-bottom:12px">' +
-        '<button type="button" class="btn btn-primary" id="btnNew">' + IC.refresh + "<span>טקסט חדש</span></button>" +
-        '<button type="button" class="btn" id="btnSettings">' + IC.sliders + "<span>הגדרות טקסט</span></button>" +
-        '<button type="button" class="btn" id="btnCustom">' + IC.pen + "<span>יצירת טקסט אישי</span></button>" +
-      "</div>" +
-      settingsPanelHtml +
-      customPanelHtml +
-      statusHtml +
+      (chip ? "" : settingsPanelHtml) +
       (cur ? (
         '<div class="rt-preview-box">' +
-          '<div class="rt-pills" style="margin-bottom:8px">' +
-            '<span class="rt-pill rt-pill-level">' + esc(H().levelLabel(cur.level || cfg.level)) + "</span>" +
-            '<span class="rt-pill">' + esc(H().grammarLabel(cur.grammar || cfg.grammar)) + "</span>" +
-            '<span class="rt-pill">' + wc + " מילים · " + pc + " פסקאות · " + qc + " שאלות</span>" +
-          "</div>" +
+          '<div style="margin-bottom:8px">' + textChips(cur, cfg) + "</div>" +
+          '<div class="rt-chip-slot" data-chip-slot></div>' +
           '<h3 lang="en" dir="ltr">' + esc(cur.title) + "</h3>" +
           (cur.titleHe ? '<div style="color:var(--ink-soft);font-weight:700">' + esc(cur.titleHe) + "</div>" : "") +
         "</div>"
       ) : "") +
-      '<label class="rt-check-row">' +
-        '<input type="checkbox" id="chkAllowTranslate"' + (R.allowTranslate ? " checked" : "") + ">" +
-        "<span>לאפשר לתלמידים כפתור ״תרגם הכל לעברית״ בטלפון</span>" +
-      "</label>" +
+      H().sourceHtml() +
+      (chip ? "" : statusHtml) +
+      translationSettingsHtml() +
       '<div class="rt-panel-foot">' +
-        '<button type="button" class="btn btn-accent btn-xl" id="btnOpenRoom">פתח חדר והצג קוד ו-QR</button>' +
+        '<button type="button" class="btn btn-accent btn-xl" id="btnOpenRoom"' + (H().isLoading() ? " disabled" : "") + ">פתח חדר והצג קוד ו-QR</button>" +
       "</div>" +
     "</section>";
+  }
+
+  function submittedCount() {
+    var all = R.studentOrder.map(function (cid) { return R.students[cid]; }).filter(Boolean);
+    return { total: all.length, submitted: all.filter(function (s) { return s.status === "submitted"; }).length };
+  }
+
+  function renderProjectionBar() {
+    var esc = H().esc, IC = H().IC;
+    var c = submittedCount();
+    var muted = H().isMuted();
+    return '<header class="rt-projection-bar" id="hostProjectionBar">' +
+      '<button type="button" class="rt-qr-box rt-qr-mini" id="btnZoomQr" title="לחצו להגדלת ה-QR" aria-label="הגדלת קוד QR">' + qrSvg(joinURL(R.code)) + "</button>" +
+      '<div class="rt-projection-code"><span>קוד חדר</span><b id="hostRoomCode">' + esc(R.code) + "</b></div>" +
+      '<span class="rt-pill rt-pill-level">סבב ' + R.round + "</span>" +
+      '<span class="rt-pill" id="hostProjectionCount" aria-live="polite">הגישו: ' + c.submitted + " / " + c.total + "</span>" +
+      '<div class="rt-projection-actions">' +
+        '<button type="button" class="btn btn-sm ' + (muted ? "btn-muted" : "") + '" id="btnMute" aria-pressed="' + muted + '" title="השתקה או ביטול השתקה">' + (muted ? IC.volOff : IC.volOn) + "<span>" + (muted ? "מושתק" : "הקראה פעילה") + "</span></button>" +
+        '<button type="button" class="btn btn-sm btn-icon" id="btnFontDown" title="הקטנת טקסט" aria-label="הקטנת טקסט">A-</button>' +
+        '<button type="button" class="btn btn-sm btn-icon" id="btnFontUp" title="הגדלת טקסט להקרנה" aria-label="הגדלת טקסט">A+</button>' +
+        '<button type="button" class="btn btn-primary" id="btnShowText">הצג לוח תוצאות</button>' +
+      "</div></header>";
+  }
+
+  function updateProjectionBar() {
+    var el = document.getElementById("hostProjectionCount");
+    var c = submittedCount();
+    if (el) el.textContent = "הגישו: " + c.submitted + " / " + c.total;
+  }
+
+  function qrModalHtml() {
+    var esc = H().esc, url = joinURL(R.code), qr = qrSvg(url);
+    return '<div class="rt-modal-bg" id="qrModal"' + (R.qrZoomed ? "" : " hidden") + ">" +
+      '<div class="rt-modal">' +
+        '<div class="rt-code-lbl">סרקו עם הטלפון או הזינו קוד:</div>' +
+        '<div class="rt-bigcode" style="font-size:52px;margin-top:6px">' + esc(R.code) + "</div>" +
+        '<div class="rt-modal-qr">' + qr + "</div>" +
+        '<div class="rt-join-url" style="margin-bottom:14px">' + esc(url) + "</div>" +
+        '<button type="button" class="btn btn-primary" id="btnCloseQrModal">סגירה</button>' +
+      "</div></div>";
   }
 
   function renderHostRoom(cur) {
@@ -749,11 +945,11 @@
             '<span class="rt-pill rt-pill-level">' + esc(connLabel) + "</span>" +
             '<span class="rt-pill">מחוברים: ' + activeCount + " / " + stuList.length + "</span>" +
             '<span class="rt-pill">הגישו: ' + submittedList.length + " / " + stuList.length + "</span>" +
-            (cur ? '<span class="rt-pill" dir="ltr">' + esc(cur.title) + "</span>" : "") +
+            '<span class="rt-pill rt-pill-ai" id="hostRound">סבב ' + R.round + "</span>" +
           "</div>" +
           '<div class="rt-room-btns">' +
             '<button type="button" class="btn btn-sm btn-soft" id="btnZoomQr2">הגדל QR</button>' +
-            '<button type="button" class="btn btn-sm ' + (R.allowTranslate ? "btn-active" : "") + '" id="btnToggleStuTrans">' + (R.allowTranslate ? "תרגום לתלמידים: מותר" : "תרגום לתלמידים: חסום") + "</button>" +
+            '<button type="button" class="btn btn-sm ' + (R.translationOpen ? "btn-active" : "") + '" id="btnTranslationSettings" aria-expanded="' + (!!R.translationOpen) + '">הגדרות תרגום · ' + translationCount() + "/3 מותר</button>" +
             '<button type="button" class="btn btn-sm ' + (R.revealAnswers ? "btn-active" : "") + '" id="btnRevealAll">' + (R.revealAnswers ? "הסתר מפתח מהתלמידים" : "חשוף מפתח תשובות לתלמידים") + "</button>" +
             (!R.ended ? '<button type="button" class="btn btn-sm btn-accent" id="btnFixAll">תקנו טעויות לכולם</button>' : "") +
             (!R.ended ? '<button type="button" class="btn btn-sm" id="btnRetryAll">נסו שוב לכולם</button>' : "") +
@@ -762,11 +958,33 @@
           "</div>" +
         "</div>" +
       "</section>" +
+      (R.translationOpen ? translationSettingsHtml() : "") +
+      '<section class="rt-panel rt-current-text" id="hostCurrentText">' +
+        '<div class="rt-current-row"><div>' +
+          '<div class="rt-code-lbl">הטקסט הנוכחי · סבב ' + R.round + "</div>" +
+          '<h2 lang="en" dir="ltr">' + esc(cur ? cur.title : "") + "</h2>" +
+        "</div>" +
+        '<div class="rt-bar-btns">' +
+          (!R.ended ? '<button type="button" class="btn btn-accent" id="btnRoomSettings" aria-expanded="' + (!!R.editSettings) + '">' + IC.sliders + "<span>הגדרות וטקסט חדש</span></button>" : "") +
+          '<button type="button" class="btn btn-primary" id="btnShowText">' + IC.board + "<span>הצג טקסט על הלוח</span></button>" +
+        "</div></div>" +
+        textChips(cur, R.roundSettings || H().getSettings()) +
+        '<div class="rt-chip-slot" data-chip-slot></div>' +
+        (!R.editSettings && !H().openChipName() ? H().getSharedStatus() : "") +
+      "</section>" +
+      (R.editSettings && !R.ended && !H().openChipName() ? H().roomSettingsHtml() : "") +
       finalTableHtml +
       '<section class="rt-panel">' +
         '<div class="rt-panel-head"><h2>סיכום כיתתי לפי שאלה</h2></div>' +
         qSumHtml +
       "</section>" +
+      (R.history.length ? '<section class="rt-panel rt-history" id="rtPreviousRounds"><details id="rtHistoryDetails"' + (R.historyOpen ? " open" : "") + "><summary>סבבים קודמים (" + R.history.length + ")</summary>" +
+        R.history.slice().reverse().map(function (h) {
+          return '<div class="rt-history-round"><b>סבב ' + h.round + ' · <span dir="ltr">' + esc(h.title) + "</span> · " + esc(H().levelLabel(h.level)) + "</b>" +
+          '<div class="rt-pills">' + (h.students.length ? h.students.map(function (s) {
+            return '<span class="rt-pill">' + esc(s.name) + ": " + (typeof s.score === "number" ? s.score + "% · טעויות: " + s.mistakes : esc(s.status)) + "</span>";
+          }).join("") : '<span class="rt-pill">לא הצטרפו תלמידים</span>') + "</div></div>";
+        }).join("") + "</details></section>" : "") +
       '<section class="rt-panel">' +
         '<div class="rt-panel-head"><h2>לוח תלמידים חי (' + stuList.length + ")</h2></div>" +
         studentsHtml +
@@ -878,9 +1096,11 @@
           "</div>"
         : "";
 
-      return '<div class="' + itemCls + '">' +
+      return (q.type === "opinion" && (cur.level === "mod-c" || cur.level === "mod-g") && qi > 0 && cur.questions[qi - 1].type !== "opinion"
+          ? '<h3 class="rt-section-title">חלק ב׳ · כתיבת דעה</h3>' : "") +
+        '<div class="' + itemCls + '">' +
         '<div class="rt-q-meta">' +
-          '<span class="rt-q-badge">שאלה ' + (qi + 1) + " · " + esc(H().questionTypeLabel(q.type)) + badgeExtra + "</span>" +
+          '<span class="rt-q-badge">שאלה ' + (qi + 1) + " · " + esc(H().questionLabel(q)) + badgeExtra + "</span>" +
         "</div>" +
         '<div class="rt-en-row">' +
           '<p class="rt-q-prompt" lang="en" dir="ltr">' + renderTappable(q.en) + "</p>" +
@@ -895,6 +1115,7 @@
     return '<div class="rt-toolbar">' +
         '<div class="rt-pills">' +
           '<span class="rt-pill rt-pill-level">חדר ' + esc(R.code) + " · " + esc(R.name) + "</span>" +
+          '<span class="rt-pill" id="studentRound">סבב ' + R.round + "</span>" +
           '<span class="rt-pill">ניסיון ' + R.attempt + "</span>" +
           (R.submitted && typeof R.score === "number" ? '<span class="rt-pill rt-pill-ai">ציון: ' + R.score + "% · טעויות: " + (R.mistakes || 0) + "</span>" : "") +
         "</div>" +
@@ -907,7 +1128,12 @@
       "</div>" +
       (R.banner ? '<div class="rt-status" id="rtStuBanner"><span>' + esc(R.banner) + "</span></div>" : "") +
       '<main class="rt-card" id="rtMain">' +
-        '<p class="rt-tip-line">' + IC.info + "<span>לחצו על כל מילה או סמנו כמה מילים ברצף להקראה ולתרגום לעברית.</span></p>" +
+        '<p class="rt-tip-line">' + IC.info + "<span>" +
+          (R.allowWordTranslate && R.allowPhraseTranslate ? "לחצו על כל מילה או סמנו כמה מילים ברצף להקראה ולתרגום לעברית." :
+           R.allowWordTranslate ? "לחצו על מילה כדי לשמוע אותה ולראות את תרגומה." :
+           R.allowPhraseTranslate ? "לחצו על מילה כדי לשמוע אותה, או סמנו כמה מילים ברצף לתרגום." :
+           "לחצו על כל מילה כדי לשמוע את ההקראה שלה.") +
+          "</span></p>" +
         '<div class="rt-title-block">' +
           '<div class="rt-en-row">' +
             '<h1 class="rt-en-title" lang="en" dir="ltr">' + renderTappable(cur.title) + "</h1>" +
@@ -932,19 +1158,52 @@
   function wireRoomEvents() {
     var byId = function (id) { return document.getElementById(id); };
 
-    if (byId("btnSetupBack")) byId("btnSetupBack").onclick = function () { H().setView("landing"); };
-    if (byId("chkAllowTranslate")) byId("chkAllowTranslate").onchange = function (e) { R.allowTranslate = !!e.target.checked; };
-    if (byId("btnOpenRoom")) byId("btnOpenRoom").onclick = function () { startHostRoom(R.allowTranslate); };
+    if (byId("btnSetupBack")) byId("btnSetupBack").onclick = function () { H().cancelLoading(); H().closeChip(); H().setView("landing"); };
+    document.querySelectorAll("[data-translation]").forEach(function (cb) {
+      cb.onchange = function () {
+        R[cb.getAttribute("data-translation")] = !!cb.checked;
+        if (R.role === "host") hostBroadcastOpts();
+        else H().render();
+      };
+    });
+    if (byId("btnTranslationSettings")) byId("btnTranslationSettings").onclick = function () {
+      R.translationOpen = !R.translationOpen;
+      H().render();
+    };
+    if (byId("btnCloseTranslationSettings")) byId("btnCloseTranslationSettings").onclick = function () {
+      R.translationOpen = false;
+      H().render();
+    };
+    if (byId("btnOpenRoom")) byId("btnOpenRoom").onclick = H().openClassRoom;
+
+    if (byId("btnRoomSettings")) byId("btnRoomSettings").onclick = function () {
+      R.editSettings = !R.editSettings;
+      H().closeChip();
+      H().render();
+      if (R.editSettings && byId("hostNewTextPanel")) byId("hostNewTextPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    if (byId("btnCloseRoomSettings")) byId("btnCloseRoomSettings").onclick = function () {
+      if (H().isLoading()) { H().cancelLoading(); }
+      R.editSettings = false;
+      H().render();
+    };
+    if (byId("btnShowText")) byId("btnShowText").onclick = function () {
+      H().clearInteraction(false);
+      R.showText = !R.showText;
+      R.qrZoomed = false;
+      H().closeChip();
+      H().render();
+      window.scrollTo(0, 0);
+    };
+    if (byId("rtHistoryDetails")) byId("rtHistoryDetails").ontoggle = function (e) {
+      if (e.target.isConnected) R.historyOpen = e.target.open;
+    };
 
     if (byId("btnZoomQr")) byId("btnZoomQr").onclick = function () { R.qrZoomed = true; H().render(); };
     if (byId("btnZoomQr2")) byId("btnZoomQr2").onclick = function () { R.qrZoomed = true; H().render(); };
     if (byId("btnCloseQrModal")) byId("btnCloseQrModal").onclick = function () { R.qrZoomed = false; H().render(); };
     if (byId("qrModal")) byId("qrModal").onclick = function (e) { if (e.target === byId("qrModal")) { R.qrZoomed = false; H().render(); } };
 
-    if (byId("btnToggleStuTrans")) byId("btnToggleStuTrans").onclick = function () {
-      R.allowTranslate = !R.allowTranslate;
-      hostBroadcastOpts();
-    };
     if (byId("btnRevealAll")) byId("btnRevealAll").onclick = function () {
       R.revealAnswers = !R.revealAnswers;
       hostBroadcastOpts();
@@ -952,11 +1211,17 @@
     if (byId("btnFixAll")) byId("btnFixAll").onclick = hostFixAll;
     if (byId("btnRetryAll")) byId("btnRetryAll").onclick = hostRetryAll;
     if (byId("btnEndSession")) byId("btnEndSession").onclick = function () {
+      H().cancelLoading();
+      R.editSettings = false;
+      H().closeChip();
       R.ended = true;
       hostBroadcastOpts();
     };
     if (byId("btnLeaveRoom")) byId("btnLeaveRoom").onclick = function () {
+      H().cancelLoading();
+      H().closeChip();
       closeConnection();
+      H().closeSettings();
       H().setView("landing");
     };
 
@@ -1019,6 +1284,10 @@
     renderHostRoom: renderHostRoom,
     renderJoinScreen: renderJoinScreen,
     renderStudentRoom: renderStudentRoom,
-    wireRoomEvents: wireRoomEvents
+    wireRoomEvents: wireRoomEvents,
+    pushNewText: pushNewText,
+    renderProjectionBar: renderProjectionBar,
+    updateProjectionBar: updateProjectionBar,
+    qrModalHtml: qrModalHtml
   };
 })(window);

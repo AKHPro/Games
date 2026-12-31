@@ -1,8 +1,8 @@
-/* Reading Texts · טקסטים לקריאה · Main App · Demo v1.1.0 */
+/* Reading Texts · טקסטים לקריאה · Main App · Demo v1.1.1 */
 (function () {
   "use strict";
 
-  var VERSION = "1.1.0";
+  var VERSION = "1.1.1";
   var LS_MUTED = "englishia_rt_muted";
   var LS_SCALE = "englishia_rt_scale";
   var LS_SETTINGS = "englishia_rt_settings_v1";
@@ -44,33 +44,33 @@
       he: "בגרות · מודל A",
       en: "Israeli Bagrut Module A (3 points, A2)",
       desc: "clear, accessible English suitable for 3-point Bagrut students with straightforward vocabulary",
-      words: 185, paragraphs: 3,
-      qAutoHe: "בעיקר שאלות אמריקאיות + שאלה פתוחה קצרה (ברירת מחדל של מודל A)",
-      qAutoPrompt: "Follow Israeli Bagrut Module A style: include 3 multiple-choice questions (type: 'mc', 4 options A-D) and 1 short direct open question (type: 'open')."
+      words: 190, paragraphs: 3,
+      qAutoHe: "8 שאלות הבנה: 3 אמריקאיות, 2 השלמת משפטים ו־3 פתוחות",
+      qAutoPrompt: "Create EXACTLY 8 reading-comprehension questions, in this order: 3 multiple-choice (mc), 2 sentence completion (open, format completion), 3 open-ended (open). This represents ONE passage; the full Module A exam has 15 questions across two passages. Do not include opinion writing."
     },
     "mod-c": {
       he: "בגרות · מודל C",
       en: "Israeli Bagrut Module C (3-4 points, B1)",
       desc: "intermediate Bagrut reading comprehension with clear paragraph topics",
       words: 300, paragraphs: 4,
-      qAutoHe: "שילוב שאלות אמריקאיות ופתוחות (ברירת מחדל של מודל C)",
-      qAutoPrompt: "Follow Israeli Bagrut Module C style: include 2 multiple-choice questions (type: 'mc', 4 options A-D) and 2 open comprehension questions (type: 'open')."
+      qAutoHe: "8 שאלות הבנה (3 אמריקאיות, 2 השלמת משפטים ו־3 פתוחות) + מטלת כתיבת דעה נפרדת של 70–90 מילים",
+      qAutoPrompt: "Create EXACTLY 9 items, in this order: Part I reading comprehension with 8 questions: 3 multiple-choice (mc), 2 sentence completion (open, format completion), 3 open-ended (open). Then Part II: 1 separate opinion-writing task (opinion), asking for 70-90 words. Never omit this final writing task."
     },
     "mod-e": {
       he: "בגרות · מודל E",
       en: "Israeli Bagrut Module E (4-5 points, B2)",
       desc: "upper-intermediate Bagrut reading comprehension with richer vocabulary and inference",
-      words: 430, paragraphs: 5,
-      qAutoHe: "בעיקר שאלות פתוחות + אמריקאית אחת + שאלת דעה/הסקה (ברירת מחדל של מודל E)",
-      qAutoPrompt: "Follow Israeli Bagrut Module E style: include 1 multiple-choice question (type: 'mc', 4 options A-D), 2 open comprehension/inference questions (type: 'open'), and 1 opinion writing question (type: 'opinion')."
+      words: 400, paragraphs: 5,
+      qAutoHe: "9 שאלות הבנה: 3 אמריקאיות, השלמת משפט, נכון או לא נכון עם נימוק, מילה בהקשר ו־3 פתוחות",
+      qAutoPrompt: "Create EXACTLY 9 reading-comprehension questions, in this order: 3 multiple-choice (mc), 1 sentence completion (open, format completion), 1 true/false with justification (open, format truefalse), 1 vocabulary-in-context (open, format vocabulary), 3 open-ended questions including inference (open). Do not add an opinion-writing task."
     },
     "mod-g": {
       he: "בגרות · מודל G",
       en: "Israeli Bagrut Module G (5 points, B2+/C1)",
       desc: "advanced high-school reading passage with nuanced arguments",
-      words: 520, paragraphs: 5,
-      qAutoHe: "שאלות פתוחות, הסקה וכתיבת דעה (ברירת מחדל של מודל G)",
-      qAutoPrompt: "Follow Israeli Bagrut Module G style: include 3 open analytical/inference questions (type: 'open') and 1 opinion writing question (type: 'opinion')."
+      words: 480, paragraphs: 5,
+      qAutoHe: "9 שאלות הבנה (2 אמריקאיות, השלמת משפט, נכון או לא נכון עם נימוק, מילה בהקשר ו־4 פתוחות) + מטלת כתיבת דעה נפרדת של 120–140 מילים",
+      qAutoPrompt: "Create EXACTLY 10 items, in this order: Part I reading comprehension with 9 questions: 2 multiple-choice (mc), 1 sentence completion (open, format completion), 1 true/false with justification (open, format truefalse), 1 vocabulary-in-context (open, format vocabulary), 4 open-ended analytical/inference questions including one quote from the text (open). Then Part II: 1 separate opinion-writing task (opinion), asking for 120-140 words."
     }
   };
 
@@ -87,6 +87,39 @@
   };
 
   var LENGTH_WORDS = { short: 110, medium: 220, long: 350, xl: 480 };
+  var DIFFICULTIES = {
+    easy: "קל — שפה פשוטה יותר",
+    normal: "רגיל — לפי הרמה",
+    hard: "מאתגר — שפה עשירה יותר"
+  };
+  var QTYPES = { mc: "אמריקאיות", open: "פתוחות", opinion: "דעה" };
+
+  function selectedList(value, fallback) {
+    if (!value) return [];
+    if (Array.isArray(value)) value = value.join(",");
+    value = String(value);
+    if (value === fallback) return [];
+    if (fallback === "auto" && value === "mixed") return ["mc", "open", "opinion"];
+    var allowed = fallback === "mixed" ? GRAMMARS : QTYPES;
+    return value.split(",").filter(function (k, i, arr) {
+      return k && k !== fallback && Object.prototype.hasOwnProperty.call(allowed, k) && arr.indexOf(k) === i;
+    });
+  }
+  function normalizeMulti(value, fallback) {
+    var list = selectedList(value, fallback);
+    return list.length ? list.join(",") : fallback;
+  }
+  function grammarLabel(value) {
+    if (!value) return value;
+    return String(value).split(",").map(function (k) {
+      return GRAMMARS[k] ? GRAMMARS[k].he.replace(" בלבד", "") : k;
+    }).join(" + ");
+  }
+  function qTypeLabel(value) {
+    var list = selectedList(value, "auto");
+    return list.length ? list.map(function (k) { return QTYPES[k]; }).join(" + ") : "שאלות אוטומטיות לפי הרמה";
+  }
+  function settingsKey() { return JSON.stringify(state.settings); }
 
   var IC = {
     back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M13 5l7 7-7 7"/></svg>',
@@ -129,9 +162,17 @@
       grammar: "mixed",
       length: "auto",
       paragraphs: "auto",
-      qType: "auto"
+      qType: "auto",
+      difficulty: "normal",
+      qCount: "auto"
     }
   };
+  state.classSource = "bank";
+  state.classTopic = "";
+  state.bankChoice = "";
+  state.classDirty = false;
+  state.chipOpen = "";
+  state.chipDirty = false;
 
   /* Load saved preferences */
   try {
@@ -143,10 +184,12 @@
       var parsed = JSON.parse(sv);
       if (parsed && typeof parsed === "object") {
         if (LEVELS[parsed.level]) state.settings.level = parsed.level;
-        if (GRAMMARS[parsed.grammar]) state.settings.grammar = parsed.grammar;
+        if (parsed.grammar) state.settings.grammar = normalizeMulti(parsed.grammar, "mixed");
         if (parsed.length) state.settings.length = parsed.length;
         if (parsed.paragraphs) state.settings.paragraphs = parsed.paragraphs;
-        if (parsed.qType) state.settings.qType = parsed.qType;
+        if (parsed.qType) state.settings.qType = normalizeMulti(parsed.qType, "auto");
+        if (DIFFICULTIES[parsed.difficulty]) state.settings.difficulty = parsed.difficulty;
+        if (parsed.qCount === "auto" || (parseInt(parsed.qCount, 10) >= 1 && parseInt(parsed.qCount, 10) <= 15)) state.settings.qCount = String(parsed.qCount);
       }
     }
   } catch (e) {}
@@ -171,7 +214,12 @@
 
   function resolvedConfig() {
     var lv = LEVELS[state.settings.level] || LEVELS["mod-c"];
-    var gr = GRAMMARS[state.settings.grammar] || GRAMMARS["mixed"];
+    var grList = selectedList(state.settings.grammar, "mixed");
+    var gr = grList.length === 1 ? GRAMMARS[grList[0]] : grList.length > 1 ? {
+      he: grammarLabel(state.settings.grammar),
+      en: grList.map(function (k) { return GRAMMARS[k].en; }).join(", "),
+      desc: grList.map(function (k) { return GRAMMARS[k].en + ": " + GRAMMARS[k].desc; }).join("; ")
+    } : GRAMMARS.mixed;
     var words = state.settings.length === "auto" ? lv.words : (LENGTH_WORDS[state.settings.length] || lv.words);
     var paras = state.settings.paragraphs === "auto" ? lv.paragraphs : parseInt(state.settings.paragraphs, 10) || lv.paragraphs;
     return {
@@ -186,9 +234,17 @@
       words: words,
       paragraphs: paras,
       qType: state.settings.qType,
+      difficulty: state.settings.difficulty,
+      qCount: state.settings.qCount,
       qAutoHe: lv.qAutoHe,
       qAutoPrompt: lv.qAutoPrompt
     };
+  }
+
+  function firstSentence(text) {
+    var t = String(text || "");
+    var m = /[.!?]+(?:\s|$)/.exec(t);
+    return m ? t.slice(0, m.index + m[0].length).trim() : t;
   }
 
   function countWords(textObj) {
@@ -288,25 +344,221 @@
   }
 
   /* ===================== BANK PICKER ===================== */
-  function pickFromBank(preferExact) {
+  function bankMatchesGrammar(t, selected) {
+    if (!selected.length) return true;
+    return String(t.grammar || "").split(",").some(function (g) { return selected.indexOf(g) >= 0; });
+  }
+
+  function questionStructure(level) {
+    return (window.RT_MODULE_STRUCTURE || {})[level] || null;
+  }
+
+  function adaptQuestions(original, settings) {
+    var st = settings || state.settings;
+    var qs = (original.questions || []).slice();
+    var selected = selectedList(st.qType, "auto");
+    var count = parseInt(st.qCount, 10) || 0;
+    var out = qs.slice();
+
+    function makeOpinion() {
+      return {
+        type: "opinion", format: "opinion",
+        en: "What do you think about the topic of this text? Give a reason for your answer.",
+        he: "מה דעתכם על נושא הטקסט? נמקו את תשובתכם.", options: [],
+        answer: "Accept any reasonable opinion supported by a clear reason.",
+        answerHe: "יש לקבל כל דעה הגיונית המלווה בנימוק ברור."
+      };
+    }
+    function convert(q, type, excluded) {
+      if (q.type === type) return q;
+      if (type === "open") return Object.assign({}, q, {
+        type: "open", format: "open", options: [],
+        answer: q.type === "mc" ? stripOptionPrefix(q.answer) : q.answer,
+        answerHe: q.type === "mc" ? stripOptionPrefix(q.answerHe) : q.answerHe
+      });
+      if (type === "opinion") return makeOpinion();
+
+      /* Convert a written comprehension question into MC using other answers as distractors. */
+      var correct = stripOptionPrefix(q.answer || "");
+      var distractors = [];
+      qs.forEach(function (other) {
+        var a = stripOptionPrefix(other.answer || "");
+        if (other !== q && other.type !== "opinion" && a && a !== correct && distractors.indexOf(a) < 0 && distractors.length < 3)
+          distractors.push(a);
+      });
+      ["The text does not mention this.", "The opposite happened later.", "Nothing changed at all."].forEach(function (a) {
+        if (distractors.length < 3 && a !== correct && distractors.indexOf(a) < 0) distractors.push(a);
+      });
+      var at = (excluded || 0) % 4;
+      var opts = distractors.slice();
+      opts.splice(at, 0, correct);
+      opts = opts.map(function (o, i) { return "ABCD".charAt(i) + ". " + o; });
+      return Object.assign({}, q, {
+        type: "mc", format: "mc",
+        en: q.en.replace(/^Complete:\s*/i, "Choose the best answer: "),
+        he: String(q.he || "").replace(/^השלימו:\s*/, "בחרו את התשובה הטובה ביותר: "),
+        options: opts, answer: opts[at], answerHe: "ABCD".charAt(at) + ". " + stripOptionPrefix(q.answerHe || "")
+      });
+    }
+
+    if (selected.length === 1 && selected[0] === "opinion") {
+      var opinionList = qs.filter(function (q) { return q.type === "opinion"; });
+      if (!opinionList.length) opinionList.push(makeOpinion());
+      var alternatives = [
+        { en: "Which detail in this text interested you the most? Explain why.", he: "איזה פרט בטקסט עניין אתכם ביותר? הסבירו מדוע." },
+        { en: "Would you recommend this text to a friend? Give a reason.", he: "האם הייתם ממליצים לחבר על הטקסט הזה? נמקו." },
+        { en: "How could the topic of this text affect your community? Explain your opinion.", he: "כיצד נושא הטקסט יכול להשפיע על הקהילה שלכם? הסבירו את דעתכם." }
+      ];
+      var amount = count || ((questionStructure(original.level || st.level) || {}).count) || qs.length;
+      out = [];
+      for (var oi = 0; oi < amount; oi++) {
+        if (oi < opinionList.length) out.push(opinionList[oi]);
+        else {
+          var alt = alternatives[(oi - opinionList.length) % alternatives.length];
+          out.push(Object.assign(makeOpinion(), alt));
+        }
+      }
+      return out;
+    }
+
+    if (!selected.length && !count) return out;
+
+    if (selected.length) {
+      var pools = {};
+      selected.forEach(function (type) {
+        pools[type] = qs.filter(function (q) { return q.type === type; });
+      });
+      var defaultCount = (questionStructure(original.level || st.level) || {}).count || qs.length;
+      var total = count || defaultCount;
+      out = [];
+      var usedQuestions = [];
+
+      /* Distribute the requested number across the chosen types. */
+      var distribution = {};
+      selected.forEach(function (type, i) {
+        distribution[type] = Math.floor(total / selected.length) + (i < total % selected.length ? 1 : 0);
+      });
+
+      selected.forEach(function (type) {
+        for (var j = 0; j < distribution[type]; j++) {
+          var candidate = pools[type].filter(function (q) { return usedQuestions.indexOf(q) < 0; })[0];
+          if (!candidate) candidate = qs.filter(function (q) { return usedQuestions.indexOf(q) < 0 && q.type !== "opinion"; })[0];
+          if (!candidate) candidate = qs.filter(function (q) { return usedQuestions.indexOf(q) < 0; })[0];
+
+          if (type === "opinion" && !candidate) {
+            out.push(makeOpinion());
+            continue;
+          }
+          if (!candidate) {
+            if (type === "opinion") { out.push(makeOpinion()); continue; }
+            candidate = qs[(j + out.length) % qs.length];
+          }
+          if (!candidate) continue;
+          usedQuestions.push(candidate);
+          if (candidate.type === "opinion" && type !== "opinion") {
+            var p = (original.paragraphs || [])[0] || { en: "", he: "" };
+            var firstSentenceText = firstSentence(p.en || "");
+            candidate = {
+              type: "open", format: "open",
+              en: "What is the topic of this text? Give one detail from the text.",
+              he: "מהו נושא הטקסט? ציינו פרט אחד מתוך הטקסט.",
+              options: [], answer: firstSentenceText || original.title,
+              answerHe: firstSentence(p.he || "") || original.titleHe || ""
+            };
+          }
+          out.push(convert(candidate, type, out.length));
+        }
+      });
+      return out;
+    }
+
+    /* Auto types with a manually selected number of questions. */
+    if (count >= qs.length) {
+      while (out.length < count) {
+        var paras = original.paragraphs || [];
+        var idx = out.length % Math.max(1, paras.length);
+        var para = paras[idx] || { en: original.title, he: original.titleHe || "" };
+        var extra = {
+          type: "open", format: "open",
+          en: "Summarize paragraph " + (idx + 1) + " in one sentence.",
+          he: "סכמו את פסקה " + (idx + 1) + " במשפט אחד.",
+          options: [],
+          answer: firstSentence(para.en || ""),
+          answerHe: firstSentence(para.he || "")
+        };
+        var endOpinion = out.length && out[out.length - 1].type === "opinion";
+        if (endOpinion) out.splice(out.length - 1, 0, extra);
+        else out.push(extra);
+      }
+      return out;
+    }
+    var hasFinalOpinion = qs.length > 0 && qs[qs.length - 1].type === "opinion";
+    if (hasFinalOpinion && count > 1) return qs.slice(0, count - 1).concat([qs[qs.length - 1]]);
+    if (hasFinalOpinion && count === 1) return [qs[0]];
+    return qs.slice(0, count);
+  }
+
+  function bankCopy(t) {
+    var copy = Object.assign({}, t, { source: "bank" });
+    copy.questions = adaptQuestions(t, state.settings);
+    if (state.settings.qType !== "auto" || (state.settings.qCount && state.settings.qCount !== "auto")) copy.adaptedQuestions = true;
+    copy.difficulty = state.settings.difficulty;
+    return copy;
+  }
+
+  function pickFromBank(preferExact, classroom) {
     var bank = window.RT_BANK || [];
     if (!bank.length) return null;
+    if (classroom && state.bankChoice) {
+      var explicit = bank.filter(function (t) { return t.id === state.bankChoice; })[0];
+      if (explicit) return bankCopy(explicit);
+    }
     var lv = state.settings.level;
-    var gr = state.settings.grammar;
+    var selected = selectedList(state.settings.grammar, "mixed");
 
-    /* Map elem-4/5/6 and mod-g gracefully to closest bank levels if exact absent */
     function levelGroup(l) {
       if (l.indexOf("elem-") === 0) return "elem";
       if (l === "mod-g") return "mod-e";
       return l;
     }
 
-    var pool = bank.filter(function (t) { return t.level === lv && (gr === "mixed" || t.grammar === gr); });
+    var pool = bank.filter(function (t) { return t.level === lv && bankMatchesGrammar(t, selected); });
+    if (!pool.length) pool = bank.filter(function (t) { return levelGroup(t.level) === levelGroup(lv) && bankMatchesGrammar(t, selected); });
     if (!pool.length) pool = bank.filter(function (t) { return t.level === lv; });
-    if (!pool.length) pool = bank.filter(function (t) { return levelGroup(t.level) === levelGroup(lv) && (gr === "mixed" || t.grammar === gr); });
     if (!pool.length) pool = bank.filter(function (t) { return levelGroup(t.level) === levelGroup(lv); });
-    if (!pool.length && gr !== "mixed") pool = bank.filter(function (t) { return t.grammar === gr; });
+    if (!pool.length && selected.length) pool = bank.filter(function (t) { return bankMatchesGrammar(t, selected); });
     if (!pool.length) pool = bank.slice();
+
+    var wantedQ = selectedList(state.settings.qType, "auto");
+    if (wantedQ.length) {
+      var defQ = pool.filter(function (t) {
+        return wantedQ.every(function (type) {
+          return type === "opinion" || (t.questions || []).some(function (q) { return q.type === type; });
+        });
+      });
+      if (defQ.length) pool = defQ;
+      if (wantedQ.indexOf("mc") >= 0) {
+        var withMc = pool.filter(function (t) { return (t.questions || []).some(function (q) { return q.type === "mc"; }); });
+        if (withMc.length) pool = withMc;
+      }
+    }
+
+    if (pool.length > 1 && (state.settings.difficulty !== "normal" || state.settings.length !== "auto")) {
+      var target = resolvedConfig().words;
+      pool = pool.slice().sort(function (a, b) {
+        if (state.settings.length !== "auto") return Math.abs(countWords(a) - target) - Math.abs(countWords(b) - target);
+        return state.settings.difficulty === "easy" ? countWords(a) - countWords(b) : countWords(b) - countWords(a);
+      });
+      /* Keep some variety when texts are equally close */
+      var best = pool[0];
+      var close = pool.filter(function (t) { return Math.abs(countWords(t) - countWords(best)) <= 30; });
+      pool = close;
+    }
+
+    if (pool.length > 1 && state.settings.paragraphs !== "auto") {
+      var paraPool = pool.filter(function (t) { return t.paragraphs.length === parseInt(state.settings.paragraphs, 10); });
+      if (paraPool.length) pool = paraPool;
+    }
 
     var unseen = pool.filter(function (t) { return state.seenBankIds.indexOf(t.id) < 0; });
     if (!unseen.length) {
@@ -321,7 +573,7 @@
 
     var chosen = unseen[Math.floor(Math.random() * unseen.length)];
     state.seenBankIds.push(chosen.id);
-    return Object.assign({}, chosen, { source: "bank" });
+    return bankCopy(chosen);
   }
 
   function setCurrentText(textObj, infoMsg) {
@@ -333,29 +585,64 @@
     state.showAnswers = false;
     state.errorMsg = "";
     state.infoMsg = infoMsg || "";
+    state.chipDirty = false;
     render();
   }
 
   /* ===================== AI GENERATION FLOW ===================== */
+  var pendingDone = null;
   function cancelOngoing() {
     if (state.abortCtrl) {
       try { state.abortCtrl.abort(); } catch (e) {}
       state.abortCtrl = null;
     }
+    pendingDone = null;
+    state.loading = false;
   }
 
-  function requestNewText(customTopic, useBankOnly) {
+  function bankInfo(t, prefix) {
+    var notes = prefix ? [prefix] : [];
+    if (!t) return notes.join(" ");
+    var gs = selectedList(state.settings.grammar, "mixed");
+    if ((t.level !== state.settings.level || !bankMatchesGrammar(t, gs)) && !(state.classSource === "bank" && state.bankChoice && (state.view === "host-setup" || state.view === "host-room"))) {
+      notes.push("אין במאגר טקסט שתואם בדיוק לרמה ולדקדוק שנבחרו. נבחר הטקסט הקרוב ביותר: " +
+        ((LEVELS[t.level] && LEVELS[t.level].he) || t.level) + " · " + grammarLabel(t.grammar) + ".");
+    }
+    return notes.join(" ");
+  }
+
+  function requestNewText(customTopic, useBankOnly, done) {
     cancelOngoing();
     stopSpeech();
     closePopup();
+    var cfg = resolvedConfig();
+    var snapshot = Object.assign({}, state.settings);
+    state.textSettings = state.textSettings || null;
 
+    function deliver(txt, info) {
+      if (txt && txt.source === "ai") {
+        txt.difficulty = snapshot.difficulty;
+      }
+      if (done) done(txt, info, snapshot);
+      else {
+        state.textSettings = snapshot;
+        setCurrentText(txt, info);
+      }
+    }
+    function bank(info) {
+      var b = pickFromBank(false, !!done && state.classSource === "bank");
+      if (b) deliver(b, bankInfo(b, info));
+      else {
+        state.errorMsg = "לא ניתן לטעון טקסט כרגע. נסו שוב.";
+        render();
+      }
+    }
     if (useBankOnly && !customTopic) {
-      var b = pickFromBank();
-      if (b) setCurrentText(b, "");
+      state.errorMsg = "";
+      bank("");
       return;
     }
 
-    var cfg = resolvedConfig();
     state.loading = true;
     state.errorMsg = "";
     state.infoMsg = customTopic
@@ -365,18 +652,31 @@
 
     var ctrl = new AbortController();
     state.abortCtrl = ctrl;
+    pendingDone = function () {
+      /* Cancelling delivers a bank text immediately. */
+      var b = pickFromBank(false, false);
+      if (b) deliver(b, bankInfo(b, ""));
+      else render();
+    };
 
-    window.RT_AI.generateText(cfg, customTopic, ctrl.signal).then(function (txt) {
+    window.RT_AI.generateText(cfg, customTopic, ctrl.signal, function (message) {
+      if (state.abortCtrl !== ctrl) return;
+      state.infoMsg = message;
+      var el = document.getElementById("rtLoadingMessage");
+      if (el) el.textContent = message;
+    }).then(function (txt) {
       if (state.abortCtrl !== ctrl) return;
       state.loading = false;
       state.abortCtrl = null;
-      state.settingsOpen = false;
+      pendingDone = null;
+      if (state.view !== "host-setup" && state.view !== "host-room") state.settingsOpen = false;
       if (customTopic) state.customOpen = false;
-      setCurrentText(txt, "");
+      deliver(txt, "");
     }).catch(function (err) {
       if (state.abortCtrl !== ctrl) return;
       state.loading = false;
       state.abortCtrl = null;
+      pendingDone = null;
       if (err && err.name === "AbortError") return;
 
       if (customTopic) {
@@ -384,15 +684,158 @@
         state.infoMsg = "";
         render();
       } else {
-        var fallback = pickFromBank();
-        if (fallback) {
-          setCurrentText(fallback, "נטען טקסט מהמאגר המובנה (היצירה האוטומטית אונליין הייתה איטית או לא זמינה).");
-        } else {
-          state.errorMsg = "לא ניתן לטעון טקסט כרגע. נסו שוב.";
-          render();
-        }
+        bank("נטען טקסט מהמאגר המובנה (היצירה האוטומטית אונליין הייתה איטית או לא זמינה).");
       }
     });
+  }
+
+  function enterClassSetup() {
+    var inp = document.getElementById("inpCustomTopic");
+    if (inp) state.classTopic = inp.value;
+    state.view = "host-setup";
+    state.settingsOpen = true;
+    state.chipOpen = "";
+    state.classSource = state.current && state.current.source === "ai" ? "random" : "bank";
+    state.classDirty = false;
+    state.bankChoice = "";
+    state.errorMsg = "";
+    render();
+  }
+
+  function multiChoices(kind) {
+    var isG = kind === "grammar";
+    var def = isG ? "mixed" : "auto";
+    var obj = isG ? GRAMMARS : QTYPES;
+    var selected = selectedList(state.settings[kind], def);
+    var options = [[def, isG ? "מעורב (כל הזמנים)" : "אוטומטי לפי הרמה / המודל"]];
+    Object.keys(obj).forEach(function (k) {
+      if (k === def) return;
+      var label = isG ? obj[k].he.replace(" בלבד", "") : ({ mc: "שאלות אמריקאיות", open: "שאלות פתוחות", opinion: "כתיבת דעה" })[k];
+      options.push([k, label]);
+    });
+    return '<fieldset class="rt-choice-group" id="' + (isG ? "selGrammar" : "selQType") + '"' + (state.loading && (state.view === "host-room" || state.view === "host-setup") ? " disabled" : "") + ">" +
+      "<legend>" + (isG ? "נושא דקדוקי / קטגוריה" : "סוג השאלות") + ' <small>(אפשר לבחור כמה)</small></legend><div class="rt-choices">' +
+      options.map(function (o) {
+        var checked = o[0] === def ? !selected.length : selected.indexOf(o[0]) >= 0;
+        return '<label class="rt-choice' + (checked ? " is-checked" : "") + '"><input type="checkbox" data-multi="' + kind + '" value="' + o[0] + '"' + (checked ? " checked" : "") + "><span>" + esc(o[1]) + "</span></label>";
+      }).join("") + "</div></fieldset>";
+  }
+
+  function selectedSettingsChips() {
+    var gs = selectedList(state.settings.grammar, "mixed");
+    return '<div class="rt-pills rt-settings-summary"><b>הבחירות הנוכחיות:</b>' +
+      '<span class="rt-pill rt-pill-level">' + esc((LEVELS[state.settings.level] || LEVELS["mod-c"]).he) + "</span>" +
+      '<span class="rt-pill">קושי: ' + esc(DIFFICULTIES[state.settings.difficulty] || DIFFICULTIES.normal) + "</span>" +
+      (gs.length ? gs : ["mixed"]).map(function (g) { return '<span class="rt-pill">' + esc(grammarLabel(g)) + "</span>"; }).join("") +
+      '<span class="rt-pill">' + esc(qTypeLabel(state.settings.qType)) + "</span>" +
+      '<span class="rt-pill">' + (state.settings.qCount && state.settings.qCount !== "auto" ? "כמות שאלות: " + esc(state.settings.qCount) : "כמות שאלות: אוטומטי") + "</span></div>";
+  }
+
+  function chipButton(key, label, cls) {
+    return '<button type="button" class="rt-pill rt-chip ' + (cls || "") + '" data-chip="' + key + '" aria-expanded="' + (state.chipOpen === key ? "true" : "false") + '" aria-haspopup="true" title="לחיצה לשינוי ההגדרה"><span>' + esc(label) + '</span><svg class="rt-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+  }
+
+  var fieldHtml = {};
+  var commonStatusHtml = "";
+
+  function sourceChooserHtml() {
+    var inRoom = state.view === "host-room";
+    var dis = state.loading ? " disabled" : "";
+    var sources = [["bank", "מהמאגר המובנה"], ["random", "טקסט חדש אקראי"], ["custom", "נושא אישי"]];
+    var html = '<div class="rt-source-tabs" role="group" aria-label="מקור הטקסט">' +
+      sources.map(function (s) {
+        return '<button type="button" class="btn ' + (state.classSource === s[0] ? "btn-primary" : "") + '" data-source="' + s[0] + '" aria-pressed="' + (state.classSource === s[0]) + '"' + dis + ">" + s[1] + "</button>";
+      }).join("") + "</div>";
+    if (state.classSource === "bank") {
+      var gs = selectedList(state.settings.grammar, "mixed");
+      var bank = window.RT_BANK || [];
+      var candidates = bank.filter(function (t) { return t.level === state.settings.level && bankMatchesGrammar(t, gs); });
+      html += '<div class="rt-field rt-bank-picker"><label for="selBankText">בחירת טקסט מהמאגר</label><select id="selBankText"' + dis + ">" +
+        '<option value="">בחירה אוטומטית לפי ההגדרות</option>' +
+        candidates.map(function (t) { return '<option value="' + esc(t.id) + '"' + (state.bankChoice === t.id ? " selected" : "") + ">" + esc(t.title) + " — " + esc(grammarLabel(t.grammar)) + "</option>"; }).join("") +
+        "</select></div>";
+      if (!candidates.length) html += '<p class="rt-custom-hint">אין במאגר טקסט שתואם בדיוק לרמה ולדקדוק האלה. הבחירה תהיה בטקסט קרוב; ליצירת טקסט מדויק בחרו ״טקסט חדש אקראי״.</p>';
+      else if (state.settings.length !== "auto" || state.settings.paragraphs !== "auto" || state.settings.difficulty !== "normal") {
+        html += '<p class="rt-custom-hint">מהמאגר נבחר הטקסט הקרוב ביותר להגדרות. ליצירת טקסט באורך ובקושי המדויקים בחרו ״טקסט חדש אקראי״.</p>';
+      }
+    } else if (state.classSource === "custom") {
+      html += '<div class="rt-field rt-bank-picker"><label for="inpCustomTopic">נושא הטקסט</label><input type="text" id="inpCustomTopic" value="' + esc(state.classTopic) + '" maxlength="200" placeholder="כתבו נושא בעברית או באנגלית"' + dis + "></div>";
+    }
+    return '<div class="rt-source-box">' + html + "</div>";
+  }
+
+  function prepareClassroom(onReady) {
+    if (state.loading) return;
+    var topic = "";
+    if (state.classSource === "custom") {
+      var inp = document.getElementById("inpCustomTopic");
+      if (inp) state.classTopic = inp.value;
+      topic = String(state.classTopic || "").trim();
+      if (!topic) {
+        state.errorMsg = "אנא כתבו נושא קצר ליצירת הטקסט.";
+        render();
+        var next = document.getElementById("inpCustomTopic");
+        if (next) next.focus();
+        return;
+      }
+    }
+    requestNewText(topic, state.classSource === "bank", onReady);
+  }
+
+  function setupPrepared(txt, info, snapshot) {
+    state.classDirty = false;
+    state.textSettings = snapshot;
+    setCurrentText(txt, info);
+  }
+
+  function openClassRoom() {
+    if (state.loading) return;
+    var start = function () {
+      state.chipOpen = "";
+      state.chipDirty = false;
+      stopSpeech();
+      closePopup();
+      state.bankChoice = "";
+      state.classDirty = false;
+      window.RTRoom.startHostRoom(window.RTRoom.state.allowTranslate);
+    };
+    if (state.classDirty) {
+      prepareClassroom(function (txt, info, snapshot) {
+        state.current = txt;
+        state.classDirty = false;
+        state.textSettings = snapshot;
+        state.infoMsg = info || "";
+        start();
+      });
+    } else start();
+  }
+
+  function sendClassText() {
+    if (!window.RTRoom || window.RTRoom.state.role !== "host" || window.RTRoom.state.ended || state.loading) return;
+    var conn = window.RTRoom.state.conn;
+    prepareClassroom(function (txt, info, snapshot) {
+      if (!window.RTRoom || window.RTRoom.state.conn !== conn || window.RTRoom.state.role !== "host") return;
+      window.RTRoom.pushNewText(txt, snapshot, info);
+    });
+  }
+
+  function settingsChanged() {
+    state.bankChoice = "";
+    savePrefs();
+    state.errorMsg = "";
+    if (state.view === "host-setup") {
+      state.classDirty = true;
+      if (state.classSource === "bank") {
+        state.current = pickFromBank(false, true);
+        state.classDirty = false;
+        state.textSettings = Object.assign({}, state.settings);
+        state.infoMsg = bankInfo(state.current, "");
+        state.mcChoice = {};
+        state.openAns = {};
+        state.showAnswers = false;
+      }
+    } else state.chipDirty = true;
+    render();
   }
 
   /* ===================== WORD POPUP ===================== */
@@ -473,7 +916,14 @@
     return null;
   }
 
+  function studentTranslationAllowed(kind) {
+    var room = window.RTRoom && window.RTRoom.state;
+    if (!room || room.role !== "student" || state.view !== "student-room") return true;
+    return kind === "word" ? room.allowWordTranslate !== false : room.allowPhraseTranslate !== false;
+  }
+
   function openPhrasePopup(phrase, contextSentence, rect) {
+    if (!studentTranslationAllowed("phrase")) return;
     var clean = String(phrase || "").replace(/\s+/g, " ").trim();
     if (!clean) return;
     if (state.activeWordEl) {
@@ -524,6 +974,7 @@
   }
 
   function tryShowSelectionPopup() {
+    if (!studentTranslationAllowed("phrase")) return false;
     var sel = window.getSelection && window.getSelection();
     if (!sel || sel.isCollapsed || sel.rangeCount < 1) return false;
     var text = String(sel.toString() || "").replace(/\s+/g, " ").trim();
@@ -567,12 +1018,17 @@
 
     wEl.textContent = raw;
     wEl.classList.remove("is-phrase");
+    pop.setAttribute("data-mode", "word");
     pop.setAttribute("data-word", raw);
     pop.setAttribute("data-mode", "word");
 
     var glossary = state.current && state.current.glossary;
     var tokenIndex = parseInt(el.getAttribute("data-ti") || "-1", 10);
     var occurrence = parseInt(el.getAttribute("data-occ") || "0", 10);
+    if (!studentTranslationAllowed("word")) {
+      closePopup();
+      return;
+    }
     var local = window.RT_DICT.lookupBankContext(state.current, raw, ctx, tokenIndex);
     var cur = state.current;
 
@@ -647,6 +1103,19 @@
   }
 
   /* ===================== RENDER ===================== */
+  function questionLabel(q) {
+    var labels = {
+      completion: "השלמת משפט",
+      truefalse: "נכון / לא נכון עם נימוק",
+      vocabulary: "מילה בהקשר",
+      inference: "הסקה"
+    };
+    return labels[q.format] || questionTypeLabel(q.type);
+  }
+  function questionSection(q, qi) {
+    if (!q || qi < 0) return "";
+    return "";
+  }
   function questionTypeLabel(t) {
     if (t === "mc") return "שאלה אמריקאית · Multiple Choice";
     if (t === "opinion") return "כתיבת דעה · Opinion";
@@ -675,15 +1144,36 @@
     return cleanO && cleanA && (cleanO === cleanA || cleanA.indexOf(cleanO) >= 0 || cleanO.indexOf(cleanA) >= 0);
   }
 
+  var backgroundRendering = false;
   function render() {
     applyScale();
     var app = document.getElementById("app");
     if (!app) return;
+    var room = window.RTRoom && window.RTRoom.state;
+    var projecting = state.view === "host-room" && room && room.role === "host" && room.showText;
+    var classroom = state.view === "host-setup" || state.view === "host-room";
+
+    if (backgroundRendering && state.view === "host-room" && room) {
+      if (projecting && document.getElementById("hostProjectionBar")) {
+        window.RTRoom.updateProjectionBar();
+        return;
+      }
+    }
+    var activeEl = document.activeElement;
+    var focusId = activeEl && app.contains(activeEl) ? activeEl.id : "";
+    var focusMulti = activeEl && app.contains(activeEl) && activeEl.hasAttribute("data-multi") ? [activeEl.getAttribute("data-multi"), activeEl.value] : null;
+    var selStart = null, selEnd = null;
+    try {
+      if (focusId && (activeEl.tagName === "TEXTAREA" || (activeEl.tagName === "INPUT" && activeEl.type === "text"))) {
+        selStart = activeEl.selectionStart; selEnd = activeEl.selectionEnd;
+      }
+    } catch (e) {}
+    var preserved = backgroundRendering && room && room.editSettings ? document.getElementById("hostNewTextPanel") : null;
 
     var cfg = resolvedConfig();
     var cur = state.current;
     var curLevel = cur && LEVELS[cur.level] ? LEVELS[cur.level].he : cfg.levelHe;
-    var curGrammar = cur && GRAMMARS[cur.grammar] ? GRAMMARS[cur.grammar].he : cfg.grammarHe;
+    var curGrammar = cur && cur.grammar ? grammarLabel(cur.grammar) : cfg.grammarHe;
     var wc = countWords(cur);
     var pc = cur && cur.paragraphs ? cur.paragraphs.length : 0;
 
@@ -718,6 +1208,15 @@
       return '<option value="' + o[0] + '"' + (state.settings.paragraphs === o[0] ? " selected" : "") + ">" + esc(o[1]) + "</option>";
     }).join("");
 
+    var countOpts = '<option value="auto"' + ((!state.settings.qCount || state.settings.qCount === "auto") ? " selected" : "") + ">אוטומטי לפי הרמה / המודל</option>";
+    for (var qc = 1; qc <= 15; qc++) {
+      countOpts += '<option value="' + qc + '"' + (String(state.settings.qCount) === String(qc) ? " selected" : "") + ">" + qc + (qc === 1 ? " שאלה" : " שאלות") + "</option>";
+    }
+
+    var diffOpts = Object.keys(DIFFICULTIES).map(function (k) {
+      return '<option value="' + k + '"' + (state.settings.difficulty === k ? " selected" : "") + ">" + esc(DIFFICULTIES[k]) + "</option>";
+    }).join("");
+
     var qOpts = [
       ["auto", "אוטומטי לפי הרמה / המודל"],
       ["mc", "שאלות אמריקאיות בלבד"],
@@ -747,8 +1246,8 @@
     if (cur && cur.questions && cur.questions.length) {
       questionsHtml = cur.questions.map(function (q, qi) {
         var qSid = "q-" + qi;
-        var chosenIdx = state.mcChoice[qi];
-        var showThisAns = state.showAnswers || !!state.openAns[qi];
+        var chosenIdx = projecting ? undefined : state.mcChoice[qi];
+        var showThisAns = projecting ? !!room.revealAnswers : (state.showAnswers || !!state.openAns[qi]);
 
         var body = "";
         if (q.type === "mc" && q.options && q.options.length) {
@@ -760,12 +1259,13 @@
             if (chosenIdx === oi) cls += correct ? " is-correct" : " is-wrong";
             else if ((showThisAns || chosenIdx !== undefined) && correct) cls += " is-correct";
             return '<li class="' + cls + '">' +
-              '<button type="button" class="rt-opt-pick" data-q="' + qi + '" data-opt="' + oi + '" aria-label="בחירת תשובה ' + letter + '">' + letter + "</button>" +
+              (projecting ? '<span class="rt-opt-pick rt-opt-static">' + letter + "</span>" :
+              '<button type="button" class="rt-opt-pick" data-q="' + qi + '" data-opt="' + oi + '" aria-label="בחירת תשובה ' + letter + '">' + letter + "</button>") +
               '<div class="rt-opt-text" lang="en" dir="ltr">' + renderTappable(cleanOpt) + "</div>" +
             "</li>";
           }).join("") + "</ul>";
         } else {
-          body = '<textarea class="rt-open-input" lang="en" dir="ltr" placeholder="Write your answer here (optional classroom notes)..."></textarea>';
+          body = projecting ? "" : '<textarea class="rt-open-input" lang="en" dir="ltr" placeholder="Write your answer here (optional classroom notes)..."></textarea>';
         }
 
         var ansBlock = showThisAns && (q.answer || q.answerHe)
@@ -775,10 +1275,12 @@
             "</div>"
           : "";
 
-        return '<div class="rt-q-item">' +
+        return (q.type === "opinion" && cur && (cur.level === "mod-c" || cur.level === "mod-g") && qi > 0 && cur.questions[qi - 1].type !== "opinion"
+          ? '<h3 class="rt-section-title">חלק ב׳ · כתיבת דעה</h3>' : "") +
+          '<div class="rt-q-item">' +
           '<div class="rt-q-meta">' +
-            '<span class="rt-q-badge">שאלה ' + (qi + 1) + " · " + esc(questionTypeLabel(q.type)) + "</span>" +
-            '<button type="button" class="btn btn-sm" data-toggle-ans="' + qi + '">' + (showThisAns ? "הסתר תשובה" : "הצג תשובה") + "</button>" +
+            '<span class="rt-q-badge">שאלה ' + (qi + 1) + " · " + esc(questionLabel(q)) + "</span>" +
+            (projecting ? "" : '<button type="button" class="btn btn-sm" data-toggle-ans="' + qi + '">' + (showThisAns ? "הסתר תשובה" : "הצג תשובה") + "</button>") +
           "</div>" +
           '<div class="rt-en-row">' +
             '<p class="rt-q-prompt" lang="en" dir="ltr">' + renderTappable(q.en) + "</p>" +
@@ -794,8 +1296,9 @@
     var statusHtml = "";
     if (state.loading) {
       statusHtml = '<div class="rt-status" id="rtStatus">' +
-        '<div class="rt-status-main"><span class="rt-spin"></span><span>' + esc(state.infoMsg || "טוען טקסט...") + "</span></div>" +
-        '<button type="button" class="btn btn-sm" id="btnCancelAi">טען מיד מהמאגר</button>' +
+        '<div class="rt-status-main"><span class="rt-spin"></span><span id="rtLoadingMessage" role="status">' + esc(state.infoMsg || "טוען טקסט...") + "</span></div>" +
+        '<div class="rt-bar-btns"><button type="button" class="btn btn-sm" id="btnCancelAi">טען מיד מהמאגר</button>' +
+        '<button type="button" class="btn btn-sm" id="btnAbortAi">ביטול</button></div>' +
       "</div>";
     } else if (state.errorMsg) {
       statusHtml = '<div class="rt-status is-error" id="rtStatus"><span>' + esc(state.errorMsg) + "</span></div>";
@@ -805,26 +1308,37 @@
 
     var prevTopicVal = "";
     var existingTopicInput = document.getElementById("inpCustomTopic");
-    if (existingTopicInput) prevTopicVal = existingTopicInput.value;
+    if (existingTopicInput) {
+      prevTopicVal = existingTopicInput.value;
+      state.classTopic = prevTopicVal;
+    }
+
+    fieldHtml = {
+      level: '<div class="rt-field"><label for="selLevel">רמה / מודל בגרות</label><select id="selLevel"' + (classroom && state.loading ? " disabled" : "") + ">" + levelOpts + "</select></div>",
+      difficulty: '<div class="rt-field"><label for="selDifficulty">רמת קושי</label><select id="selDifficulty"' + (classroom && state.loading ? " disabled" : "") + ">" + diffOpts + "</select></div>",
+      grammar: multiChoices("grammar"),
+      length: '<div class="rt-field"><label for="selLength">אורך הטקסט</label><select id="selLength"' + (classroom && state.loading ? " disabled" : "") + ">" + lenOpts + "</select></div>",
+      paragraphs: '<div class="rt-field"><label for="selParas">כמות פסקאות</label><select id="selParas"' + (classroom && state.loading ? " disabled" : "") + ">" + paraOpts + "</select></div>",
+      qType: multiChoices("qType"),
+      qCount: '<div class="rt-field"><label for="selQCount">כמות שאלות</label><select id="selQCount"' + (classroom && state.loading ? " disabled" : "") + ">" + countOpts + "</select></div>"
+    };
 
     var settingsPanelHtml =
-      '<section class="rt-panel" id="panelSettings"' + (state.settingsOpen ? "" : " hidden") + ">" +
-        '<div class="rt-panel-head"><h2>הגדרות טקסט ורמת קושי</h2><button type="button" class="btn btn-sm btn-icon" id="btnCloseSettings" aria-label="סגירת הגדרות">' + IC.close + "</button></div>" +
-        '<div class="rt-grid">' +
-          '<div class="rt-field"><label for="selLevel">רמת קושי / מודל בגרות</label><select id="selLevel">' + levelOpts + "</select></div>" +
-          '<div class="rt-field"><label for="selGrammar">נושא דקדוקי / קטגוריה</label><select id="selGrammar">' + grammarOpts + "</select></div>" +
-          '<div class="rt-field"><label for="selLength">אורך הטקסט</label><select id="selLength">' + lenOpts + "</select></div>" +
-          '<div class="rt-field"><label for="selParas">כמות פסקאות</label><select id="selParas">' + paraOpts + "</select></div>" +
-          '<div class="rt-field"><label for="selQType">סוג השאלות</label><select id="selQType">' + qOpts + "</select></div>" +
-        "</div>" +
+      '<section class="rt-panel" id="panelSettings"' + (state.settingsOpen && !state.chipOpen ? "" : " hidden") + ">" +
+        '<div class="rt-panel-head"><h2>הגדרות טקסט ורמת קושי</h2>' +
+          (classroom ? "" : '<button type="button" class="btn btn-sm btn-icon" id="btnCloseSettings" aria-label="סגירת הגדרות">' + IC.close + "</button>") + "</div>" +
+        '<div class="rt-grid">' + fieldHtml.level + fieldHtml.difficulty + fieldHtml.length + fieldHtml.paragraphs + "</div>" +
+        fieldHtml.grammar + '<div class="rt-question-count">' + fieldHtml.qCount + '</div>' + fieldHtml.qType +
         '<div class="rt-auto-note">ברירת מחדל אוטומטית עבור <b>' + esc(lvObj.he) + "</b>: כ-" + lvObj.words + " מילים, " + lvObj.paragraphs + " פסקאות, " + esc(lvObj.qAutoHe) + ".</div>" +
+        selectedSettingsChips() +
+        (classroom ? "" :
         '<div class="rt-panel-foot">' +
           '<button type="button" class="btn" id="btnApplyBank">טקסט מיידי מהמאגר</button>' +
           '<button type="button" class="btn btn-primary" id="btnApplyNew"' + (state.loading ? " disabled" : "") + ">" + IC.refresh + "<span>צור טקסט חדש לפי ההגדרות</span></button>" +
-        "</div>" +
+        "</div>") +
       "</section>";
 
-    var customPanelHtml =
+    var customPanelHtml = classroom ? "" :
       '<section class="rt-panel" id="panelCustom"' + (state.customOpen ? "" : " hidden") + ">" +
         '<div class="rt-panel-head"><h2>יצירת טקסט אישי לפי נושא</h2><button type="button" class="btn btn-sm btn-icon" id="btnCloseCustom" aria-label="סגירת יצירת טקסט">' + IC.close + "</button></div>" +
         '<div class="rt-custom-row">' +
@@ -833,6 +1347,8 @@
         "</div>" +
         '<p class="rt-custom-hint">הטקסט ייווצר אוטומטית לפי ההגדרות שנבחרו כרגע (' + esc(cfg.levelHe) + " · " + esc(cfg.grammarHe) + " · כ-" + cfg.words + " מילים · " + cfg.paragraphs + " פסקאות).</p>" +
       "</section>";
+
+    commonStatusHtml = statusHtml;
 
     var bodyHtml = "";
     if (state.view === "landing") {
@@ -864,7 +1380,7 @@
         '</section>';
     } else if (state.view === "host-setup" && window.RTRoom) {
       bodyHtml = window.RTRoom.renderHostSetup(cfg, cur, settingsPanelHtml, customPanelHtml, statusHtml);
-    } else if (state.view === "host-room" && window.RTRoom) {
+    } else if (state.view === "host-room" && window.RTRoom && !projecting) {
       bodyHtml = window.RTRoom.renderHostRoom(cur);
     } else if (state.view === "join" && window.RTRoom) {
       bodyHtml = window.RTRoom.renderJoinScreen(state.prefillCode);
@@ -875,22 +1391,25 @@
       bodyHtml =
         '<div class="rt-toolbar">' +
           '<div class="rt-pills">' +
-            '<span class="rt-pill rt-pill-level">' + esc(curLevel) + "</span>" +
-            '<span class="rt-pill">' + esc(curGrammar) + "</span>" +
-            (cur ? '<span class="rt-pill">' + wc + " מילים · " + pc + " פסקאות</span>" : "") +
+            (projecting ? '<span class="rt-pill rt-pill-level">' + esc(curLevel) + "</span>" : chipButton("level", curLevel, "rt-pill-level")) +
+            (projecting ? '<span class="rt-pill">' + esc(curGrammar) + "</span>" : chipButton("grammar", curGrammar, "")) +
+            (projecting ? "" : chipButton("difficulty", "קושי: " + difficultyShort((cur && cur.difficulty) || (state.textSettings && state.textSettings.difficulty) || "normal"), "")) +
+            (cur ? (projecting ? '<span class="rt-pill">' + wc + " מילים · " + pc + " פסקאות</span>" : chipButton("details", wc + " מילים · " + pc + " פסקאות · " + (cur.questions || []).length + " שאלות", "")) : "") +
             (cur ? '<span class="rt-pill ' + (cur.source === "ai" ? "rt-pill-ai" : "") + '">' + (cur.source === "ai" ? "נוצר אונליין" : "מהמאגר המובנה") + "</span>" : "") +
           "</div>" +
           '<div class="rt-bar-btns">' +
-            '<button type="button" class="btn btn-primary" id="btnNew"' + (state.loading ? " disabled" : "") + ">" + IC.refresh + "<span>טקסט חדש</span></button>" +
+            (projecting ? "" : '<button type="button" class="btn btn-primary" id="btnNew"' + (state.loading ? " disabled" : "") + ">" + IC.refresh + "<span>טקסט חדש</span></button>") +
             '<button type="button" class="btn ' + (state.showHebrew ? "btn-active" : "") + '" id="btnTranslateAll" aria-pressed="' + (state.showHebrew ? "true" : "false") + '">' + IC.translate + "<span>" + (state.showHebrew ? "הסתר תרגום לעברית" : "תרגם הכל לעברית") + "</span></button>" +
+            (projecting ? "" :
             '<button type="button" class="btn ' + (state.settingsOpen ? "btn-active" : "") + '" id="btnSettings">' + IC.sliders + "<span>הגדרות</span></button>" +
             '<button type="button" class="btn ' + (state.customOpen ? "btn-accent" : "") + '" id="btnCustom">' + IC.pen + "<span>יצירת טקסט אישי</span></button>" +
-            '<button type="button" class="btn btn-soft" id="btnBoardToClass">' + IC.phones + "<span>עונים בטלפונים</span></button>" +
+            '<button type="button" class="btn btn-soft" id="btnBoardToClass">' + IC.phones + "<span>עונים בטלפונים</span></button>") +
           "</div>" +
         "</div>" +
-        settingsPanelHtml +
+        (projecting ? "" : '<div class="rt-chip-slot" data-chip-slot></div>') +
+        (projecting ? "" : settingsPanelHtml +
         customPanelHtml +
-        statusHtml +
+        statusHtml) +
         (cur ? (
           '<main class="rt-card" id="rtMain">' +
             '<p class="rt-tip-line">' + IC.info + "<span>לחצו על כל מילה באנגלית או סמנו כמה מילים ברצף כדי לשמוע הקראה ולראות תרגום וחלק דיבור.</span></p>" +
@@ -907,7 +1426,9 @@
             '<section class="rt-q-card" id="rtQuestions">' +
               '<div class="rt-q-head">' +
                 "<h2>שאלות הבנת הנקרא</h2>" +
-                '<button type="button" class="btn btn-soft" id="btnAnswers">' + IC.check + "<span>" + (state.showAnswers ? "הסתר מפתח תשובות" : "הצג מפתח תשובות") + "</span></button>" +
+                (projecting
+                  ? '<button type="button" class="btn btn-soft" id="btnRevealAll">' + IC.check + "<span>" + (room.revealAnswers ? "הסתר מפתח תשובות" : "חשוף מפתח תשובות לתלמידים") + "</span></button>"
+                  : '<button type="button" class="btn btn-soft" id="btnAnswers">' + IC.check + "<span>" + (state.showAnswers ? "הסתר מפתח תשובות" : "הצג מפתח תשובות") + "</span></button>") +
               "</div>" +
               questionsHtml +
             "</section>"
@@ -917,8 +1438,7 @@
 
     var showHomeBtn = state.view === "board";
 
-    app.innerHTML =
-      '<div class="rt-shell">' +
+    var headerHtml =
         '<header class="rt-topbar">' +
           '<div class="rt-brand">' +
             '<a class="btn btn-soft" href="../" id="btnBack">' + IC.back + "<span>חזרה לאינגלישיה</span></a>" +
@@ -933,7 +1453,13 @@
             '<button type="button" class="btn btn-sm btn-icon" id="btnFontDown" title="הקטנת טקסט" aria-label="הקטנת טקסט">A-</button>' +
             '<button type="button" class="btn btn-sm btn-icon" id="btnFontUp" title="הגדלת טקסט להקרנה" aria-label="הגדלת טקסט">A+</button>' +
           "</div>" +
-        "</header>" +
+        "</header>";
+
+    if (projecting) headerHtml = window.RTRoom.renderProjectionBar();
+
+    app.innerHTML =
+      '<div class="rt-shell' + (projecting ? " rt-projecting" : "") + '">' +
+        headerHtml +
 
         bodyHtml +
 
@@ -956,7 +1482,63 @@
         '<div class="rt-pop-note" id="rtPopNote"></div>' +
       "</div>";
 
+    if (projecting) {
+      document.querySelector(".rt-shell").insertAdjacentHTML("beforeend", window.RTRoom.qrModalHtml());
+    }
+    if (preserved) {
+      var replacement = document.getElementById("hostNewTextPanel");
+      if (replacement) replacement.replaceWith(preserved);
+    }
+
+    var slot = document.querySelector("[data-chip-slot]");
+    if (state.chipOpen && slot) {
+      slot.innerHTML = chipPopoverHtml();
+    }
+
     wireEvents();
+
+    try {
+      var restore = focusId ? document.getElementById(focusId) : null;
+      if (!restore && focusMulti) {
+        document.querySelectorAll("[data-multi]").forEach(function (el) {
+          if (el.getAttribute("data-multi") === focusMulti[0] && el.value === focusMulti[1]) restore = el;
+        });
+      }
+      if (restore && !restore.disabled && restore.offsetParent !== null) {
+        restore.focus({ preventScroll: true });
+        if (selStart !== null && restore.setSelectionRange) restore.setSelectionRange(selStart, selEnd);
+      }
+    } catch (e) {}
+  }
+
+  function difficultyShort(d) {
+    return d === "easy" ? "קל" : d === "hard" ? "מאתגר" : "רגיל";
+  }
+
+  function chipPopoverHtml() {
+    var fields = "";
+    if (state.chipOpen === "level") fields = fieldHtml.level;
+    else if (state.chipOpen === "difficulty") fields = fieldHtml.difficulty;
+    else if (state.chipOpen === "grammar") fields = fieldHtml.grammar;
+    else if (state.chipOpen === "details") fields = '<div class="rt-grid">' + fieldHtml.length + fieldHtml.paragraphs + "</div>" + '<div class="rt-question-count">' + fieldHtml.qCount + '</div>' + fieldHtml.qType;
+    var action = "";
+    if (state.view === "host-room") {
+      action = '<button type="button" class="btn btn-accent" id="btnChipApply"' + (state.loading ? " disabled" : "") + ">שלח טקסט חדש לכיתה</button>";
+    } else if (state.view === "host-setup") {
+      action = '<button type="button" class="btn btn-primary" id="btnChipApply"' + (state.loading ? " disabled" : "") + ">טקסט חדש לפי השינוי</button>";
+    } else {
+      action = '<button type="button" class="btn btn-primary" id="btnChipApply"' + (state.loading ? " disabled" : "") + ">טקסט חדש לפי השינוי</button>";
+    }
+    var roomSource = "";
+    if (state.view === "host-room" || state.view === "host-setup") {
+      roomSource = sourceChooserHtml();
+    }
+    return '<div class="rt-chip-pop" id="rtChipPop" role="group" aria-label="שינוי הגדרה">' +
+      '<div class="rt-panel-head"><b>שינוי הגדרה</b><button type="button" class="btn btn-sm btn-icon" id="btnCloseChip" aria-label="סגירה">' + IC.close + "</button></div>" +
+      fields +
+      (state.chipDirty && state.view !== "host-setup" ? '<div class="rt-custom-hint">ההגדרות שונו. ' + (state.view === "host-room" ? "הכיתה עדיין מקבלת את הטקסט הנוכחי עד שתשלחו טקסט חדש." : "צרו טקסט חדש כדי להחיל את השינוי.") + "</div>" : "") +
+      roomSource + commonStatusHtml +
+      '<div class="rt-panel-foot">' + action + "</div></div>";
   }
 
   function wireEvents() {
@@ -966,14 +1548,8 @@
       state.view = "board";
       render();
     };
-    if (byId("btnModeClass")) byId("btnModeClass").onclick = function () {
-      state.view = "host-setup";
-      render();
-    };
-    if (byId("btnBoardToClass")) byId("btnBoardToClass").onclick = function () {
-      state.view = "host-setup";
-      render();
-    };
+    if (byId("btnModeClass")) byId("btnModeClass").onclick = enterClassSetup;
+    if (byId("btnBoardToClass")) byId("btnBoardToClass").onclick = enterClassSetup;
     if (byId("btnGoLanding")) byId("btnGoLanding").onclick = function () {
       stopSpeech();
       closePopup();
@@ -1021,6 +1597,7 @@
     };
 
     if (byId("btnSettings")) byId("btnSettings").onclick = function () {
+      if (state.chipOpen) { state.chipOpen = ""; state.settingsOpen = true; render(); return; }
       state.settingsOpen = !state.settingsOpen;
       render();
     };
@@ -1039,31 +1616,85 @@
       render();
     };
 
-    if (byId("selLevel")) byId("selLevel").onchange = function (e) {
-      state.settings.level = e.target.value;
-      savePrefs();
-      render();
+    [["selLevel", "level"], ["selDifficulty", "difficulty"], ["selLength", "length"], ["selParas", "paragraphs"], ["selQCount", "qCount"]].forEach(function (pair) {
+      if (byId(pair[0])) byId(pair[0]).onchange = function (e) {
+        state.settings[pair[1]] = e.target.value;
+        settingsChanged();
+      };
+    });
+    document.querySelectorAll("[data-multi]").forEach(function (cb) {
+      cb.onchange = function () {
+        var kind = cb.getAttribute("data-multi");
+        var def = kind === "grammar" ? "mixed" : "auto";
+        var list = selectedList(state.settings[kind], def);
+        if (cb.value === def) list = [];
+        else if (cb.checked) { if (list.indexOf(cb.value) < 0) list.push(cb.value); }
+        else list = list.filter(function (k) { return k !== cb.value; });
+        state.settings[kind] = list.length ? list.join(",") : def;
+        settingsChanged();
+      };
+    });
+
+    document.querySelectorAll("[data-chip]").forEach(function (b) {
+      b.onclick = function () {
+        if (state.loading) return;
+        var key = b.getAttribute("data-chip");
+        if (window.RTRoom && window.RTRoom.state.role === "host" && window.RTRoom.state.ended) return;
+        state.chipOpen = state.chipOpen === key ? "" : key;
+        render();
+      };
+    });
+    if (byId("btnCloseChip")) byId("btnCloseChip").onclick = function () { state.chipOpen = ""; render(); };
+    if (byId("btnChipApply")) byId("btnChipApply").onclick = function () {
+      if (state.view === "host-room") {
+        sendClassText();
+      } else if (state.view === "host-setup") {
+        prepareClassroom(function (txt, info, snapshot) {
+          state.chipOpen = "";
+          setupPrepared(txt, info, snapshot);
+        });
+      } else {
+        /* Use the current source: bank texts stay immediate; generated texts are regenerated. */
+        var useBank = !state.current || state.current.source !== "ai";
+        requestNewText("", useBank, function (txt, info, snapshot) {
+          state.chipOpen = "";
+          state.textSettings = snapshot;
+          setCurrentText(txt, info);
+        });
+      }
     };
-    if (byId("selGrammar")) byId("selGrammar").onchange = function (e) {
-      state.settings.grammar = e.target.value;
-      savePrefs();
-      render();
+
+    document.querySelectorAll("[data-source]").forEach(function (b) {
+      b.onclick = function () {
+        if (state.loading) return;
+        var source = b.getAttribute("data-source");
+        if (state.classSource === source) return;
+        state.classSource = source;
+        state.bankChoice = "";
+        state.errorMsg = "";
+        if (state.view === "host-setup") {
+          if (source === "bank") {
+            setupPrepared(pickFromBank(false, true), "", Object.assign({}, state.settings));
+            return;
+          }
+          state.classDirty = true;
+        }
+        render();
+        if (source === "custom" && byId("inpCustomTopic")) byId("inpCustomTopic").focus();
+      };
+    });
+    if (byId("selBankText")) byId("selBankText").onchange = function (e) {
+      state.bankChoice = e.target.value;
+      if (state.view === "host-setup" && state.bankChoice) {
+        setupPrepared(pickFromBank(false, true), "", Object.assign({}, state.settings));
+      } else render();
     };
-    if (byId("selLength")) byId("selLength").onchange = function (e) {
-      state.settings.length = e.target.value;
-      savePrefs();
-      render();
+    if (byId("inpCustomTopic")) byId("inpCustomTopic").oninput = function (e) {
+      state.classTopic = e.target.value;
+      if (state.view === "host-setup") state.classDirty = true;
     };
-    if (byId("selParas")) byId("selParas").onchange = function (e) {
-      state.settings.paragraphs = e.target.value;
-      savePrefs();
-      render();
-    };
-    if (byId("selQType")) byId("selQType").onchange = function (e) {
-      state.settings.qType = e.target.value;
-      savePrefs();
-      render();
-    };
+    if (byId("btnClassPreview")) byId("btnClassPreview").onclick = function () { prepareClassroom(setupPrepared); };
+    if (byId("btnSendClassText")) byId("btnSendClassText").onclick = sendClassText;
 
     if (byId("btnApplyNew")) byId("btnApplyNew").onclick = function () {
       requestNewText("", false);
@@ -1074,11 +1705,18 @@
     };
 
     if (byId("btnCancelAi")) byId("btnCancelAi").onclick = function () {
+      var callback = pendingDone;
       cancelOngoing();
       state.loading = false;
-      var b = pickFromBank();
-      if (b) setCurrentText(b, "");
+      if (callback) callback();
       else render();
+    };
+
+    if (byId("btnAbortAi")) byId("btnAbortAi").onclick = function () {
+      cancelOngoing();
+      state.infoMsg = "";
+      state.errorMsg = "";
+      render();
     };
 
     var triggerCustom = function () {
@@ -1095,7 +1733,12 @@
 
     if (byId("btnGenCustom")) byId("btnGenCustom").onclick = triggerCustom;
     if (byId("inpCustomTopic")) byId("inpCustomTopic").onkeydown = function (e) {
-      if (e.key === "Enter") { e.preventDefault(); triggerCustom(); }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (state.view === "host-room") sendClassText();
+        else if (state.view === "host-setup") prepareClassroom(setupPrepared);
+        else triggerCustom();
+      }
     };
 
     if (byId("btnAnswers")) byId("btnAnswers").onclick = function () {
@@ -1173,18 +1816,246 @@
   });
 
   /* Expose shared helpers to room.js */
+  function normalizeGeneratedQuestions(txt, cfg, targetCount, selectedQ) {
+    var qs = txt.questions || [];
+    var valid = qs.length === targetCount;
+    if (selectedQ.length) {
+      valid = valid && qs.every(function (q) { return selectedQ.indexOf(q.type) >= 0; }) &&
+        selectedQ.every(function (t) { return qs.some(function (q) { return q.type === t; }); });
+    }
+
+    if (!selectedQ.length) {
+      var rank = function (q) {
+        if (q.type === "opinion") return 5;
+        if (q.type === "mc") return 0;
+        if (q.format === "completion") return 1;
+        if (q.format === "truefalse") return 2;
+        if (q.format === "vocabulary") return 3;
+        return 4;
+      };
+      var module = questionStructure(cfg.level);
+      if (module) {
+        var automatic = !cfg.qCount || cfg.qCount === "auto";
+        var specs = {
+          "mod-a": [3, 2, 0, 0, 3, 0],
+          "mod-c": [3, 2, 0, 0, 3, 1],
+          "mod-e": [3, 1, 1, 1, 3, 0],
+          "mod-g": [2, 1, 1, 1, 4, 0]
+        };
+        specs["mod-g"][5] = 1;
+        if (automatic) {
+          var expected = [];
+          specs[cfg.level].forEach(function (n, i) { for (var j = 0; j < n; j++) expected.push(i); });
+          qs = qs.slice().sort(function (a, b) { return rank(a) - rank(b); });
+
+          if (qs.length !== expected.length || qs.some(function (q, i) { return rank(q) !== expected[i]; })) {
+            var pool = qs.slice(), result = [];
+            expected.forEach(function (r, idx) {
+              var pi = pool.findIndex(function (q) { return rank(q) === r; });
+              if (pi < 0 && r !== 5 && r !== 0) pi = pool.findIndex(function (q) { return q.type === "open"; });
+              if (pi < 0 && r !== 5) pi = pool.findIndex(function (q) { return q.type !== "opinion"; });
+              if (pi < 0) pi = pool.findIndex(function (q) { return q.type === "opinion"; });
+              var q = pi >= 0 ? pool.splice(pi, 1)[0] : null;
+
+              if (r === 5) {
+                if (q && q.type === "opinion") result.push(q);
+                else {
+                  var words = cfg.level === "mod-c" ? "70 - 90" : "120 - 140";
+                  result.push({
+                    type: "opinion", format: "opinion",
+                    en: "What is your opinion about the topic of this text? Give reasons and examples. Write " + words + " words.",
+                    he: "מה דעתכם על נושא הטקסט? כתבו נימוקים ודוגמאות. כתבו " + words.replace(" - ", " עד ") + " מילים.",
+                    options: [], answer: "Accept a reasoned opinion with relevant examples.", answerHe: "יש לקבל דעה מנומקת עם דוגמאות מתאימות."
+                  });
+                }
+                return;
+              }
+              if (!q || q.type === "opinion") {
+                var paras = txt.paragraphs || [];
+                var pi2 = idx % paras.length;
+                var p = paras[pi2] || { en: txt.title, he: txt.titleHe || "" };
+                q = {
+                  type: "open", format: "open",
+                  en: "Summarize paragraph " + (pi2 + 1) + " in your own words.",
+                  he: "סכמו את פסקה " + (pi2 + 1) + " במילים שלכם.",
+                  options: [], answer: firstSentence(p.en),
+                  answerHe: firstSentence(p.he || "")
+                };
+              }
+
+              var converted = adaptQuestions(Object.assign({}, txt, { questions: [q].concat(qs.filter(function (x) { return x !== q; })) }), {
+                level: cfg.level, qType: r === 0 ? "mc" : "open", qCount: 1
+              })[0];
+
+              /* The adapter prefers existing questions of the requested type.
+                 Convert the specific selected item directly below to avoid duplicates. */
+              converted = convertOneGenerated(q, r === 0 ? "mc" : "open", qs, idx);
+              converted = Object.assign({}, converted);
+              if (r === 1) {
+                if (converted.format !== "completion") {
+                  var match = findCompletion(txt, idx);
+                  if (match) converted = match;
+                }
+              } else if (r === 2 && converted.format !== "truefalse") {
+                var tfPara = txt.paragraphs[idx % txt.paragraphs.length];
+                var sentence = firstSentence(tfPara.en);
+                converted = {
+                  type: "open", format: "truefalse",
+                  en: "True or false? " + sentence + " Justify your answer using the text.",
+                  he: "נכון או לא נכון? " + (firstSentence(tfPara.he || "") || "") + " נמקו לפי הטקסט.",
+                  options: [], answer: "True. " + sentence, answerHe: "נכון. " + (firstSentence(tfPara.he || "") || "")
+                };
+              } else if (r === 3 && converted.format !== "vocabulary") {
+                converted = {
+                  type: "open", format: "vocabulary",
+                  en: "What does the title of this text mean? Explain using information from the text.",
+                  he: "מה פירוש כותרת הטקסט? הסבירו בעזרת מידע מהטקסט.",
+                  options: [], answer: txt.titleHe ? "Accept an explanation matching: " + txt.title : txt.title,
+                  answerHe: txt.titleHe || txt.title
+                };
+              } else if (r === 4 && converted.format !== "inference") {
+                converted.format = "open";
+              }
+              result.push(converted);
+            });
+            qs = result;
+          }
+        } else if (!valid || qs.some(function (q, i) { return q.type === "opinion" && i !== qs.length - 1; })) {
+          qs = adaptQuestions(Object.assign({}, txt, { questions: qs }), cfg);
+        }
+      } else if (!valid) {
+        qs = adaptQuestions(txt, {
+          level: cfg.level, qType: "auto", qCount: targetCount
+        });
+      }
+    } else if (!valid) {
+      qs = adaptQuestions(txt, cfg);
+    }
+    txt.questions = qs;
+  }
+
+  function findCompletion(txt, idx) {
+    var paras = txt.paragraphs || [];
+    for (var n = 0; n < paras.length; n++) {
+      var p = paras[(idx + n) % paras.length];
+      var sentence = firstSentence(p.en || "");
+      var words = sentence.match(/\b[A-Za-z]{5,}\b/g) || [];
+      if (words.length) {
+        var word = words[Math.floor(words.length / 2)];
+        return {
+          type: "open", format: "completion",
+          en: "Complete with a word from the text: " + sentence.replace(word, "________"),
+          he: "השלימו במילה מהטקסט: " + sentence.replace(word, "________"),
+          options: [], answer: word, answerHe: word
+        };
+      }
+    }
+    return null;
+  }
+
+  function convertOneGenerated(q, type, all, idx) {
+    if (q.type === type) return Object.assign({}, q);
+    var correct = stripOptionPrefix(q.answer || "");
+    if (type === "open") return Object.assign({}, q, {
+      type: "open", format: "open", options: [], answer: correct,
+      answerHe: stripOptionPrefix(q.answerHe || "")
+    });
+    var opts = [];
+    all.forEach(function (other) {
+      var a = stripOptionPrefix(other.answer || "");
+      if (other !== q && other.type !== "opinion" && a && opts.indexOf(a) < 0 && opts.length < 3 && a !== correct) opts.push(a);
+    });
+    ["The text does not say.", "Nothing happened.", "Nobody was involved."].forEach(function (a) {
+      if (opts.length < 3) opts.push(a);
+    });
+    var at = idx % 4;
+    opts.splice(at, 0, correct);
+    opts = opts.map(function (o, i) { return "ABCD".charAt(i) + ". " + o; });
+    return Object.assign({}, q, {
+      type: "mc", format: "mc", options: opts, answer: opts[at],
+      answerHe: "ABCD".charAt(at) + ". " + stripOptionPrefix(q.answerHe || "")
+    });
+  }
+
   window.RT_HELPERS = {
+    closeRestrictedPopup: function () {
+      var pop = document.getElementById("rtPop");
+      if (!pop || pop.hidden) return;
+      var isPhrase = pop.getAttribute("data-mode") === "phrase";
+      if (!studentTranslationAllowed(isPhrase ? "phrase" : "word")) closePopup();
+    },
     esc: esc,
     IC: IC,
     render: render,
+    openClassRoom: openClassRoom,
+    normalizeGeneratedQuestions: normalizeGeneratedQuestions,
+    isMuted: function () { return state.muted; },
+    setInfo: function (info) { state.infoMsg = info || ""; state.errorMsg = ""; },
     renderTappable: renderTappable,
     countWords: countWords,
     questionTypeLabel: questionTypeLabel,
+    questionLabel: questionLabel,
     optionLetter: optionLetter,
     stripOptionPrefix: stripOptionPrefix,
     isCorrectOption: isCorrectOption,
     levelLabel: function (k) { return (LEVELS[k] && LEVELS[k].he) || k; },
-    grammarLabel: function (k) { return (GRAMMARS[k] && GRAMMARS[k].he) || k; },
+    grammarLabel: grammarLabel,
+    chipButton: chipButton,
+    difficultyShort: difficultyShort,
+    qTypeLabel: qTypeLabel,
+    selectedList: selectedList,
+    getSettings: function () { return Object.assign({}, state.settings); },
+    getTextSettings: function () { return Object.assign({}, state.textSettings || state.settings); },
+    isLoading: function () { return state.loading; },
+    cancelLoading: function () { cancelOngoing(); state.infoMsg = ""; },
+    sourceHtml: function () {
+      return state.chipOpen ? "" : sourceChooserHtml() +
+        (state.view === "host-setup" && state.classSource !== "bank"
+          ? '<div class="rt-panel-foot"><button type="button" class="btn" id="btnClassPreview"' + (state.loading ? " disabled" : "") + ">" + IC.refresh + "<span>הכן טקסט לתצוגה מקדימה</span></button></div>"
+          : "");
+    },
+    roomSettingsHtml: function () {
+      if (state.chipOpen) return '<section class="rt-panel" id="hostNewTextPanel"><div class="rt-panel-head"><h2>הגדרות וטקסט חדש</h2><button type="button" class="btn btn-sm" id="btnCloseRoomSettings">סגירה</button></div>' + fieldHtml.level + fieldHtml.difficulty + '<div class="rt-grid" style="margin-top:12px">' + fieldHtml.length + fieldHtml.paragraphs + "</div>" + fieldHtml.grammar + '<div class="rt-question-count">' + fieldHtml.qCount + '</div>' + fieldHtml.qType + selectedSettingsChips() + sourceChooserHtml() + commonStatusHtml + '<div class="rt-panel-foot"><button type="button" class="btn btn-accent btn-xl" id="btnSendClassText">שלח טקסט חדש לכיתה</button></div></section>';
+      return '<section class="rt-panel rt-room-settings" id="hostNewTextPanel">' +
+        '<div class="rt-panel-head"><h2>הגדרות וטקסט חדש</h2><button type="button" class="btn btn-sm btn-icon" id="btnCloseRoomSettings" aria-label="סגירת הגדרות">' + IC.close + "</button></div>" +
+        '<p class="rt-custom-hint">בחרו הגדרות ושלחו טקסט חדש. התלמידים יישארו באותו חדר, והתשובות יאופסו לסבב חדש.</p>' +
+        fieldPanelWithoutClose() +
+        sourceChooserHtml() + commonStatusHtml +
+        '<div class="rt-panel-foot">' +
+          '<button type="button" class="btn btn-accent btn-xl" id="btnSendClassText"' + (state.loading ? " disabled" : "") + ">שלח טקסט חדש לכיתה</button>" +
+        "</div></section>";
+      function fieldPanelWithoutClose() {
+        return '<div class="rt-grid">' + fieldHtml.level + fieldHtml.difficulty + fieldHtml.length + fieldHtml.paragraphs + "</div>" +
+          fieldHtml.grammar + '<div class="rt-question-count">' + fieldHtml.qCount + '</div>' + fieldHtml.qType +
+          '<div class="rt-auto-note">ברירת מחדל אוטומטית עבור <b>' + esc((LEVELS[state.settings.level] || LEVELS["mod-c"]).he) + "</b>: כ-" +
+          (LEVELS[state.settings.level] || LEVELS["mod-c"]).words + " מילים, " +
+          (LEVELS[state.settings.level] || LEVELS["mod-c"]).paragraphs + " פסקאות, " +
+          esc((LEVELS[state.settings.level] || LEVELS["mod-c"]).qAutoHe) + ".</div>" + selectedSettingsChips();
+      }
+    },
+    clearInteraction: function (resetTranslation) {
+      stopSpeech(); closePopup();
+      try { window.getSelection().removeAllRanges(); } catch (e) {}
+      if (resetTranslation) state.showHebrew = false;
+      state.mcChoice = {}; state.openAns = {}; state.showAnswers = false;
+    },
+    closeChip: function () { state.chipOpen = ""; },
+    closeSettings: function () { state.settingsOpen = false; state.customOpen = false; },
+    openChipName: function () { return state.chipOpen; },
+    getSharedStatus: function () { return commonStatusHtml; },
+    backgroundRender: function () {
+      backgroundRendering = true;
+      try { render(); } finally { backgroundRendering = false; }
+    },
+    syncClassSettings: function (snapshot) {
+      if (snapshot) state.settings = Object.assign({}, state.settings, snapshot);
+      savePrefs();
+      state.bankChoice = "";
+      state.chipDirty = false;
+      state.chipOpen = "";
+      state.textSettings = Object.assign({}, state.settings);
+      if (state.current && state.current.source === "ai" && state.classSource === "bank") state.classSource = "random";
+    },
     getCurrent: function () { return state.current; },
     setCurrentSilent: function (t) { state.current = t; },
     setShowHebrew: function (v) { state.showHebrew = !!v; },

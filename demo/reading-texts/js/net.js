@@ -1,4 +1,4 @@
-/* Reading Texts 1.1.0 - room transport (relay v2 Durable Object).
+/* Reading Texts 1.1.1 - room transport (relay v2 Durable Object).
    WebSocket first; a phone whose WebSocket has not opened after 4 s also tries the HTTPS fallback
    (EventSource ?transport=sse + POST /room/.../send) and the first to open wins.
    Only englishia-relay.amirkhourykh.workers.dev is used. The host (teacher) is authoritative.
