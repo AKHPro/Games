@@ -6,7 +6,7 @@
 */
 (function (global) {
   "use strict";
-  var VERSION = "1.4.12";
+  var VERSION = "1.4.13";
   var FB_SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
   var TITLE = "מורה";
   var PROTECTED_RANK_UIDS = {
@@ -1762,6 +1762,7 @@
         + '<nav id="eng-tr-menu" aria-label="תפריט">'
         + '<div class="eng-tr-menu-head"><h2>תפריט</h2><button type="button" class="eng-tr-close eng-tr-x" aria-label="סגירה" title="סגירה"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'
         + menuBtn("profile", "profile", "הפרופיל שלי")
+        + '<a class="eng-tr-item" data-act="my-reports" href="' + myReportsHref() + '">' + menuIco("profile") + "<span>הדוחות שלי</span></a>"
         + menuBtn("notifs", "bell", "התראות", '<span id="eng-tr-notif-badge" class="eng-br-count-badge" hidden></span>')
         + menuBtn("bugs-list", "bug", "דיווחי תקלות", '<span id="eng-tr-bugs-badge" class="eng-br-count-badge" data-eng-br-badge hidden></span>')
         + menuBtn("bugs", "bug", "דיווח על תקלה")
@@ -2897,6 +2898,14 @@
       var box = boxes[i];
       if (!(box.querySelector('[data-eng="name"]') && box.querySelector('[data-eng="out"]'))) continue;
       if (!box.classList.contains("eng-tr-profile-info")) box.classList.add("eng-tr-profile-info");
+      if (!box.querySelector("[data-eng-my-reports]")) {
+        var link = document.createElement("a");
+        link.className = "eng-tr-item";
+        link.setAttribute("data-eng-my-reports", "1");
+        link.href = myReportsHref();
+        link.textContent = "הדוחות שלי";
+        box.appendChild(link);
+      }
     }
   }
 
@@ -2916,6 +2925,14 @@
     injectProfileJoin();
   }
 
+
+  function myReportsHref() {
+    try {
+      var sel = document.querySelector("script[src*='teacher-role.js']");
+      if (sel && sel.src) return new URL("../games/reading-texts/reports.html", sel.src.replace(/[#?].*$/, "")).href;
+    } catch (e) {}
+    return "games/reading-texts/reports.html";
+  }
 
   function adminBugsUrl(cat, reportId) {
     /* Relative to teacher-role.js (same folder layout as /demo/js/ → /demo/admin/).
