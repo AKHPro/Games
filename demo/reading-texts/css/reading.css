@@ -1,4 +1,4 @@
-/* Reading Texts · טקסטים לקריאה · Demo v1.1.4 */
+/* Reading Texts · טקסטים לקריאה · Demo v1.1.5 */
 :root {
   --bg: #f3f6fb;
   --surface: #ffffff;
@@ -1501,3 +1501,41 @@ html, body {
 .rt-checker-invite-row { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
 .rt-checker-qr { width: 140px; height: 140px; }
 .rt-view-round { font-weight: 800; }
+
+/* ==================== 1.1.5 Checker view on mobile ==================== */
+#checkerBoard .rt-checker-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px; min-height: 64px; padding: 12px; margin: -4px -4px 8px;
+  border-radius: 12px; background: var(--surface-soft); cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: rgba(30, 77, 123, 0.15);
+  box-sizing: border-box;
+}
+#checkerBoard .rt-checker-row:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+#checkerBoard .rt-checker-row .rt-stu-id { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; }
+#checkerBoard .rt-checker-row .rt-stu-name { display: inline-flex; align-items: center; font-size: 19px; min-height: 40px; overflow-wrap: anywhere; }
+#checkerBoard .rt-checker-row .rt-stu-chevron { width: auto; min-width: 22px; font-size: 22px; }
+#checkerBoard .rt-checker-row .rt-stu-status { display: inline-flex; align-items: center; min-height: 40px; padding: 6px 12px; font-size: 15px; }
+.rt-checker-toggle-hint { font-size: 14px; font-weight: 700; color: var(--primary); white-space: nowrap; }
+#checkerBoard .rt-checker-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 0; }
+#checkerBoard .btn, #checkerBoard .rt-qsum-btn { min-height: 44px; touch-action: manipulation; }
+#checkerBoard .rt-grade-btns { display: flex; gap: 8px; margin-top: 8px; }
+#checkerBoard .rt-grade-btns .btn { flex: 1 1 0; font-size: 16px; }
+#checkerBoard .rt-score-edit input { min-height: 44px; font-size: 18px; width: 80px; }
+#checkerBoard .rt-checker-overall, #checkerBoard .rt-checker-bulk { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+#checkerBoard .rt-checker-rounds { margin: 8px 0; }
+#checkerBoard summary { cursor: pointer; min-height: 44px; padding: 10px 0; box-sizing: border-box; font-weight: 800; }
+#checkerBoard .rt-checker-summary, #checkerBoard .rt-checker-previous { margin: 10px 0; }
+#checkerBoard .rt-history-open { min-height: 52px; align-items: center; flex-wrap: wrap; }
+#checkerBoard .rt-history-open.is-current { border-color: var(--primary); }
+#checkerBoard .rt-stu-qhead { flex-wrap: wrap; gap: 4px 10px; }
+#checkerBoard .rt-stu-qhead > *, #checkerBoard .rt-stu-ans { overflow-wrap: anywhere; max-width: 100%; }
+@media (max-width: 600px) {
+  #checkerBoard { padding: 12px; }
+  #checkerBoard .rt-qsum-grid { grid-template-columns: 1fr; }
+  #checkerBoard .rt-checker-bulk .btn { flex: 1 1 40%; }
+}
+#checkerBoard .rt-stu-ans .ltr-line, #checkerBoard .rt-drill-row .ltr-line, #checkerBoard .rt-drill-correct span[dir="ltr"] { display: inline-block; unicode-bidi: isolate; margin-inline-start: 4px; }
+#checkerBoard .rt-checker-row .rt-stu-name { flex-basis: 100%; }
+#checkerBoard .rt-checker-row { position: relative; }
+#checkerBoard .rt-checker-toggle-hint { position: absolute; top: 18px; left: 12px; }
+#checkerBoard .rt-checker-row .rt-stu-name { padding-left: 58px; }

@@ -1,4 +1,4 @@
-/* Reading Texts · Classroom Mode (Host Dashboard + Student Room) · Demo v1.1.4 */
+/* Reading Texts · Classroom Mode (Host Dashboard + Student Room) · Demo v1.1.5 */
 (function (global) {
   "use strict";
 
@@ -1470,6 +1470,12 @@
       '<div class="rt-pills">' + (list || '<span class="rt-pill">אין בודקים כרגע</span>') + "</div></div></div></section>";
   }
 
+  function checkerQuestions(t) {
+    return ((t && t.questions) || []).map(function (q) {
+      return { en: q.en, type: q.type, answer: q.answer, options: q.options || [] };
+    });
+  }
+
   function checkerSnapshot() {
     var rounds = [];
     function packRound(round, text, studentsMap, classScore) {
@@ -1480,6 +1486,7 @@
         var live = R.students[cid];
         var w = studentsMap ? studentsMap[cid] : null;
         if (!w && round === R.round) w = live;
+        if (!w && studentsMap && live && !live.isChecker) w = freshWork(cid, live.name, text);
         if (!w) return;
         if (live && live.isChecker && !studentsMap) return;
         var t = textOfWork(round, w);
@@ -1487,22 +1494,36 @@
           cid: cid,
           name: live ? live.name : w.name,
           status: w.status,
+          answered: w.answered || 0,
+          total: w.total || ((t && t.questions) || []).length,
           attempt: w.attempt || 1,
           score: displayedScore(w),
           mistakes: w.mistakes,
           pendingCount: w.pendingCount || 0,
           textIndex: w.textIndex || 0,
+          title: t ? t.title : "",
           viewRound: live ? studentViewRound(live) : round,
           answers: w.answers || {},
           draftAnswers: w.draftAnswers || {},
           qStates: w.qStates || {},
           aiGrades: w.aiGrades || {},
+          manualGrades: w.manualGrades || {},
+          previousTexts: (w.previousTexts || []).map(function (prev) {
+            return {
+              cid: cid, name: live ? live.name : w.name, textIndex: prev.textIndex || 0,
+              title: prev.text ? prev.text.title : "", status: prev.status,
+              score: prev.score, mistakes: prev.mistakes,
+              answers: prev.answers || {}, qStates: prev.qStates || {},
+              aiGrades: prev.aiGrades || {}, manualGrades: prev.manualGrades || {},
+              questions: checkerQuestions(prev.text)
+            };
+          }),
           questions: ((t && t.questions) || []).map(function (q) {
             return { en: q.en, type: q.type, answer: q.answer, options: q.options || [] };
           })
         });
       });
-      rounds.push({ round: round, title: text ? text.title : "", classScore: classScore == null ? null : classScore, students: students });
+      rounds.push({ round: round, title: text ? text.title : "", classScore: classScore == null ? null : classScore, students: students, questions: checkerQuestions(text) });
     }
     Object.keys(R.archives || {}).sort(function (a, b) { return Number(a) - Number(b); }).forEach(function (k) {
       var a = R.archives[k];
@@ -1512,11 +1533,32 @@
     return { t: "checker-state", code: R.code, latestRound: R.round, ended: !!R.ended, rounds: rounds };
   }
 
+  var checkerSyncTimer = null, checkerLastSent = "", checkerLastConn = null;
+  function hasCheckers() {
+    if (R.role !== "host" || !R.conn) return false;
+    if (Object.keys(R.checkers || {}).length) return true;
+    return R.studentOrder.some(function (cid) { return R.students[cid] && R.students[cid].isChecker; });
+  }
+  function scheduleCheckerSync() {
+    if (!hasCheckers() || checkerSyncTimer) return;
+    checkerSyncTimer = setTimeout(function () {
+      checkerSyncTimer = null;
+      if (!hasCheckers()) return;
+      var serialized = JSON.stringify(checkerSnapshot());
+      if (checkerLastConn === R.conn && serialized === checkerLastSent) return;
+      notifyCheckers();
+    }, 250);
+  }
+
   function notifyCheckers() {
     if (R.role !== "host" || !R.conn) return;
     var snap = null;
     function sendTo(cid) {
-      if (!snap) snap = checkerSnapshot();
+      if (!snap) {
+        snap = checkerSnapshot();
+        checkerLastSent = JSON.stringify(snap);
+        checkerLastConn = R.conn;
+      }
       R.conn.send(cid, snap);
     }
     Object.keys(R.checkers || {}).forEach(sendTo);
@@ -1547,7 +1589,18 @@
     if (!isCheckerSender(cid)) return;
     var action = m.action;
     var round = Number(m.round) || R.round;
-    if (action === "grade") gradeWork(m.student, round, Number(m.qi), m.value);
+    if (action === "grade") {
+      var currentWork = workFor(m.student, round);
+      if (currentWork && m.textIndex !== undefined && Number(m.textIndex) !== Number(currentWork.textIndex || 0)) {
+        var prevRecord = (currentWork.previousTexts || []).filter(function (prev) { return Number(prev.textIndex || 0) === Number(m.textIndex); })[0];
+        if (prevRecord && prevRecord.status === "submitted" && validVerdict(m.value)) {
+          prevRecord.manualGrades = prevRecord.manualGrades || {};
+          prevRecord.manualGrades[Number(m.qi)] = m.value;
+          computeStudentScore(prevRecord, prevRecord.text);
+          H().render();
+        }
+      } else gradeWork(m.student, round, Number(m.qi), m.value);
+    }
     else if (action === "fix") sendRoundFix(m.student, round);
     else if (action === "retry") sendRoundRetry(m.student, round);
     else if (action === "fix-all") R.studentOrder.forEach(function (id) { if (!(R.students[id] && R.students[id].isChecker)) sendRoundFix(id, round); });
@@ -1556,6 +1609,103 @@
     else if (action === "score") setTeacherScore(m.student, round, m.value);
     else if (action === "class-score") setClassScore(round, m.value);
     notifyCheckers();
+  }
+
+  function checkerLabel(st) {
+    return st === "good" ? "נכון" : st === "bad" ? "שגוי" : st === "partial" ? "חלקי" : st === "pending" ? "ממתין לבדיקה" : "";
+  }
+
+  function checkerIsOpen(s, round) {
+    var store = R.checkerOpen || {};
+    var key = round + ":" + s.cid;
+    if (Object.prototype.hasOwnProperty.call(store, key)) return !!store[key];
+    return s.status === "submitted" || !!(s.previousTexts && s.previousTexts.length);
+  }
+
+  function checkerGradeButtons(s, qi, round, textIndex, st) {
+    var esc = H().esc;
+    return '<div class="rt-grade-btns">' + ["good", "partial", "bad"].map(function (v) {
+      return '<button type="button" class="btn btn-sm ' + (st === v ? "is-picked-" + v : "") + '" aria-pressed="' + (st === v) + '" data-checker-grade="' + esc(s.cid) + '" data-checker-q="' + qi + '" data-checker-val="' + v + '" data-checker-text="' + (textIndex || 0) + '" data-checker-round-id="' + round + '">' + checkerLabel(v) + "</button>";
+    }).join("") + "</div>";
+  }
+
+  function checkerCorrect(q) {
+    if (q.type === "mc") {
+      for (var i = 0; i < (q.options || []).length; i++) {
+        if (H().isCorrectOption(q.options[i], q.answer, i)) return answerText(q, i);
+      }
+    }
+    return q.answer || "";
+  }
+
+  function checkerSummaryHtml(round) {
+    var esc = H().esc;
+    var groups = {};
+    (round.students || []).forEach(function (s) {
+      var records = (s.previousTexts || []).map(function (p) {
+        return { student: s, rec: p, previous: true };
+      });
+      records.push({ student: s, rec: s, previous: false });
+      records.forEach(function (item) {
+        var ti = item.rec.textIndex || 0;
+        if (!groups[ti]) groups[ti] = { index: ti, questions: item.rec.questions || [], title: item.rec.title || (ti === 0 ? round.title : ""), items: [] };
+        if (item.rec.status === "submitted") groups[ti].items.push(item);
+      });
+    });
+    if (!Object.keys(groups).length) groups[0] = { index: 0, questions: round.questions || [], title: round.title, items: [] };
+    var keys = Object.keys(groups).sort(function (a, b) { return Number(a) - Number(b); });
+
+    function matches(st, kind) {
+      if (kind === "good") return st === "good";
+      if (kind === "bad") return st === "bad" || st === "partial";
+      return st !== "good" && st !== "bad" && st !== "partial";
+    }
+    function stateOf(rec, qi) {
+      return rec.qStates && rec.qStates[qi] && rec.qStates[qi].status ? rec.qStates[qi].status : "pending";
+    }
+
+    var html = keys.map(function (k) {
+      var group = groups[k], ti = group.index;
+      var grid = group.questions.map(function (q, qi) {
+        function button(kind, cls, label) {
+          var n = group.items.filter(function (it) { return matches(stateOf(it.rec, qi), kind); }).length;
+          var key = round.round + ":" + ti + ":" + qi + ":" + kind;
+          var selected = R.checkerDrill === key;
+          if (kind === "pending" && !n && !selected) return "";
+          return '<button type="button" class="rt-qsum-btn ' + cls + (selected ? " is-selected" : "") + '" data-checker-drill="' + key + '" aria-expanded="' + selected + '">' + label + n + "</button>";
+        }
+        return '<div class="rt-qsum-card"><b>שאלה ' + (qi + 1) + " (" + (q.type === "mc" ? "אמריקאית" : q.type === "opinion" ? "דעה" : "פתוחה") + ")</b>" +
+          '<div class="rt-qsum-nums">' + button("good", "rt-c-good", "נכון: ") + button("bad", "rt-c-bad", "שגוי: ") + button("pending", "rt-c-wait", "לבדיקה: ") +
+          "</div></div>";
+      }).join("");
+      var drill = "";
+      if (R.checkerDrill) {
+        var parts = R.checkerDrill.split(":");
+        var qi2 = Number(parts[2]), kind2 = parts[3];
+        if (Number(parts[0]) === round.round && Number(parts[1]) === ti && group.questions[qi2]) {
+          var q = group.questions[qi2];
+          var rows = group.items.filter(function (it) { return matches(stateOf(it.rec, qi2), kind2); });
+          var heading = kind2 === "bad" ? "תשובות שגויות או חלקיות" : kind2 === "good" ? "תשובות נכונות" : "תשובות הממתינות לבדיקה";
+          drill = '<div class="rt-drill" id="rtCheckerDrill">' +
+            '<div class="rt-panel-head"><h3>שאלה ' + (qi2 + 1) + " · " + heading + " (" + rows.length + ")</h3>" +
+            '<button type="button" class="btn btn-sm" id="btnCheckerCloseDrill">סגירה</button></div>' +
+            '<p lang="en" dir="ltr"><b>' + esc(q.en || "") + "</b></p>" +
+            '<div class="rt-drill-correct"><b>' + (q.type === "opinion" ? "דוגמה:" : "תשובה נכונה:") + '</b> <span lang="en" dir="ltr">' + esc(checkerCorrect(q)) + "</span></div>" +
+            (rows.length ? rows.map(function (it) {
+              var st = stateOf(it.rec, qi2);
+              return '<div class="rt-drill-row is-' + esc(st) + '"><b>' + esc(it.student.name) + "</b>" +
+                (st === "partial" ? ' <span class="rt-pill">חלקי</span>' : "") +
+                '<div><b>תשובת התלמיד:</b> <span class="ltr-line" dir="ltr">' + answerDisplay(Object.assign({}, it.rec, { cid: it.student.cid }), q, it.rec.answers ? it.rec.answers[qi2] : undefined, qi2) + "</span></div>" +
+                aiGradeHtml(it.rec, qi2) +
+                (q.type !== "mc" ? checkerGradeButtons(it.student, qi2, round.round, ti, st) : "") + "</div>";
+            }).join("") : "<p>אין תשובות בקטגוריה הזו.</p>") + "</div>";
+        }
+      }
+      return (keys.length > 1 || ti > 0 ? '<h3>טקסט ' + (ti + 1) + ' · <span dir="ltr">' + esc(group.title || "") + "</span></h3>" : "") +
+        '<div class="rt-qsum-grid">' + grid + "</div>" + drill;
+    }).join("");
+    return '<details class="rt-checker-summary" id="checkerSummary"' + (R.checkerSummaryOpen !== false ? " open" : "") + ">" +
+      "<summary>סיכום כיתתי לפי שאלה</summary>" + html + "</details>";
   }
 
   function renderCheckerRoom() {
@@ -1568,49 +1718,109 @@
     var selected = R.checkerRound || data.latestRound;
     var round = (data.rounds || []).filter(function (r) { return r.round === selected; })[0] || (data.rounds || [])[(data.rounds || []).length - 1];
     if (!round) return '<section class="rt-center-card"><h1>בודק תשובות</h1><p>אין עדיין סבבים.</p></section>';
-    var tabs = (data.rounds || []).map(function (r) {
-      return '<button type="button" class="btn btn-sm' + (r.round === round.round ? " btn-primary" : "") + '" data-checker-round="' + r.round + '">סבב ' + r.round + "</button>";
-    }).join("");
-    var cards = (round.students || []).map(function (s) {
-      var qs = s.questions || [];
-      var answers = Object.assign({}, s.answers || {}, s.status === "submitted" ? {} : (s.draftAnswers || {}));
-      var rows = qs.map(function (q, qi) {
-        var st = (s.qStates && s.qStates[qi] && s.qStates[qi].status) || (s.status === "submitted" ? "pending" : "");
-        var label = st === "good" ? "נכון" : st === "bad" ? "שגוי" : st === "partial" ? "חלקי" : st === "pending" ? "ממתין לבדיקה" : "";
+
+    var previous = (data.rounds || []).filter(function (r) { return r.round !== data.latestRound; }).reverse();
+    var roundsHtml = '<div class="rt-pills rt-checker-rounds"><button type="button" class="btn btn-sm' + (round.round === data.latestRound ? " btn-primary" : "") + '" data-checker-round="' + data.latestRound + '">סבב נוכחי · ' + data.latestRound + "</button></div>";
+    if (previous.length) {
+      roundsHtml += '<details class="rt-checker-previous" id="checkerPreviousRounds"' + (R.checkerPreviousOpen ? " open" : "") + "><summary>סבבים קודמים (" + previous.length + ")</summary>" +
+        previous.map(function (r) {
+          return '<button type="button" class="rt-history-round rt-history-open' + (r.round === round.round ? " is-current" : "") + '" data-checker-round="' + r.round + '"' + (r.round === round.round ? ' aria-current="true"' : "") + '><b>סבב ' + r.round + ' · <span dir="ltr">' + esc(r.title || "") + "</span></b><span>פתיחת הסבב לבדיקה</span></button>";
+        }).join("") + "</details>";
+    }
+
+    function questionRows(s, rec, draft) {
+      var qs = rec.questions || [];
+      var ti = rec.textIndex || 0;
+      var answers = Object.assign({}, rec.answers || {}, draft ? (rec.draftAnswers || {}) : {});
+      return qs.map(function (q, qi) {
+        var st = !draft ? ((rec.qStates && rec.qStates[qi] && rec.qStates[qi].status) || "pending") : "";
+        var label = checkerLabel(st);
         var ans = answers[qi];
-        var shown = q.type === "mc" ? (typeof ans === "number" && q.options && q.options[ans] ? q.options[ans] : "(לא נענתה)") : (typeof ans === "string" && ans.trim() ? ans : "(ללא תשובה)");
-        var btns = s.status === "submitted" && q.type !== "mc"
-          ? '<div class="rt-grade-btns">' + ["good", "partial", "bad"].map(function (v) {
-              var lab = v === "good" ? "נכון" : v === "partial" ? "חלקי" : "שגוי";
-              return '<button type="button" class="btn btn-sm ' + (st === v ? "is-picked-" + v : "") + '" data-checker-grade="' + esc(s.cid) + '" data-checker-q="' + qi + '" data-checker-val="' + v + '" data-checker-round-id="' + round.round + '">' + lab + "</button>";
-            }).join("") + "</div>"
-          : "";
-        var ai = s.aiGrades && s.aiGrades[qi];
-        return '<div class="rt-stu-qrow"><div class="rt-stu-qhead"><span>שאלה ' + (qi + 1) + (label ? " · " + label : "") + '</span><span dir="ltr">' + esc(q.en || "") + "</span></div>" +
-          '<div><b>תשובת התלמיד:</b> <span dir="ltr">' + esc(shown) + "</span></div>" +
-          (ai ? '<div class="rt-ai-grade"><b class="rt-ai-label" dir="ltr">AI</b> ' + esc(ai.reason || "") + "</div>" : "") +
-          btns + "</div>";
+        var empty = q.type === "mc" ? typeof ans !== "number" : !(typeof ans === "string" && !!ans.trim());
+        var shown = answerDisplay(Object.assign({}, rec, { cid: s.cid }), q, ans, qi);
+        return '<div class="rt-stu-qrow' + (st ? " is-" + esc(st) : "") + (draft ? " rt-draft-qrow" : "") + '"><div class="rt-stu-qhead"><span>שאלה ' + (qi + 1) + (label ? " · " + label : "") + '</span><span dir="ltr">' + esc(q.en || "") + "</span></div>" +
+          '<div class="rt-stu-ans"><div><b>תשובת התלמיד:</b> ' +
+          (draft && empty ? '<span class="rt-draft-empty">עדיין אין תשובה</span>' : '<span class="ltr-line" dir="ltr">' + shown + "</span>") + "</div>" +
+          (!draft && (st !== "good" || q.type !== "mc") ? '<div style="color:var(--good);margin-top:3px"><b>תשובה נכונה / דוגמה:</b> <span class="ltr-line" dir="ltr">' + esc(checkerCorrect(q)) + "</span></div>" : "") +
+          "</div>" +
+          (!draft ? aiGradeHtml(rec, qi) : "") +
+          (!draft && q.type !== "mc" ? checkerGradeButtons(s, qi, round.round, ti, st) : "") +
+          "</div>";
       }).join("");
-      return '<article class="rt-stu-card"><div class="rt-stu-top"><div class="rt-stu-id"><b>' + esc(s.name) + "</b>" +
-        '<span class="rt-pill">' + esc(statusBadgeHe(s)) + "</span>" +
+    }
+
+    var cards = (round.students || []).map(function (s) {
+      var open = checkerIsOpen(s, round.round);
+      var key = round.round + ":" + s.cid;
+      var idx = (round.students || []).indexOf(s);
+      var detailId = "checkerDetail" + idx;
+      var detail = "";
+      if (open) {
+        if (s.status === "submitted") {
+          detail = '<div class="rt-stu-detail" id="' + detailId + '">' + questionRows(s, s, false) + "</div>";
+        } else {
+          var answers = Object.assign({}, s.answers || {}, s.draftAnswers || {});
+          var qs = s.questions || [];
+          var count = qs.filter(function (q, i) {
+            var a = answers[i];
+            return q.type === "mc" ? typeof a === "number" : typeof a === "string" && !!a.trim();
+          }).length;
+          detail = '<div class="rt-stu-detail rt-draft-detail" id="' + detailId + '"><p class="rt-draft-heading"><b>תשובות עד כה — עדיין לא הוגשו</b> <span dir="ltr">' + count + "/" + qs.length + "</span></p>" +
+            questionRows(s, s, true) + "</div>";
+        }
+        (s.previousTexts || []).forEach(function (p) {
+          var pk = key + ":text:" + (p.textIndex || 0);
+          detail += '<details class="rt-prev-text" data-checker-prev="' + esc(pk) + '"' + (R.checkerPrevOpen && R.checkerPrevOpen[pk] ? " open" : "") + ">" +
+            "<summary>טקסט " + ((p.textIndex || 0) + 1) + ' · <span dir="ltr">' + esc(p.title || "") + "</span> · ציון: " +
+            (typeof p.score === "number" ? p.score + "%" : "—") + "</summary>" +
+            '<div class="rt-stu-detail">' + questionRows(s, p, false) + "</div></details>";
+        });
+      }
+      var hasWrong = (s.questions || []).some(function (q, qi) {
+        var st = s.qStates && s.qStates[qi] && s.qStates[qi].status;
+        return st === "bad" || st === "partial";
+      });
+      var scoreCls = "rt-score-pill";
+      if (typeof s.score === "number") {
+        if (s.score < 55) scoreCls += " is-low";
+        else if (s.score < 80) scoreCls += " is-mid";
+      }
+      return '<article class="rt-stu-card" data-checker-card="' + esc(s.cid) + '">' +
+        '<div class="rt-stu-top is-expandable rt-checker-row" data-checker-row="' + esc(key) + '" role="button" tabindex="0" aria-expanded="' + open + '"' + (open ? ' aria-controls="' + detailId + '"' : "") + ">" +
+        '<div class="rt-stu-id"><b class="rt-stu-name">' +
+        '<span class="rt-stu-chevron" aria-hidden="true">' + (open ? "▾" : "◂") + "</span>" + esc(s.name) + "</b>" +
+        '<span class="rt-pill rt-stu-status" data-checker-status="' + esc(s.cid) + '">' + esc(statusBadgeHe(s)) + "</span>" +
         '<span class="rt-pill">סבב ' + (s.viewRound || round.round) + "</span>" +
-        (typeof s.score === "number" ? '<span class="rt-score-pill">ציון: ' + s.score + "%</span>" : "") +
-        '</div><div class="rt-stu-acts">' +
-        '<label class="rt-score-edit">ציון <input type="number" min="0" max="100" data-checker-score="' + esc(s.cid) + '" data-checker-round-id="' + round.round + '" value="' + (typeof s.score === "number" ? s.score : "") + '"></label>' +
-        (s.status === "submitted" ? '<button type="button" class="btn btn-sm btn-accent" data-checker-fix="' + esc(s.cid) + '" data-checker-round-id="' + round.round + '">תקן טעויות</button>' : "") +
-        '<button type="button" class="btn btn-sm" data-checker-retry="' + esc(s.cid) + '" data-checker-round-id="' + round.round + '">נסה שוב</button>' +
-        "</div></div>" + rows + "</article>";
+        (s.textIndex > 0 ? '<span class="rt-pill">טקסט ' + (s.textIndex + 1) + "</span>" : "") +
+        '<span class="rt-pill">ניסיון ' + (s.attempt || 1) + "</span>" +
+        (typeof s.score === "number" ? '<span class="' + scoreCls + '">ציון: ' + s.score + "%" + (typeof s.mistakes === "number" ? " · טעויות: " + s.mistakes : "") + "</span>" : "") +
+        (s.status === "submitted" && s.pendingCount > 0 ? '<span class="rt-pill rt-pill-ai">' + s.pendingCount + " לבדיקה</span>" : "") +
+        '</div><span class="rt-checker-toggle-hint">' + (open ? "לסגירה" : "לפרטים") + "</span></div>" +
+        '<div class="rt-stu-acts rt-checker-acts">' +
+        '<label class="rt-score-edit">ציון <input type="number" min="0" max="100" inputmode="numeric" data-checker-score="' + esc(s.cid) + '" data-checker-round-id="' + round.round + '" value="' + (typeof s.score === "number" ? s.score : "") + '"></label>' +
+        (s.status === "submitted" && hasWrong && !data.ended ? '<button type="button" class="btn btn-sm btn-accent" data-checker-fix="' + esc(s.cid) + '" data-checker-round-id="' + round.round + '">תקן טעויות</button>' : "") +
+        (!data.ended ? '<button type="button" class="btn btn-sm" data-checker-retry="' + esc(s.cid) + '" data-checker-round-id="' + round.round + '">נסה שוב</button>' : "") +
+        "</div>" + detail + "</article>";
     }).join("");
+
+    var scores = (round.students || []).filter(function (s) { return s.status === "submitted" && typeof s.score === "number"; }).map(function (s) { return s.score; });
+    var avg = scores.length ? Math.round(scores.reduce(function (a, b) { return a + b; }, 0) / scores.length) : null;
+    var submitted = (round.students || []).filter(function (s) { return s.status === "submitted"; }).length;
     return '<section class="rt-panel" id="checkerBoard"><div class="rt-panel-head"><h1>בודק תשובות</h1></div>' +
-      '<div class="rt-pills">' + tabs + "</div>" +
+      (data.ended ? "<p><b>המפגש הסתיים</b></p>" : "") +
+      roundsHtml +
       '<h2>סבב ' + round.round + ' · <span dir="ltr">' + esc(round.title || "") + "</span></h2>" +
-      '<div class="rt-bar-btns">' +
+      '<div class="rt-pills"><span class="rt-pill">תלמידים: ' + (round.students || []).length + '</span><span class="rt-pill">הגישו: ' + submitted + "</span></div>" +
+      '<div class="rt-bar-btns rt-checker-bulk">' +
       '<button type="button" class="btn btn-sm btn-soft" data-checker-ai="1">בדוק עכשיו ב-AI</button>' +
-      '<button type="button" class="btn btn-sm btn-accent" data-checker-fix-all="' + round.round + '">תקנו טעויות לכולם</button>' +
-      '<button type="button" class="btn btn-sm" data-checker-retry-all="' + round.round + '">נסו שוב לכולם</button>' +
+      (!data.ended ? '<button type="button" class="btn btn-sm btn-accent" data-checker-fix-all="' + round.round + '">תקנו טעויות לכולם</button>' : "") +
+      (!data.ended ? '<button type="button" class="btn btn-sm" data-checker-retry-all="' + round.round + '">נסו שוב לכולם</button>' : "") +
       "</div>" +
-      '<label class="rt-score-edit">ציון כללי <input type="number" min="0" max="100" data-checker-class="' + round.round + '" value="' + (round.classScore == null ? "" : round.classScore) + '"></label>' +
-      '<div class="rt-stu-list">' + (cards || "<p>אין תלמידים.</p>") + "</div></section>";
+      '<div class="rt-checker-overall"><label class="rt-score-edit">ציון כללי <input type="number" min="0" max="100" inputmode="numeric" data-checker-class="' + round.round + '" value="' + (round.classScore == null ? (avg == null ? "" : avg) : round.classScore) + '"></label>' +
+      (avg != null ? "<span>ממוצע מחושב: " + avg + "</span>" : "") + "</div>" +
+      checkerSummaryHtml(round) +
+      '<h2>לוח תלמידים חי (' + (round.students || []).length + ")</h2>" +
+      '<div class="rt-stu-list" id="checkerStudents">' + (cards || "<p>אין תלמידים.</p>") + "</div></section>";
   }
 
   function sendCheckerCmd(action, extra) {
@@ -2204,10 +2414,42 @@
     R.conn = global.RTNet.join(R.code, R.cid, function onMsg(m) {
       if (!m) return;
       if (m.t === "checker-state") {
+        R.checkerOpen = R.checkerOpen || {};
+        var oldData = R.checkerData;
+        if (oldData) {
+          var oldStatus = {};
+          (oldData.rounds || []).forEach(function (r) {
+            (r.students || []).forEach(function (s) { oldStatus[r.round + ":" + s.cid] = s.status + ":" + (s.textIndex || 0); });
+          });
+          (m.rounds || []).forEach(function (r) {
+            (r.students || []).forEach(function (s) {
+              var k = r.round + ":" + s.cid;
+              var now = s.status + ":" + (s.textIndex || 0);
+              if (oldStatus[k] !== undefined && oldStatus[k] !== now && s.status === "submitted") delete R.checkerOpen[k];
+            });
+          });
+        }
+        var active = document.activeElement;
+        var restore = null;
+        if (active && active.closest && active.closest("#checkerBoard")) {
+          ["data-checker-score", "data-checker-class", "data-checker-row"].forEach(function (attr) {
+            if (active.hasAttribute(attr)) restore = { attr: attr, value: active.getAttribute(attr), round: active.getAttribute("data-checker-round-id"), input: active.tagName === "INPUT" ? active.value : null };
+          });
+        }
+        var y = window.scrollY;
         R.checkerData = m;
         R.checkerMode = true;
         R.checkerRevoked = false;
         H().setView("checker");
+        if (restore) {
+          document.querySelectorAll("#checkerBoard [" + restore.attr + "]").forEach(function (el) {
+            if (el.getAttribute(restore.attr) === restore.value && el.getAttribute("data-checker-round-id") === restore.round) {
+              if (restore.input !== null) el.value = restore.input;
+              el.focus({ preventScroll: true });
+            }
+          });
+        }
+        if (oldData) window.scrollTo(0, y);
         return;
       }
       if (m.t === "checker-role") {
@@ -3152,11 +3394,63 @@
       b.onclick = function () { setChecker(b.getAttribute("data-revoke-checker"), false); };
     });
     document.querySelectorAll("[data-checker-round]").forEach(function (b) {
-      b.onclick = function () { R.checkerRound = Number(b.getAttribute("data-checker-round")); H().render(); };
+      b.onclick = function () {
+        R.checkerRound = Number(b.getAttribute("data-checker-round"));
+        R.checkerDrill = null;
+        H().render();
+      };
+    });
+    document.querySelectorAll("[data-checker-row]").forEach(function (row) {
+      function toggleCheckerStudent() {
+        var key = row.getAttribute("data-checker-row");
+        var open = row.getAttribute("aria-expanded") === "true";
+        R.checkerOpen = R.checkerOpen || {};
+        R.checkerOpen[key] = !open;
+        H().render();
+      }
+      row.onclick = function (e) {
+        if (e.target.closest && e.target.closest("button,input,select,textarea,a,label")) return;
+        var selection = window.getSelection && window.getSelection();
+        if (selection && String(selection).trim() && selection.containsNode && row.contains(selection.anchorNode)) return;
+        toggleCheckerStudent();
+      };
+      row.onkeydown = function (e) {
+        if (e.target !== row) return;
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleCheckerStudent(); }
+      };
+    });
+    document.querySelectorAll("[data-checker-drill]").forEach(function (b) {
+      b.onclick = function () {
+        var key = b.getAttribute("data-checker-drill");
+        R.checkerDrill = R.checkerDrill === key ? null : key;
+        H().render();
+        var drill = document.getElementById("rtCheckerDrill");
+        if (drill) drill.scrollIntoView({ block: "nearest" });
+      };
+    });
+    if (document.getElementById("btnCheckerCloseDrill")) document.getElementById("btnCheckerCloseDrill").onclick = function () {
+      R.checkerDrill = null;
+      H().render();
+    };
+    [
+      ["checkerSummary", "checkerSummaryOpen"],
+      ["checkerPreviousRounds", "checkerPreviousOpen"]
+    ].forEach(function (pair) {
+      var d = document.getElementById(pair[0]);
+      if (d) d.addEventListener("toggle", function () {
+        if (d.isConnected) R[pair[1]] = d.open;
+      });
+    });
+    document.querySelectorAll("[data-checker-prev]").forEach(function (d) {
+      d.addEventListener("toggle", function () {
+        if (!d.isConnected) return;
+        R.checkerPrevOpen = R.checkerPrevOpen || {};
+        R.checkerPrevOpen[d.getAttribute("data-checker-prev")] = d.open;
+      });
     });
     document.querySelectorAll("[data-checker-grade]").forEach(function (b) {
       b.onclick = function () {
-        sendCheckerCmd("grade", { student: b.getAttribute("data-checker-grade"), qi: Number(b.getAttribute("data-checker-q")), value: b.getAttribute("data-checker-val"), round: Number(b.getAttribute("data-checker-round-id")) });
+        sendCheckerCmd("grade", { student: b.getAttribute("data-checker-grade"), qi: Number(b.getAttribute("data-checker-q")), value: b.getAttribute("data-checker-val"), round: Number(b.getAttribute("data-checker-round-id")), textIndex: Number(b.getAttribute("data-checker-text") || 0) });
       };
     });
     document.querySelectorAll("[data-checker-fix]").forEach(function (b) {
@@ -3670,6 +3964,7 @@
     renderJoinScreen: renderJoinScreen,
     renderStudentRoom: renderStudentRoom,
     renderCheckerRoom: renderCheckerRoom,
+    scheduleCheckerSync: scheduleCheckerSync,
     wireRoomEvents: wireRoomEvents,
     pushNewText: pushNewText,
     renderProjectionBar: renderProjectionBar,

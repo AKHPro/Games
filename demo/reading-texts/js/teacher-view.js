@@ -1,4 +1,4 @@
-/* Reading Texts · מורה · חלון תוצאות נפרד · Demo v1.1.4 */
+/* Reading Texts · מורה · חלון תוצאות נפרד · Demo v1.1.5 */
 (function (global) {
   "use strict";
   var CHANNEL = "englishia-reading-texts-teacher-v1";

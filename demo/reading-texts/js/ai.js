@@ -1,4 +1,4 @@
-/* Reading Texts · Live AI Generator & Word Lookup (Pollinations + MyMemory fallback) · v1.1.4 */
+/* Reading Texts · Live AI Generator & Word Lookup (Pollinations + MyMemory fallback) · v1.1.5 */
 (function (global) {
   "use strict";
 

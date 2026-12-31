@@ -1,8 +1,8 @@
-/* Reading Texts · טקסטים לקריאה · Main App · Demo v1.1.4 */
+/* Reading Texts · טקסטים לקריאה · Main App · Demo v1.1.5 */
 (function () {
   "use strict";
 
-  var VERSION = "1.1.4";
+  var VERSION = "1.1.5";
   var LS_MUTED = "englishia_rt_muted";
   var LS_SCALE = "englishia_rt_scale";
   var LS_SETTINGS = "englishia_rt_settings_v1";
@@ -1374,6 +1374,7 @@
     var wasTeacher = teacherShadow;
     renderView();
     if (!wasTeacher && window.RTTeacher) window.RTTeacher.changed();
+    if (!wasTeacher && window.RTRoom && window.RTRoom.scheduleCheckerSync) window.RTRoom.scheduleCheckerSync();
   }
 
   function withTeacherDashboard(fn) {
