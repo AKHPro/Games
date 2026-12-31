@@ -273,14 +273,15 @@
   }
 
   function toCsv(report) {
-    var rows = [["תאריך", "קוד חדר", "שם כיתה", "סבב", "טקסט", "תלמיד", "שאלה", "סוג", "תשובה", "הערכה", "מקור ההערכה", "ציון", "ציון מורה"]];
+    var rows = [["תאריך", "קוד חדר", "שם כיתה", "סבב", "טקסט", "תלמיד", "שאלה", "סוג", "תשובה", "הערכה", "מקור ההערכה", "ציון", "ציון מורה", "שיבוץ"]];
     (report.rounds || []).forEach(function (round) {
       (round.students || []).forEach(function (s) {
         (s.answers || []).forEach(function (a) {
           rows.push([
             report.savedAt, report.room, report.className || "", round.round, round.title || "",
             s.name, a.n, a.type, a.answer, verdictLabel(a.verdict), a.source || "",
-            s.score == null ? "" : s.score, s.teacherScore == null ? "" : s.teacherScore
+            s.score == null ? "" : s.score, s.teacherScore == null ? "" : s.teacherScore,
+            s.assignmentCancelled ? "שיבוץ בוטל" : ""
           ]);
         });
         (s.extras || []).forEach(function (ex) {
@@ -288,7 +289,8 @@
             rows.push([
               report.savedAt, report.room, report.className || "", round.round, ex.title || "",
               s.name, a.n, a.type, a.answer, verdictLabel(a.verdict), a.source || "",
-              ex.score == null ? "" : ex.score, ""
+              ex.score == null ? "" : ex.score, "",
+            s.assignmentCancelled ? "שיבוץ בוטל" : ""
             ]);
           });
         });

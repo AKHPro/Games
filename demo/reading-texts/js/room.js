@@ -1167,6 +1167,7 @@
     round = Number(round);
     var meta = R.roundMeta[round];
     if (!meta) return round === 1;
+    if (meta.cancelled && meta.cancelled[cid]) return false;
     if (meta.all) return true;
     return !!(meta.cids && meta.cids[cid]);
   }
@@ -1382,6 +1383,217 @@
       "</div></div>";
   }
 
+
+  function isCancelledAssignment(cid, round) {
+    var meta = R.roundMeta && R.roundMeta[Number(round)];
+    return !!(meta && meta.cancelled && meta.cancelled[cid]);
+  }
+
+  function canEditAssignments() {
+    return R.role === "host" && !R.checkerMode;
+  }
+
+  function changeAssignment(cid, round, assign) {
+    round = Number(round);
+    if (!canEditAssignments()) return "רק המורה יכול לשנות שיבוץ.";
+    if (R.ended) return "המפגש הסתיים, ולא ניתן לשנות שיבוץ.";
+    var stu = R.students[cid];
+    if (!stu || stu.isChecker) return "התלמיד לא נמצא.";
+    if (round !== R.round && !R.archives[round]) return "הסבב לא נמצא.";
+    ensureRoundMeta();
+    var currently = isAssignedRound(cid, round);
+    if (!!assign === !!currently) return "";
+    if (!assign && assignedRounds(cid).length <= 1) {
+      return "אי אפשר לבטל את השיבוץ של " + stu.name + ": זה הסבב היחיד שמשובץ לתלמיד.";
+    }
+    var before = studentViewRound(stu);
+    var meta = R.roundMeta[round] || (R.roundMeta[round] = { all: round === 1, cids: {} });
+    meta.cids = meta.cids || {};
+    meta.cancelled = meta.cancelled || {};
+    workFor(cid, round);
+    if (assign) {
+      delete meta.cancelled[cid];
+      meta.cids[cid] = true;
+      if (stu.finalDraftTokens) delete stu.finalDraftTokens[round];
+      stu.viewRound = before;
+      noteWritingHelp(stu, workFor(cid, round));
+      if (R.conn) R.conn.send(cid, {
+        t: "round-notice", round: round, latestRound: R.round,
+        allowRoundSwitch: R.allowRoundSwitch !== false,
+        rounds: roundsCatalog(cid), viewRound: before
+      });
+    } else {
+      delete meta.cids[cid];
+      meta.cancelled[cid] = true;
+      var remaining = assignedRounds(cid);
+      stu.finalDraftTokens = stu.finalDraftTokens || {};
+      stu.cancelSeq = (stu.cancelSeq || 0) + 1;
+      var token = round + "-" + Date.now() + "-" + stu.cancelSeq;
+      stu.finalDraftTokens[round] = token;
+      if (before === round) {
+        var target = remaining[remaining.length - 1];
+        stu.viewRound = target;
+        noteWritingHelp(stu, workFor(cid, target));
+        stu.pendingCancelNotice = true;
+        var msg = roundStateMessage(stu, target, "assignment-cancelled");
+        msg.cancelledRound = round;
+        msg.draftToken = token;
+        if (R.conn) R.conn.send(cid, msg);
+      } else {
+        stu.viewRound = before;
+        if (R.conn) R.conn.send(cid, {
+          t: "rounds", latestRound: R.round,
+          allowRoundSwitch: R.allowRoundSwitch !== false,
+          rounds: roundsCatalog(cid), viewRound: before
+        });
+      }
+    }
+    noteReportEvent(assign ? "assignment-added" : "assignment-cancelled", cid, round);
+    notifyCheckers();
+    return "";
+  }
+
+  function editAssignmentButton(round) {
+    if (!canEditAssignments() || !H().isTeacherShadow()) return "";
+    return '<button type="button" class="btn btn-sm btn-accent" data-edit-assignment="' + round + '"' + (R.ended ? " disabled" : "") + ">ערוך שיבוץ</button>";
+  }
+
+  function assignmentsPanelHtml() {
+    if (!canEditAssignments() || !H().isTeacherShadow()) return "";
+    var esc = H().esc;
+    var rounds = roundsCatalog(null);
+    return '<section class="rt-panel" id="rtAssignments"><div class="rt-panel-head"><h2>שיבוץ סבבים</h2></div>' +
+      '<div class="rt-assignment-list">' + rounds.map(function (r) {
+        var count = R.studentOrder.filter(function (cid) {
+          var s = R.students[cid];
+          return s && !s.isChecker && isAssignedRound(cid, r.round);
+        }).length;
+        return '<div class="rt-assignment-row" data-assignment-round="' + r.round + '"><b>סבב ' + r.round + '</b><span class="rt-assignment-title" dir="ltr">' + esc(r.title || "") + '</span><span class="rt-pill">תלמידים: ' + count + "</span>" +
+          editAssignmentButton(r.round) + "</div>";
+      }).join("") + "</div></section>";
+  }
+
+  function assignmentDialogHtml() {
+    var d = R.assignmentDialog;
+    if (!d || !canEditAssignments() || !H().isTeacherShadow()) return "";
+    var esc = H().esc;
+    var text = roundTextAt(d.round, 0);
+    var students = R.studentOrder.map(function (cid) { return R.students[cid]; }).filter(function (s) { return s && !s.isChecker; });
+    return '<div class="rt-modal-bg" id="rtAssignmentDialog"><div class="rt-modal" role="dialog" aria-modal="true" aria-labelledby="rtAssignmentTitle">' +
+      '<h2 id="rtAssignmentTitle">ערוך שיבוץ · סבב ' + d.round + "</h2>" +
+      '<p dir="ltr" class="rt-assignment-title">' + esc(text ? text.title : "") + "</p>" +
+      "<p>השינויים נשמרים מיד. ביטול שיבוץ שומר את התשובות בדוח ואינו מוחק את הסבב.</p>" +
+      (d.message ? '<div class="rt-status is-error" id="rtAssignmentMessage" role="alert">' + esc(d.message) + "</div>" : "") +
+      '<div class="rt-assignment-checks">' + (students.length ? students.map(function (s) {
+        return '<label class="rt-privacy-toggle"><input type="checkbox" data-assignment-student="' + esc(s.cid) + '"' +
+          (isAssignedRound(s.cid, d.round) ? " checked" : "") + (R.ended ? " disabled" : "") + "><span>" + esc(s.name) + "</span></label>";
+      }).join("") : "<p>עדיין אין תלמידים בחדר.</p>") + "</div>" +
+      '<div class="rt-remove-actions"><button type="button" class="btn btn-primary" id="btnCloseAssignment">סגירה</button></div>' +
+      "</div></div>";
+  }
+
+  function studentAssignmentsHtml(s) {
+    if (!canEditAssignments() || !H().isTeacherShadow() || !s || s.isChecker) return "";
+    var esc = H().esc;
+    var list = roundsCatalog(s.cid);
+    var cancelled = roundsCatalog(null).filter(function (r) { return isCancelledAssignment(s.cid, r.round); });
+    var err = R.studentAssignmentMessage && R.studentAssignmentMessage.cid === s.cid ? R.studentAssignmentMessage.text : "";
+    return '<div class="rt-stu-detail rt-student-assignments" data-student-assignments="' + esc(s.cid) + '"><b>הסבבים המשובצים לתלמיד</b>' +
+      '<div class="rt-assignment-list">' + list.map(function (r) {
+        return '<div class="rt-assignment-row"><b>סבב ' + r.round + '</b><span class="rt-assignment-title" dir="ltr">' + esc(r.title || "") + "</span>" +
+          '<button type="button" class="btn btn-sm rt-remove-btn" data-unassign-student="' + esc(s.cid) + '" data-unassign-round="' + r.round + '"' + (R.ended ? " disabled" : "") + ">בטל שיבוץ</button></div>";
+      }).join("") + cancelled.map(function (r) {
+        return '<div class="rt-assignment-row is-cancelled"><b>סבב ' + r.round + '</b><span class="rt-assignment-title" dir="ltr">' + esc(r.title || "") + '</span><span class="rt-pill">שיבוץ בוטל</span></div>';
+      }).join("") + "</div>" +
+      (err ? '<div class="rt-status is-error rt-student-assignment-message" role="alert">' + esc(err) + "</div>" : "") +
+      "</div>";
+  }
+
+  function cleanStudentAssignmentNotices() {
+    var ids = (R.roundCatalog || []).map(function (r) { return Number(r.round); });
+    if (R.unseenRounds) R.unseenRounds = R.unseenRounds.filter(function (n) { return ids.indexOf(Number(n)) >= 0; });
+    if (R.newRoundNotice && ids.indexOf(Number(R.newRoundNotice)) < 0) {
+      if (R.banner === "נשלח טקסט חדש — סבב " + R.newRoundNotice) R.banner = "";
+      R.newRoundNotice = null;
+    }
+    if (R.unseenRounds && !R.unseenRounds.length) R.roundPulse = false;
+  }
+
+  function captureStudentFields() {
+    if (R.submitted || R.ended) return;
+    document.querySelectorAll("[data-stu-open]").forEach(function (ta) {
+      var qi = parseInt(ta.getAttribute("data-stu-open"), 10);
+      if (!R.lockedGood || !R.lockedGood[qi]) {
+        var q = ((H().getCurrent() || {}).questions || [])[qi];
+        if (q) R.answers[qi] = cleanStudentAnswer(ta.value, q);
+      }
+    });
+  }
+
+  function flushCancelledDraft(token) {
+    if (!token || !R.conn) { clearDraftTimer(); return; }
+    captureStudentFields();
+    var original = R.conn.send;
+    R.conn.send = function (msg) {
+      if (msg && msg.t === "draft") msg = Object.assign({}, msg, { cancelledDraft: token });
+      return original.call(this, msg);
+    };
+    try { flushDraft(); } finally { R.conn.send = original; }
+    clearDraftTimer();
+  }
+
+  function moveAfterCancellation(m, token) {
+    var previous = R.round;
+    if (R.joined && token) flushCancelledDraft(token);
+    else clearDraftTimer();
+    R.awaitingText = false;
+    R.awaitingRound = 0;
+    R.banner = "המורה ביטל את הטקסט הזה";
+    if (applyStudentRound(m)) {
+      R.banner = "המורה ביטל את הטקסט הזה";
+      cleanStudentAssignmentNotices();
+      H().render();
+    }
+    if (R.conn && token && previous) R.conn.send({ t: "cancel-ack" });
+  }
+
+  function wireAssignmentEvents() {
+    document.querySelectorAll("[data-edit-assignment]").forEach(function (b) {
+      b.onclick = function (e) {
+        e.stopPropagation();
+        if (!canEditAssignments() || R.ended) return;
+        R.assignmentDialog = { round: Number(b.getAttribute("data-edit-assignment")), message: "" };
+        R.studentAssignmentMessage = null;
+        H().render();
+      };
+    });
+    document.querySelectorAll("[data-assignment-student]").forEach(function (cb) {
+      cb.onchange = function () {
+        var d = R.assignmentDialog;
+        var cid = cb.getAttribute("data-assignment-student");
+        if (!d || !canEditAssignments()) {
+          cb.checked = isAssignedRound(cid, d ? d.round : R.round);
+          return;
+        }
+        d.message = changeAssignment(cid, d.round, !!cb.checked);
+        cb.checked = isAssignedRound(cid, d.round);
+        H().render();
+      };
+    });
+    var close = document.getElementById("btnCloseAssignment");
+    if (close) close.onclick = function () { R.assignmentDialog = null; H().render(); };
+    document.querySelectorAll("[data-unassign-student]").forEach(function (b) {
+      b.onclick = function (e) {
+        e.stopPropagation();
+        if (!canEditAssignments()) return;
+        var cid = b.getAttribute("data-unassign-student");
+        var message = changeAssignment(cid, Number(b.getAttribute("data-unassign-round")), false);
+        R.studentAssignmentMessage = message ? { cid: cid, text: message } : null;
+        H().render();
+      };
+    });
+  }
+
   function historyRoundHtml() {
     if (!R.openHistoryRound || !R.archives[R.openHistoryRound]) return "";
     var esc = H().esc;
@@ -1393,6 +1605,9 @@
     var cards = ids.map(function (cid) {
       var live = R.students[cid];
       if (live && live.isChecker && !a.students[cid]) return "";
+      if (isCancelledAssignment(cid, round)) {
+        return '<article class="rt-stu-card" data-history-student="' + esc(cid) + '"><div class="rt-stu-top"><div class="rt-stu-id"><span class="rt-stu-name">' + esc(live ? live.name : (a.students[cid] || {}).name || cid) + '</span><span class="rt-pill">שיבוץ בוטל</span></div></div></article>';
+      }
       var w = a.students[cid];
       var name = live ? live.name : (w ? w.name : cid);
       if (!w) w = freshWork(cid, name, a.text);
@@ -1507,6 +1722,7 @@
   }
 
   function sendRoundFix(cid, round) {
+    if (isCancelledAssignment(cid, round)) return;
     var stu = R.students[cid];
     var w = workFor(cid, round);
     var text = textOfWork(round, w);
@@ -1541,6 +1757,7 @@
   }
 
   function sendRoundRetry(cid, round) {
+    if (isCancelledAssignment(cid, round)) return;
     var stu = R.students[cid];
     var w = workFor(cid, round);
     if (!stu || !w || !R.conn || R.ended) return;
@@ -1632,6 +1849,7 @@
           emptyFinalized: !!w.emptyFinalized,
           viewRound: live ? studentViewRound(live) : round,
           assigned: assignedLabel(cid),
+          assignmentCancelled: isCancelledAssignment(cid, round),
           answers: w.answers || {},
           draftAnswers: w.draftAnswers || {},
           qStates: w.qStates || {},
@@ -1775,6 +1993,7 @@
         return { student: s, rec: p, previous: true };
       });
       records.push({ student: s, rec: s, previous: false });
+      if (s.assignmentCancelled) return;
       records.forEach(function (item) {
         var ti = item.rec.textIndex || 0;
         if (!groups[ti]) groups[ti] = { index: ti, questions: item.rec.questions || [], title: item.rec.title || (ti === 0 ? round.title : ""), items: [] };
@@ -1902,7 +2121,9 @@
       },
       assignedRounds: assignedRounds(cid),
       viewRound: live ? studentViewRound(live) : null,
-      assignedToRound: isAssignedRound(cid, round)
+      assignedToRound: isAssignedRound(cid, round),
+      assignmentCancelled: isCancelledAssignment(cid, round),
+      assignmentLabel: isCancelledAssignment(cid, round) ? "שיבוץ בוטל" : ""
     };
   }
 
@@ -1913,6 +2134,7 @@
     for (var qi = 0; qi < max; qi++) {
       var good = 0, bad = 0, pending = 0;
       students.forEach(function (s) {
+        if (s.assignmentCancelled) return;
         var a = s.answers && s.answers[qi];
         if (!a) return;
         if (a.verdict === "good") good++;
@@ -2072,6 +2294,7 @@
         '<span class="rt-stu-chevron" aria-hidden="true">' + (open ? "▾" : "◂") + "</span>" + esc(s.name) + "</b>" +
         '<span class="rt-pill rt-stu-status" data-checker-status="' + esc(s.cid) + '">' + esc(statusBadgeHe(s)) + "</span>" +
         '<span class="rt-pill">סבב ' + (s.viewRound || round.round) + "</span>" +
+        (s.assignmentCancelled ? '<span class="rt-pill">שיבוץ בוטל</span>' : '') +
         (s.assigned ? '<span class="rt-pill rt-assigned-rounds">משובץ: ' + esc(s.assigned) + "</span>" : "") +
         (s.textIndex > 0 ? '<span class="rt-pill">טקסט ' + (s.textIndex + 1) + "</span>" : "") +
         '<span class="rt-pill">ניסיון ' + (s.attempt || 1) + "</span>" +
@@ -2085,9 +2308,9 @@
         "</div>" + detail + "</article>";
     }).join("");
 
-    var scores = (round.students || []).filter(function (s) { return s.status === "submitted" && typeof s.score === "number"; }).map(function (s) { return s.score; });
+    var scores = (round.students || []).filter(function (s) { return !s.assignmentCancelled && s.status === "submitted" && typeof s.score === "number"; }).map(function (s) { return s.score; });
     var avg = scores.length ? Math.round(scores.reduce(function (a, b) { return a + b; }, 0) / scores.length) : null;
-    var submitted = (round.students || []).filter(function (s) { return s.status === "submitted"; }).length;
+    var submitted = (round.students || []).filter(function (s) { return !s.assignmentCancelled && s.status === "submitted"; }).length;
     return '<section class="rt-panel" id="checkerBoard"><div class="rt-panel-head"><h1>בודק תשובות</h1></div>' +
       (data.ended ? "<p><b>המפגש הסתיים</b></p>" : "") +
       roundsHtml +
@@ -2204,6 +2427,8 @@
     R.removedStudents = [];
     R.blockedStudents = [];
     R.removeDialog = null;
+    R.assignmentDialog = null;
+    R.studentAssignmentMessage = null;
     R.sendPick = {};
     R.roundMeta = {};
     R.reportEvents = [];
@@ -2219,6 +2444,16 @@
     R.openHistoryRound = null;
 
     function welcomeMessage(stu) {
+      var msg = welcomeForStudent(stu);
+      if (stu.pendingCancelNotice && msg) {
+        msg.cancelNotice = true;
+        var cancelledRounds = Object.keys(stu.finalDraftTokens || {});
+        msg.cancelTokens = cloneJson(stu.finalDraftTokens || {});
+      }
+      return msg;
+    }
+
+    function welcomeForStudent(stu) {
       var view = studentViewRound(stu);
       if (view !== R.round) return roundStateMessage(stu, view, "welcome");
       var current = studentText(stu);
@@ -2321,6 +2556,35 @@
 
       if (!stu) return;
       stu.lastSeen = Date.now();
+      if (m.t === "cancel-ack") {
+        stu.pendingCancelNotice = false;
+        return;
+      }
+      if (m.t === "draft" || m.t === "prog" || m.t === "submit" || m.t === "next") {
+        var incomingAssignmentRound = Number(m.round) || (m.t === "submit" || m.t === "prog" ? 1 : R.round);
+        if (m.t === "draft" && m.cancelledDraft) {
+          var expectedToken = stu.finalDraftTokens && stu.finalDraftTokens[incomingAssignmentRound];
+          if (expectedToken && expectedToken === m.cancelledDraft && isCancelledAssignment(cid, incomingAssignmentRound)) {
+            if (incomingAssignmentRound === R.round) receiveDraft(stu, m);
+            else {
+              var allowedSwitch = R.allowRoundSwitch;
+              try {
+                R.allowRoundSwitch = true;
+                receiveArchivedDraft(stu, m, incomingAssignmentRound);
+              } finally { R.allowRoundSwitch = allowedSwitch; }
+            }
+          }
+          return;
+        }
+        if (!isAssignedRound(cid, incomingAssignmentRound) || (m.t === "next" && !isAssignedRound(cid, R.round))) {
+          if (m.t === "submit") {
+            var rejected = roundStateMessage(stu, studentViewRound(stu), "assignment-cancelled");
+            rejected.cancelledRound = incomingAssignmentRound;
+            R.conn.send(cid, rejected);
+          }
+          return;
+        }
+      }
       if (m.t === "writing-help-used") {
         var usedWork = workFor(cid, Number(m.round) || R.round);
         if (usedWork && isAssignedRound(cid, Number(m.round) || R.round) && hostWritingHelp(stu)) {
@@ -2463,6 +2727,7 @@
   }
 
   function hostSendFix(cid) {
+    if (isCancelledAssignment(cid, R.round)) return;
     var stu = R.students[cid];
     var cur = studentText(stu);
     if (!stu || !cur || !R.conn) return;
@@ -2489,6 +2754,7 @@
   }
 
   function hostSendRetry(cid) {
+    if (isCancelledAssignment(cid, R.round)) return;
     var stu = R.students[cid];
     if (!stu || !R.conn) return;
     noteReportEvent("retry", cid, R.round);
@@ -2873,6 +3139,34 @@
         return;
       }
       if (R.checkerMode && m.t !== "opts") return;
+      if (m.t === "assignment-cancelled") {
+        if (R.joined && Number(m.cancelledRound) === Number(R.round)) {
+          moveAfterCancellation(m, m.draftToken || null);
+        } else if (!R.joined || R.awaitingText) {
+          moveAfterCancellation(m, null);
+        } else {
+          if (Array.isArray(m.rounds)) R.roundCatalog = m.rounds;
+          R.latestRound = Number(m.latestRound) || R.latestRound;
+          cleanStudentAssignmentNotices();
+          H().render();
+        }
+        return;
+      }
+      if (m.t === "welcome" && Array.isArray(m.rounds)) {
+        var lostCurrent = R.joined && !m.rounds.some(function (r) { return Number(r.round) === Number(R.round); });
+        if (lostCurrent || m.cancelNotice) {
+          var lostToken = lostCurrent && m.cancelTokens ? m.cancelTokens[R.round] : null;
+          if (lostCurrent) {
+            moveAfterCancellation(m, lostToken || null);
+            if (!lostToken && R.conn) R.conn.send({ t: "cancel-ack" });
+            return;
+          }
+          if (!R.joined) {
+            setTimeout(function () {}, 0);
+            R.pendingJoinCancelNotice = true;
+          }
+        }
+      }
       if (m.t === "round-notice") {
         R.latestRound = Number(m.latestRound) || R.latestRound || R.round;
         R.allowRoundSwitch = m.allowRoundSwitch !== false;
@@ -2889,6 +3183,7 @@
         R.latestRound = Number(m.latestRound) || R.latestRound || R.round;
         R.allowRoundSwitch = m.allowRoundSwitch !== false;
         if (Array.isArray(m.rounds)) R.roundCatalog = m.rounds;
+        cleanStudentAssignmentNotices();
         H().render();
         return;
       }
@@ -3659,11 +3954,12 @@
     var qr = qrSvg(url);
     var qs = (cur && cur.questions) || [];
     var stuList = R.studentOrder.map(function (cid) { return R.students[cid]; }).filter(Boolean);
-    var submittedList = stuList.filter(function (s) { return s.status === "submitted"; });
+    var currentSummaryList = stuList.filter(function (s) { return !isCancelledAssignment(s.cid, R.round); });
+    var submittedList = currentSummaryList.filter(function (s) { return s.status === "submitted"; });
     var activeCount = stuList.filter(function (s) { return !s.away; }).length;
 
     /* Per-question class summary, separated by text when students progress individually. */
-    var qSumHtml = questionSummary(cur, 0, stuList);
+    var qSumHtml = questionSummary(cur, 0, currentSummaryList);
     if (hostHasExtras()) {
       qSumHtml = "";
       for (var ti = 0; ti < textTotal(); ti++) {
@@ -3673,7 +3969,7 @@
           continue;
         }
         var summaryIndex = ti;
-        var summaryRows = stuList.map(function (s) {
+        var summaryRows = currentSummaryList.map(function (s) {
           var rec = recordFor(s, summaryIndex);
           if (!rec) return '<span class="rt-pill">' + esc(s.name) + ": עדיין לא הגיע לטקסט</span>";
           return '<span class="rt-pill">' + esc(s.name) + ": " +
@@ -3683,7 +3979,7 @@
         qSumHtml += '<div class="rt-summary-text" data-summary-text="' + ti + '"><h3>טקסט ' + (ti + 1) + "/" + textTotal() +
           ' · <span dir="ltr">' + esc(sequenceText.title) + "</span></h3>" +
           '<div class="rt-pills rt-summary-students">' + summaryRows + "</div>" +
-          questionSummary(sequenceText, ti, stuList) + "</div>";
+          questionSummary(sequenceText, ti, currentSummaryList) + "</div>";
       }
     }
 
@@ -3746,6 +4042,7 @@
                 (hostHasExtras() ? textLabel(s.textIndex || 0) : "") +
                 '<span class="rt-pill rt-stu-status" data-stu-status="' + esc(s.cid) + '">' + esc(statusBadgeHe(s)) + "</span>" +
                 '<span class="rt-pill rt-view-round">סבב ' + studentViewRound(s) + "</span>" +
+                (isCancelledAssignment(s.cid, R.round) ? '<span class="rt-pill">סבב ' + R.round + ': שיבוץ בוטל</span>' : '') +
                 '<span class="rt-pill rt-assigned-rounds">משובץ: ' + assignedLabel(s.cid) + "</span>" +
                 (s.isChecker ? '<span class="rt-pill">בודק תשובות</span>' : "") +
                 (s.translationOverride ? '<span class="rt-pill rt-custom-translation" title="לתלמיד זה הוגדרו הרשאות תרגום אישיות">תרגום אישי</span>' : "") +
@@ -3769,6 +4066,7 @@
               "</div>" +
             "</div>" +
             detailHtml +
+            (detailsExpanded(s) ? studentAssignmentsHtml(s) : "") +
             (detailsExpanded(s) && !s.isChecker && !R.ended ? '<div class="rt-stu-detail rt-one-student-text"><button type="button" class="btn btn-sm btn-accent" data-new-text-student="' + esc(s.cid) + '">טקסט חדש לתלמיד הזה</button><label class="rt-privacy-toggle"><input type="checkbox" data-move-student="' + esc(s.cid) + '"' + (R.moveNowSend ? ' checked' : '') + '><span>העבר מיד לסבב החדש</span></label></div>' : '') +
             (detailsExpanded(s) ? studentTranslationHtml(s) + studentWritingHelpHtml(s) + previousTextsHtml(s) : "") +
           "</div>";
@@ -3781,6 +4079,9 @@
         '<div class="rt-panel-head"><h2>סיכום תוצאות המפגש</h2></div>' +
         '<div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>שם תלמיד</th><th>סטטוס</th><th>ניסיון</th><th>ציון</th><th>טעויות</th><th>שאלות שגויות</th></tr></thead><tbody>' +
         stuList.map(function (s) {
+          if (isCancelledAssignment(s.cid, R.round)) {
+            return "<tr><td><b>" + esc(s.name) + "</b></td><td>שיבוץ בוטל</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>";
+          }
           var wIdx = wrongIndicesFor(s, studentText(s)).map(function (x) { return "#" + (x + 1); }).join(", ") || "—";
           return "<tr><td><b>" + esc(s.name) + "</b></td><td>" + esc(statusBadgeHe(s)) + "</td><td>" + (s.attempt || 1) + "</td><td>" +
             (typeof s.score === "number" ? (s.score + "%") : "—") + "</td><td>" + (isGradedWork(s) ? s.mistakes : "—") + "</td><td dir='ltr'>" + esc(wIdx) + "</td></tr>";
@@ -3836,6 +4137,7 @@
       "</section>" +
       (R.editSettings && !R.ended && !H().openChipName() ? H().roomSettingsHtml() : "") +
       aiGradingHtml("main") +
+      assignmentsPanelHtml() +
       extrasHtml("main") +
       finalTableHtml +
       '<section class="rt-panel">' +
@@ -3861,7 +4163,7 @@
           '<div class="rt-join-url" style="margin-bottom:14px">' + esc(url) + "</div>" +
           '<button type="button" class="btn btn-primary" id="btnCloseQrModal">סגירה</button>' +
         "</div>" +
-      "</div>" + removeDialogHtml();
+      "</div>" + removeDialogHtml() + assignmentDialogHtml();
   }
 
   function renderJoinScreen(prefillCode) {
@@ -3998,6 +4300,7 @@
         "</div>" +
       "</div>" +
       (R.extra && (R.extra.enabled || R.textIndex > 0) ? '<div class="rt-pills"><span class="rt-pill rt-text-progress" id="studentTextProgress">טקסט <span dir="ltr">' + ((R.textIndex || 0) + 1) + "/" + R.extra.total + "</span></span></div>" : "") +
+      (R.pendingJoinCancelNotice ? '<div class="rt-status" id="rtCancelNotice" role="status"><span>המורה ביטל את הטקסט הזה</span></div>' : '') +
       (R.banner ? '<div class="rt-status" id="rtStuBanner"><span>' + esc(R.banner) + "</span></div>" : "") +
       roundPickerHtml() +
       studentNextHtml("top") +
@@ -4033,6 +4336,7 @@
   function wireRoomEvents() {
     var byId = function (id) { return document.getElementById(id); };
     wireRemovalEvents();
+    wireAssignmentEvents();
     wireWritingHelp();
 
     if (byId("btnSetupBack")) byId("btnSetupBack").onclick = function () { H().cancelLoading(); H().closeChip(); H().setView("landing"); };
@@ -4505,6 +4809,7 @@
     var cur = global.RT_HELPERS && H().getCurrent();
     if (!cur || R.role !== "host") return out;
     function collect(cid, s, text, round) {
+      if (isCancelledAssignment(cid, round)) return;
       if (!s || s.status !== "submitted") return;
       (text.questions || []).forEach(function (q, qi) {
         if (q.type === "mc") return;
@@ -4652,6 +4957,7 @@
       if (!owner) return false;
       if (s !== owner && (owner.previousTexts || []).indexOf(s) < 0) return false;
     }
+    if (isCancelledAssignment(it.cid, it.round || round)) return false;
     if (s.status !== "submitted" || s.attempt !== it.attempt) return false;
     var answer = s.answers && typeof s.answers[it.qi] === "string" ? s.answers[it.qi] : "";
     if (isEmptyAnswer(it.q, s.answers ? s.answers[it.qi] : undefined)) return;

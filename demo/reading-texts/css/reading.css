@@ -1585,3 +1585,13 @@ html, body {
 .rt-student-writing { margin: 8px 12px; }
 .rt-write-setting small { margin-inline-start: 5px; color: #46566a; }
 @media (min-width: 700px) { .rt-write-phrases { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* 1.1.10 assignment editing */
+.rt-assignment-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.rt-assignment-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 12px; border: 1px solid #dbe3ef; border-radius: 12px; background: #fff; }
+.rt-assignment-row.is-cancelled { background: #f3f4f6; color: #4b5563; }
+.rt-assignment-title { flex: 1; min-width: 140px; text-align: left; overflow-wrap: anywhere; }
+.rt-assignment-checks { display: flex; flex-direction: column; gap: 10px; margin: 14px 0; max-height: 50vh; overflow: auto; }
+.rt-assignment-checks label { padding: 10px 12px; border: 1px solid #dbe3ef; border-radius: 10px; font-size: 1.1rem; }
+#rtAssignmentDialog { z-index: 1000; }
+.rt-student-assignment-message { margin-top: 10px; }

@@ -80,7 +80,7 @@
         html += '<div class="rt-drill" id="drill-' + esc(round.round) + "-" + esc(s.n) + '" hidden></div>';
       });
       (round.students || []).forEach(function (stu, i) {
-        html += '<div class="rt-stu"><button type="button" data-stu="' + esc(round.round) + "-" + i + '">' + esc(stu.name || "תלמיד") + " · ציון: " + esc(stu.score == null ? "—" : stu.score) + (stu.teacherScore == null ? "" : " · ציון מורה: " + esc(stu.teacherScore)) + "</button>";
+        html += '<div class="rt-stu"><button type="button" data-stu="' + esc(round.round) + "-" + i + '">' + esc(stu.name || "תלמיד") + (stu.assignmentCancelled ? " · שיבוץ בוטל" : "") + " · ציון: " + esc(stu.score == null ? "—" : stu.score) + (stu.teacherScore == null ? "" : " · ציון מורה: " + esc(stu.teacherScore)) + "</button>";
         html += '<div class="rt-ans" id="stu-' + esc(round.round) + "-" + i + '" hidden>' + answersHtml(stu.answers);
         (stu.extras || []).forEach(function (ex) {
           html += "<h4>טקסט נוסף: <span class=\"rt-en\">" + esc(ex.title || "") + "</span> · ציון: " + esc(ex.score == null ? "—" : ex.score) + "</h4>" + answersHtml(ex.answers);
@@ -99,7 +99,7 @@
     if (report.events && report.events.length) {
       html += "<h3>היסטוריית תיקונים וניסיונות</h3><ul>";
       report.events.forEach(function (ev) {
-        html += "<li>" + esc(fmt(ev.at)) + " · " + esc(ev.kind === "fix" ? "בקשת תיקון" : ev.kind === "retry" ? "ניסיון נוסף" : (ev.kind || "")) + " · " + esc(ev.name || "") + (ev.round ? " · סבב " + esc(ev.round) : "") + "</li>";
+        html += "<li>" + esc(fmt(ev.at)) + " · " + esc(ev.kind === "fix" ? "בקשת תיקון" : ev.kind === "retry" ? "ניסיון נוסף" : (ev.kind === "assignment-added" ? "נוסף שיבוץ" : ev.kind === "assignment-cancelled" ? "שיבוץ בוטל" : (ev.kind || ""))) + " · " + esc(ev.name || "") + (ev.round ? " · סבב " + esc(ev.round) : "") + "</li>";
       });
       html += "</ul>";
     }
