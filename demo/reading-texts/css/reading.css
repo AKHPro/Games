@@ -1539,3 +1539,14 @@ html, body {
 #checkerBoard .rt-checker-row { position: relative; }
 #checkerBoard .rt-checker-toggle-hint { position: absolute; top: 18px; left: 12px; }
 #checkerBoard .rt-checker-row .rt-stu-name { padding-left: 58px; }
+
+.rt-round-chip-hot { background: #0b6bcb !important; color: #fff !important; border: 2px solid #084a8c !important; font-weight: 800; font-size: 1.15rem; padding: 8px 14px; border-radius: 999px; cursor: pointer; position: relative; box-shadow: 0 2px 0 #06345f; }
+.rt-round-chip-hot .rt-round-arrow { margin-inline-start: 6px; }
+.rt-round-badge { position: absolute; top: -8px; left: -8px; min-width: 22px; height: 22px; border-radius: 999px; background: #e4572e; color: #fff; font-size: 0.85rem; line-height: 22px; text-align: center; padding: 0 4px; }
+.rt-round-chip-hot.is-pulse { animation: rtRoundPulse 1s ease-in-out 4; }
+@keyframes rtRoundPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); box-shadow: 0 0 0 6px rgba(11,107,203,.25); } }
+.rt-send-recipients { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: 100%; margin: 8px 0; text-align: right; }
+.rt-send-picks { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.rt-project-switch { display: flex; gap: 8px; align-items: center; }
+.rt-project-list { position: absolute; z-index: 20; background: #fff; border: 2px solid #0b6bcb; border-radius: 12px; padding: 8px; display: grid; gap: 6px; min-width: 260px; }
+.rt-projection-bar { position: relative; }

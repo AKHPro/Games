@@ -1,8 +1,8 @@
-/* Reading Texts · טקסטים לקריאה · Main App · Demo v1.1.6 */
+/* Reading Texts · טקסטים לקריאה · Main App · Demo v1.1.7 */
 (function () {
   "use strict";
 
-  var VERSION = "1.1.6";
+  var VERSION = "1.1.7";
   var LS_MUTED = "englishia_rt_muted";
   var LS_SCALE = "englishia_rt_scale";
   var LS_SETTINGS = "englishia_rt_settings_v1";
@@ -1037,7 +1037,18 @@
           info = "לא נמצא טקסט חדש. הטקסט הזה כבר הופיע בחדר ויוצג שוב.";
         }
       }
-      window.RTRoom.pushNewText(txt, snapshot, info);
+      var recipients = window.RTRoom.selectedRecipients ? window.RTRoom.selectedRecipients() : null;
+      if (state.pendingRecipients) recipients = state.pendingRecipients;
+      var moveNow = state.pendingMoveNow != null ? state.pendingMoveNow : !!window.RTRoom.state.moveNowSend;
+      state.pendingRecipients = null;
+      state.pendingMoveNow = null;
+      if (recipients && !recipients.length) {
+        state.infoMsg = "לא נבחרו תלמידים.";
+        window.RTRoom.state.editSettings = true;
+        render();
+        return;
+      }
+      window.RTRoom.pushNewText(txt, snapshot, info, { recipients: recipients, moveNow: moveNow });
     });
   }
 
@@ -1441,6 +1452,10 @@
 
     var cfg = resolvedConfig();
     var cur = state.current;
+    if (projecting && window.RTRoom && window.RTRoom.projectedText) {
+      var projected = window.RTRoom.projectedText();
+      if (projected) cur = projected;
+    }
     var curLevel = cur && LEVELS[cur.level] ? LEVELS[cur.level].he : cfg.levelHe;
     var curGrammar = cur && cur.grammar ? grammarLabel(cur.grammar) : cfg.grammarHe;
     var wc = countWords(cur);
@@ -2307,7 +2322,7 @@
           : "");
     },
     roomSettingsHtml: function () {
-      if (state.chipOpen) return '<section class="rt-panel" id="hostNewTextPanel"><div class="rt-panel-head"><h2>הגדרות וטקסט חדש</h2><button type="button" class="btn btn-sm" id="btnCloseRoomSettings">סגירה</button></div>' + fieldHtml.level + fieldHtml.difficulty + '<div class="rt-grid" style="margin-top:12px">' + fieldHtml.length + fieldHtml.paragraphs + "</div>" + fieldHtml.grammar + '<div class="rt-question-count">' + fieldHtml.qCount + '</div>' + fieldHtml.qType + selectedSettingsChips() + sourceChooserHtml() + commonStatusHtml + '<div class="rt-panel-foot"><button type="button" class="btn btn-accent btn-xl" id="btnSendClassText">שלח טקסט חדש לכיתה</button></div></section>';
+      if (state.chipOpen) return '<section class="rt-panel" id="hostNewTextPanel"><div class="rt-panel-head"><h2>הגדרות וטקסט חדש</h2><button type="button" class="btn btn-sm" id="btnCloseRoomSettings">סגירה</button></div>' + fieldHtml.level + fieldHtml.difficulty + '<div class="rt-grid" style="margin-top:12px">' + fieldHtml.length + fieldHtml.paragraphs + "</div>" + fieldHtml.grammar + '<div class="rt-question-count">' + fieldHtml.qCount + '</div>' + fieldHtml.qType + selectedSettingsChips() + sourceChooserHtml() + commonStatusHtml + '<div class="rt-panel-foot">' + (window.RTRoom.recipientsHtml ? window.RTRoom.recipientsHtml() : '') + '<button type="button" class="btn btn-accent btn-xl" id="btnSendClassText">שלח טקסט חדש לכיתה</button></div></section>';
       return '<section class="rt-panel rt-room-settings" id="hostNewTextPanel">' +
         '<div class="rt-panel-head"><h2>הגדרות וטקסט חדש</h2><button type="button" class="btn btn-sm btn-icon" id="btnCloseRoomSettings" aria-label="סגירת הגדרות">' + IC.close + "</button></div>" +
         '<p class="rt-custom-hint">בחרו הגדרות ושלחו טקסט חדש. התלמידים יישארו באותו חדר, והתשובות יאופסו לסבב חדש.</p>' +
@@ -2316,6 +2331,7 @@
         window.RTRoom.extrasHtml("settings") +
         sourceChooserHtml() + commonStatusHtml +
         '<div class="rt-panel-foot">' +
+          (window.RTRoom.recipientsHtml ? window.RTRoom.recipientsHtml() : "") +
           '<button type="button" class="btn btn-accent btn-xl" id="btnSendClassText"' + (state.loading ? " disabled" : "") + ">שלח טקסט חדש לכיתה</button>" +
         "</div></section>";
       function fieldPanelWithoutClose() {
@@ -2335,6 +2351,11 @@
     },
     closeChip: function () { state.chipOpen = ""; },
     isTeacherShadow: function () { return teacherShadow; },
+    sendTextToStudents: function (cids, moveNow) {
+      state.pendingRecipients = cids;
+      state.pendingMoveNow = !!moveNow;
+      sendClassText();
+    },
     closeSettings: function () { state.settingsOpen = false; state.customOpen = false; },
     openChipName: function () { return state.chipOpen; },
     getSharedStatus: function () { return commonStatusHtml; },

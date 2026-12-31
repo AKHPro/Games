@@ -1085,12 +1085,53 @@
     return typeof work.score === "number" ? work.score : null;
   }
 
+
+  function ensureRoundMeta() {
+    R.roundMeta = R.roundMeta || {};
+    if (!R.roundMeta[1]) R.roundMeta[1] = { all: true, cids: {} };
+  }
+
+  function isAssignedRound(cid, round) {
+    ensureRoundMeta();
+    round = Number(round);
+    var meta = R.roundMeta[round];
+    if (!meta) return round === 1;
+    if (meta.all) return true;
+    return !!(meta.cids && meta.cids[cid]);
+  }
+
+  function assignedRounds(cid) {
+    ensureRoundMeta();
+    var set = {};
+    Object.keys(R.archives || {}).forEach(function (k) {
+      if (isAssignedRound(cid, Number(k))) set[Number(k)] = true;
+    });
+    if (isAssignedRound(cid, R.round)) set[R.round] = true;
+    var list = Object.keys(set).map(Number).sort(function (a, b) { return a - b; });
+    if (!list.length) list = [1];
+    return list;
+  }
+
+  function assignedLabel(cid) {
+    return assignedRounds(cid).map(function (n) { return "סבב " + n; }).join(", ");
+  }
+
   function studentViewRound(stu) {
     var v = stu && stu.viewRound;
-    if (!v || (!R.allowRoundSwitch && v !== R.round)) return R.round;
-    if (v !== R.round && !R.archives[v]) return R.round;
-    return v;
+    var cid = stu && stu.cid;
+    function ok(round) {
+      round = Number(round);
+      if (!round) return false;
+      if (cid && !isAssignedRound(cid, round)) return false;
+      if (round !== R.round && !R.archives[round]) return false;
+      return true;
+    }
+    if (v && ok(v)) return Number(v);
+    if (ok(R.round)) return R.round;
+    var list = cid ? assignedRounds(cid) : [R.round];
+    return list[list.length - 1];
   }
+
 
   function roundsCatalog(cid) {
     var out = [];
@@ -1110,6 +1151,7 @@
       title: cur ? cur.title : "",
       submitted: !!(live && (live.status === "submitted" || (live.previousTexts && live.previousTexts.length)))
     });
+    out = out.filter(function (item) { return !cid || isAssignedRound(cid, item.round); });
     out.sort(function (a, b) { return a.round - b.round; });
     return out;
   }
@@ -1516,6 +1558,7 @@
           textIndex: w.textIndex || 0,
           title: t ? t.title : "",
           viewRound: live ? studentViewRound(live) : round,
+          assigned: assignedLabel(cid),
           answers: w.answers || {},
           draftAnswers: w.draftAnswers || {},
           qStates: w.qStates || {},
@@ -1771,7 +1814,10 @@
       teacherScore: typeof work.teacherScore === "number" ? work.teacherScore : null,
       mistakes: work.mistakes || 0,
       answers: packAnswers(work, text),
-      extras: extras
+      extras: extras,
+      assignedRounds: assignedRounds(cid),
+      viewRound: live ? studentViewRound(live) : null,
+      assignedToRound: isAssignedRound(cid, round)
     };
   }
 
@@ -1939,6 +1985,7 @@
         '<span class="rt-stu-chevron" aria-hidden="true">' + (open ? "▾" : "◂") + "</span>" + esc(s.name) + "</b>" +
         '<span class="rt-pill rt-stu-status" data-checker-status="' + esc(s.cid) + '">' + esc(statusBadgeHe(s)) + "</span>" +
         '<span class="rt-pill">סבב ' + (s.viewRound || round.round) + "</span>" +
+        (s.assigned ? '<span class="rt-pill rt-assigned-rounds">משובץ: ' + esc(s.assigned) + "</span>" : "") +
         (s.textIndex > 0 ? '<span class="rt-pill">טקסט ' + (s.textIndex + 1) + "</span>" : "") +
         '<span class="rt-pill">ניסיון ' + (s.attempt || 1) + "</span>" +
         (typeof s.score === "number" ? '<span class="' + scoreCls + '">ציון: ' + s.score + "%" + (typeof s.mistakes === "number" ? " · טעויות: " + s.mistakes : "") + "</span>" : "") +
@@ -2171,8 +2218,9 @@
       stu.lastSeen = Date.now();
       if (m.t === "switch-round") {
         var target = Number(m.round) || R.round;
+        if (!isAssignedRound(cid, target)) target = studentViewRound(stu);
         if (target !== R.round && (!R.allowRoundSwitch || !R.archives[target])) target = studentViewRound(stu);
-        if (target !== R.round && !R.archives[target]) target = R.round;
+        if (target !== R.round && !R.archives[target]) target = studentViewRound(stu);
         stu.viewRound = target;
         sendRoundState(cid, target, "round-state");
         H().backgroundRender();
@@ -2376,8 +2424,40 @@
     H().render();
   }
 
-  function pushNewText(txt, settings, info) {
+
+  function recipientsHtml() {
+    var esc = H().esc;
+    var students = R.studentOrder.map(function (cid) { return R.students[cid]; }).filter(function (s) { return s && !s.isChecker; });
+    var all = R.sendAll !== false;
+    var html = '<div class="rt-send-recipients" id="rtSendRecipients"><b>למי לשלוח את הטקסט</b>' +
+      '<button type="button" class="btn btn-sm' + (all ? " btn-primary" : "") + '" id="btnSendAll">כל התלמידים</button>' +
+      '<button type="button" class="btn btn-sm' + (!all ? " btn-primary" : "") + '" id="btnSendSome">תלמידים מסוימים</button>' +
+      '<div class="rt-send-picks">' +
+      '<button type="button" class="btn btn-sm" id="btnSendSelectAll">בחירת כולם</button>' +
+      '<button type="button" class="btn btn-sm" id="btnSendSelectNone">ניקוי הבחירה</button>' +
+      students.map(function (s) {
+        var checked = all || !!(R.sendPick && R.sendPick[s.cid]);
+        return '<label class="rt-privacy-toggle"><input type="checkbox" data-send-student="' + esc(s.cid) + '"' + (checked ? " checked" : "") + (!all ? "" : "") + '><span>' + esc(s.name) + "</span></label>";
+      }).join("") +
+      "</div>" +
+      '<label class="rt-privacy-toggle"><input type="checkbox" id="chkMoveNowSend"' + (R.moveNowSend ? " checked" : "") + '><span>העבר מיד לסבב החדש</span></label>' +
+      "</div>";
+    return html;
+  }
+
+  function selectedRecipients() {
+    if (R.sendAll !== false) return null;
+    var ids = [];
+    R.studentOrder.forEach(function (cid) {
+      var s = R.students[cid];
+      if (s && !s.isChecker && R.sendPick && R.sendPick[cid]) ids.push(cid);
+    });
+    return ids;
+  }
+
+  function pushNewText(txt, settings, info, opts) {
     if (R.role !== "host" || !R.conn || R.ended || !txt) return;
+    opts = opts || {};
     resetAiGrading();
     (R.extras || []).forEach(function (e, i) {
       if (e && e.text && R.studentOrder.some(function (cid) { return (R.students[cid].textIndex || 0) >= i + 1; })) {
@@ -2387,6 +2467,8 @@
     resetExtras();
     var old = H().getCurrent();
     var students = R.studentOrder.map(function (cid) { return R.students[cid]; }).filter(Boolean);
+    var previousView = {};
+    students.forEach(function (s) { previousView[s.cid] = studentViewRound(s); });
     R.history.push({
       round: R.round,
       title: old ? old.title : "",
@@ -2397,6 +2479,13 @@
     });
     archiveCurrentRound();
     R.round += 1;
+    ensureRoundMeta();
+    var recipients = opts.recipients;
+    var all = !recipients;
+    var cids = {};
+    if (!all) (recipients || []).forEach(function (cid) { cids[cid] = true; });
+    R.roundMeta[R.round] = { all: all, cids: cids };
+    var moveNow = !!opts.moveNow;
     R.usedTexts = (R.usedTexts || []).concat([txt]);
     R.roundSettings = Object.assign({}, settings || H().getSettings());
     R.hostPayload = buildTextPayload(txt);
@@ -2404,6 +2493,8 @@
     R.editSettings = false;
     R.qrZoomed = false;
     students.forEach(function (s) {
+      if (s.isChecker) return;
+      var assigned = all || !!cids[s.cid];
       s.status = "joined";
       s.answered = 0;
       s.total = (txt.questions || []).length;
@@ -2422,24 +2513,42 @@
       s.aiFailed = {};
       s.textIndex = 0;
       s.previousTexts = [];
-      s.viewRound = R.round;
       s.teacherScore = null;
+      if (assigned && moveNow) s.viewRound = R.round;
+      else s.viewRound = previousView[s.cid] || R.round - 1;
+      if (!R.conn) return;
+      if (assigned && moveNow) {
+        R.conn.send(s.cid, {
+          t: "newround", round: R.round, latestRound: R.round, allowRoundSwitch: R.allowRoundSwitch !== false,
+          payload: R.hostPayload,
+          rounds: roundsCatalog(s.cid),
+          allowTranslate: R.allowTranslate, allowWordTranslate: R.allowWordTranslate, allowPhraseTranslate: R.allowPhraseTranslate, revealAnswers: false, ended: false
+        });
+      } else if (assigned) {
+        R.conn.send(s.cid, {
+          t: "round-notice",
+          round: R.round,
+          latestRound: R.round,
+          allowRoundSwitch: R.allowRoundSwitch !== false,
+          rounds: roundsCatalog(s.cid),
+          viewRound: studentViewRound(s)
+        });
+      } else {
+        R.conn.send(s.cid, {
+          t: "rounds",
+          latestRound: R.round,
+          allowRoundSwitch: R.allowRoundSwitch !== false,
+          rounds: roundsCatalog(s.cid),
+          viewRound: studentViewRound(s)
+        });
+      }
     });
     H().clearInteraction(true);
     H().setCurrentSilent(txt);
     H().syncClassSettings(R.roundSettings);
     H().setInfo(info || "");
-    R.studentOrder.forEach(function (cid) {
-      var appointed = R.students[cid];
-      if (appointed && appointed.isChecker) notifyCheckers();
-    });
-    R.conn.broadcast({
-      t: "newround", round: R.round, latestRound: R.round, allowRoundSwitch: R.allowRoundSwitch !== false,
-      payload: R.hostPayload,
-      allowTranslate: R.allowTranslate, allowWordTranslate: R.allowWordTranslate, allowPhraseTranslate: R.allowPhraseTranslate, revealAnswers: false, ended: false
-    });
     prepareExtras();
-    broadcastRoundCatalog();
+    notifyCheckers();
     H().render();
     if (!H().isTeacherShadow() || R.showText) window.scrollTo(0, 0);
   }
@@ -2616,6 +2725,18 @@
         return;
       }
       if (R.checkerMode && m.t !== "opts") return;
+      if (m.t === "round-notice") {
+        R.latestRound = Number(m.latestRound) || R.latestRound || R.round;
+        R.allowRoundSwitch = m.allowRoundSwitch !== false;
+        if (Array.isArray(m.rounds)) R.roundCatalog = m.rounds;
+        R.newRoundNotice = Number(m.round) || R.latestRound;
+        R.banner = "נשלח טקסט חדש — סבב " + R.newRoundNotice;
+        R.unseenRounds = R.unseenRounds || [];
+        if (R.unseenRounds.indexOf(R.newRoundNotice) < 0) R.unseenRounds.push(R.newRoundNotice);
+        R.roundPulse = true;
+        H().render();
+        return;
+      }
       if (m.t === "rounds") {
         R.latestRound = Number(m.latestRound) || R.latestRound || R.round;
         R.allowRoundSwitch = m.allowRoundSwitch !== false;
@@ -2911,6 +3032,83 @@
     return { total: all.length, submitted: all.filter(function (s) { return s.status === "submitted" || (s.previousTexts && s.previousTexts.length > 0); }).length };
   }
 
+
+  function projectionItems() {
+    var items = [];
+    function addRound(n, text, extras, students) {
+      items.push({ key: "r" + n, round: n, title: text ? text.title : "", text: text, label: "סבב " + n });
+      (extras || []).forEach(function (e, i) {
+        if (e && e.text) items.push({ key: "r" + n + "e" + (i + 1), round: n, title: e.text.title || "", text: e.text, label: "סבב " + n + " · טקסט נוסף " + (i + 1) });
+      });
+      Object.keys(students || {}).forEach(function (cid) {
+        var w = students[cid];
+        var live = R.students[cid];
+        (w && w.previousTexts || []).forEach(function (prev, i) {
+          if (prev && prev.text) items.push({
+            key: "r" + n + "s" + cid + "p" + i,
+            round: n,
+            title: prev.text.title || "",
+            text: prev.text,
+            label: "סבב " + n + " · " + ((live && live.name) || w.name || "") + " · טקסט נוסף"
+          });
+        });
+      });
+    }
+    Object.keys(R.archives || {}).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) {
+      var a = R.archives[n];
+      addRound(n, a.text, a.extras, a.students);
+    });
+    var liveStudents = {};
+    R.studentOrder.forEach(function (cid) { liveStudents[cid] = R.students[cid]; });
+    addRound(R.round, H().getCurrent(), R.extras, liveStudents);
+    return items;
+  }
+
+  function projectedText() {
+    var items = projectionItems();
+    var key = R.projectKey;
+    var found = items.filter(function (it) { return it.key === key; })[0];
+    if (!found) found = items.filter(function (it) { return it.key === "r" + R.round; })[0] || items[items.length - 1];
+    return found ? found.text : H().getCurrent();
+  }
+
+  function projectedItem() {
+    var items = projectionItems();
+    var key = R.projectKey;
+    var found = items.filter(function (it) { return it.key === key; })[0];
+    if (!found) found = items.filter(function (it) { return it.key === "r" + R.round; })[0] || items[items.length - 1];
+    return found;
+  }
+
+  function stepProjection(dir) {
+    var items = projectionItems();
+    if (!items.length) return;
+    var cur = projectedItem();
+    var idx = 0;
+    items.forEach(function (it, i) { if (cur && it.key === cur.key) idx = i; });
+    idx = (idx + dir + items.length) % items.length;
+    R.projectKey = items[idx].key;
+    R.projectPickerOpen = false;
+    H().render();
+  }
+
+  function projectionPickerHtml() {
+    var esc = H().esc;
+    var items = projectionItems();
+    var cur = projectedItem();
+    var html = '<div class="rt-project-switch">' +
+      '<button type="button" class="btn btn-sm" id="btnProjectPrev">הקודם</button>' +
+      '<button type="button" class="btn rt-round-chip-hot" id="btnProjectPicker" aria-expanded="' + (!!R.projectPickerOpen) + '">סבב ' + (cur ? cur.round : R.round) + ' <span aria-hidden="true">▾</span></button>' +
+      '<button type="button" class="btn btn-sm" id="btnProjectNext">הבא</button>' +
+      "</div>";
+    if (R.projectPickerOpen) {
+      html += '<div class="rt-project-list" id="rtProjectList">' + items.map(function (it) {
+        return '<button type="button" class="rt-round-choice' + (cur && cur.key === it.key ? " is-current" : "") + '" data-project-pick="' + esc(it.key) + '"><b>' + esc(it.label) + '</b><span dir="ltr">' + esc(it.title || "") + "</span></button>";
+      }).join("") + "</div>";
+    }
+    return html;
+  }
+
   function renderProjectionBar() {
     var esc = H().esc, IC = H().IC;
     var c = submittedCount();
@@ -2918,7 +3116,7 @@
     return '<header class="rt-projection-bar" id="hostProjectionBar">' +
       '<button type="button" class="rt-qr-box rt-qr-mini" id="btnZoomQr" title="לחצו להגדלת ה-QR" aria-label="הגדלת קוד QR">' + qrSvg(joinURL(R.code)) + "</button>" +
       '<div class="rt-projection-code"><span>קוד חדר</span><b id="hostRoomCode">' + esc(R.code) + "</b></div>" +
-      '<span class="rt-pill rt-pill-level">סבב ' + R.round + "</span>" +
+      projectionPickerHtml() +
       '<span class="rt-pill" id="hostProjectionCount" aria-live="polite">הגישו: ' + c.submitted + " / " + c.total + "</span>" +
       '<div class="rt-projection-actions">' +
         '<button type="button" class="btn btn-sm ' + (muted ? "btn-muted" : "") + '" id="btnMute" aria-pressed="' + muted + '" title="השתקה או ביטול השתקה">' + (muted ? IC.volOff : IC.volOn) + "<span>" + (muted ? "מושתק" : "הקראה פעילה") + "</span></button>" +
@@ -3091,6 +3289,7 @@
                 (hostHasExtras() ? textLabel(s.textIndex || 0) : "") +
                 '<span class="rt-pill rt-stu-status" data-stu-status="' + esc(s.cid) + '">' + esc(statusBadgeHe(s)) + "</span>" +
                 '<span class="rt-pill rt-view-round">סבב ' + studentViewRound(s) + "</span>" +
+                '<span class="rt-pill rt-assigned-rounds">משובץ: ' + assignedLabel(s.cid) + "</span>" +
                 (s.isChecker ? '<span class="rt-pill">בודק תשובות</span>' : "") +
                 (s.translationOverride ? '<span class="rt-pill rt-custom-translation" title="לתלמיד זה הוגדרו הרשאות תרגום אישיות">תרגום אישי</span>' : "") +
                 '<span class="rt-pill">ניסיון ' + (s.attempt || 1) + "</span>" +
@@ -3112,6 +3311,7 @@
               "</div>" +
             "</div>" +
             detailHtml +
+            (detailsExpanded(s) && !s.isChecker && !R.ended ? '<div class="rt-stu-detail rt-one-student-text"><button type="button" class="btn btn-sm btn-accent" data-new-text-student="' + esc(s.cid) + '">טקסט חדש לתלמיד הזה</button><label class="rt-privacy-toggle"><input type="checkbox" data-move-student="' + esc(s.cid) + '"' + (R.moveNowSend ? ' checked' : '') + '><span>העבר מיד לסבב החדש</span></label></div>' : '') +
             (detailsExpanded(s) ? studentTranslationHtml(s) + previousTextsHtml(s) : "") +
           "</div>";
         }).join("") + "</div>";
@@ -3325,7 +3525,7 @@
     return '<div class="rt-toolbar">' +
         '<div class="rt-pills">' +
           '<span class="rt-pill rt-pill-level">חדר ' + esc(R.code) + " · " + esc(R.name) + "</span>" +
-          '<button type="button" class="rt-pill rt-round-chip" id="studentRound" aria-haspopup="dialog">סבב ' + R.round + "</button>" +
+          '<button type="button" class="rt-pill rt-round-chip rt-round-chip-hot' + (R.roundPulse ? ' is-pulse' : '') + '" id="studentRound" aria-haspopup="dialog">סבב ' + R.round + ' <span class="rt-round-arrow" aria-hidden="true">▾</span>' + ((R.unseenRounds && R.unseenRounds.length) ? '<span class="rt-round-badge">' + R.unseenRounds.length + '</span>' : '') + '</button>' +
           '<span class="rt-pill">ניסיון ' + R.attempt + "</span>" +
           (R.submitted && typeof R.score === "number" ? '<span class="rt-pill rt-pill-ai">ציון: ' + R.score + "% · טעויות: " + (R.mistakes || 0) + "</span>" : "") +
         "</div>" +
@@ -3475,6 +3675,8 @@
     };
     if (byId("studentRound")) byId("studentRound").onclick = function () {
       R.roundPickerOpen = true;
+      R.unseenRounds = [];
+      R.roundPulse = false;
       H().render();
     };
     if (byId("btnCloseRoundPicker")) byId("btnCloseRoundPicker").onclick = function () {
@@ -3722,6 +3924,46 @@
     document.querySelectorAll("[data-fix-cid]").forEach(function (b) {
       b.onclick = function () { hostSendFix(b.getAttribute("data-fix-cid")); };
     });
+    if (byId("btnSendAll")) byId("btnSendAll").onclick = function () { R.sendAll = true; H().render(); };
+    if (byId("btnSendSome")) byId("btnSendSome").onclick = function () { R.sendAll = false; R.sendPick = R.sendPick || {}; H().render(); };
+    if (byId("btnSendSelectAll")) byId("btnSendSelectAll").onclick = function () {
+      R.sendAll = false; R.sendPick = {};
+      R.studentOrder.forEach(function (cid) { if (R.students[cid] && !R.students[cid].isChecker) R.sendPick[cid] = true; });
+      H().render();
+    };
+    if (byId("btnSendSelectNone")) byId("btnSendSelectNone").onclick = function () { R.sendAll = false; R.sendPick = {}; H().render(); };
+    document.querySelectorAll("[data-send-student]").forEach(function (box) {
+      box.onchange = function () {
+        R.sendAll = false;
+        R.sendPick = R.sendPick || {};
+        R.sendPick[box.getAttribute("data-send-student")] = !!box.checked;
+        H().render();
+      };
+    });
+    if (byId("chkMoveNowSend")) byId("chkMoveNowSend").onchange = function () { R.moveNowSend = !!byId("chkMoveNowSend").checked; };
+    document.querySelectorAll("[data-move-student]").forEach(function (box) {
+      box.onchange = function () { R.moveNowSend = !!box.checked; };
+    });
+    document.querySelectorAll("[data-new-text-student]").forEach(function (b) {
+      b.onclick = function () {
+        var cid = b.getAttribute("data-new-text-student");
+        if (H().sendTextToStudents) H().sendTextToStudents([cid], !!R.moveNowSend);
+      };
+    });
+    document.querySelectorAll("[data-project-pick]").forEach(function (b) {
+      b.onclick = function () {
+        R.projectKey = b.getAttribute("data-project-pick");
+        R.projectPickerOpen = false;
+        H().render();
+      };
+    });
+    if (byId("btnProjectPicker")) byId("btnProjectPicker").onclick = function () {
+      R.projectPickerOpen = !R.projectPickerOpen;
+      H().render();
+    };
+    if (byId("btnProjectPrev")) byId("btnProjectPrev").onclick = function () { stepProjection(-1); };
+    if (byId("btnProjectNext")) byId("btnProjectNext").onclick = function () { stepProjection(1); };
+
     document.querySelectorAll("[data-retry-cid]").forEach(function (b) {
       b.onclick = function () { hostSendRetry(b.getAttribute("data-retry-cid")); };
     });
@@ -4126,7 +4368,10 @@
     scheduleCheckerSync: scheduleCheckerSync,
     wireRoomEvents: wireRoomEvents,
     pushNewText: pushNewText,
+    recipientsHtml: recipientsHtml,
+    selectedRecipients: selectedRecipients,
     renderProjectionBar: renderProjectionBar,
+    projectedText: projectedText,
     updateProjectionBar: updateProjectionBar,
     qrModalHtml: qrModalHtml
   };
