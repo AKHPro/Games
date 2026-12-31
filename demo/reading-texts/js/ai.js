@@ -1,4 +1,4 @@
-/* Reading Texts · Live AI Generator & Word Lookup (Pollinations + MyMemory fallback) · v1.0.1 */
+/* Reading Texts · Live AI Generator & Word Lookup (Pollinations + MyMemory fallback) · v1.1.0 */
 (function (global) {
   "use strict";
 
@@ -312,9 +312,77 @@
     return pending[key];
   }
 
+
+  function lookupPhraseOnline(phrase, contextSentence) {
+    var clean = String(phrase || "").replace(/\s+/g, " ").trim();
+    if (!clean) return Promise.resolve(null);
+    var sentence = String(contextSentence || "").replace(/\s+/g, " ").trim();
+    var key = "PHRASE\n" + clean.toLowerCase() + "\n" + sentence.slice(0, 180).toLowerCase();
+    if (wordCache[key]) return Promise.resolve(wordCache[key]);
+    if (pending[key]) return pending[key];
+
+    var prompt = "Translate this English phrase or sentence into natural, accurate Hebrew: " + JSON.stringify(clean) +
+      (sentence && sentence.toLowerCase() !== clean.toLowerCase() ? "\nFull sentence context: " + JSON.stringify(sentence) : "") +
+      "\nReturn ONLY valid JSON: {\"he\":\"...\"}. Use only natural Hebrew.";
+
+    function fallbackMyMemory() {
+      return fetchWithTimeout(
+        MYMEMORY_URL + "?q=" + encodeURIComponent(clean.slice(0, 400)) + "&langpair=en|he",
+        { method: "GET" },
+        7000
+      ).then(function (r) {
+        if (!r.ok) throw new Error("MyMemory HTTP " + r.status);
+        return r.json();
+      }).then(function (j) {
+        var tr = j && j.responseData && j.responseData.translatedText;
+        if (tr && !/MYMEMORY WARNING/i.test(tr) && /[\u0590-\u05ff]/.test(tr)) {
+          var res = { he: tr.trim(), pos: "ביטוי / משפט · Phrase", source: "mymemory" };
+          wordCache[key] = res;
+          saveCache();
+          return res;
+        }
+        return null;
+      }).catch(function () { return null; });
+    }
+
+    pending[key] = fetchWithTimeout(POLLINATIONS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "openai-fast",
+        jsonMode: true,
+        messages: [
+          { role: "system", content: "You are an expert English-Hebrew teacher. Return ONLY valid JSON: {\"he\":\"...\"}." },
+          { role: "user", content: prompt }
+        ]
+      })
+    }, 10000).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(function (data) {
+      var content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+      var parsed = extractJson(content);
+      if (parsed && typeof parsed.he === "string" && parsed.he.trim() && /[\u0590-\u05ff]/.test(parsed.he)) {
+        var res = { he: parsed.he.trim(), pos: "ביטוי / משפט · Phrase", source: "ai" };
+        wordCache[key] = res;
+        saveCache();
+        return res;
+      }
+      throw new Error("Bad phrase JSON");
+    }).catch(fallbackMyMemory).then(function (res) {
+      delete pending[key];
+      return res;
+    }, function () {
+      delete pending[key];
+      return null;
+    });
+    return pending[key];
+  }
+
   global.RT_AI = {
     POLLINATIONS_URL: POLLINATIONS_URL,
     generateText: generateText,
-    lookupWordOnline: lookupWordOnline
+    lookupWordOnline: lookupWordOnline,
+    lookupPhraseOnline: lookupPhraseOnline
   };
 })(window);

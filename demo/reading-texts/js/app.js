@@ -1,8 +1,8 @@
-/* Reading Texts · טקסטים לקריאה · Main App · Demo v1.0.1 */
+/* Reading Texts · טקסטים לקריאה · Main App · Demo v1.1.0 */
 (function () {
   "use strict";
 
-  var VERSION = "1.0.1";
+  var VERSION = "1.1.0";
   var LS_MUTED = "englishia_rt_muted";
   var LS_SCALE = "englishia_rt_scale";
   var LS_SETTINGS = "englishia_rt_settings_v1";
@@ -99,10 +99,15 @@
     pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>',
     close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
+    board: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
+    phones: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2.5"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>',
     info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".7" fill="currentColor"/></svg>'
   };
 
   var state = {
+    view: "landing",
+    prefillCode: "",
+    lastPhraseAt: 0,
     muted: false,
     scale: 1,
     showHebrew: false,
@@ -270,8 +275,8 @@
         var occurrence = seen[key] || 0;
         seen[key] = occurrence + 1;
         out += esc(seg.slice(pos, wm.index));
-        out += '<button type="button" class="w" data-word="' + esc(tok) + '" data-ctx="' + ctxAttr +
-          '" data-ti="' + tokenIndex + '" data-occ="' + occurrence + '">' + esc(tok) + "</button>";
+        out += '<span role="button" tabindex="0" class="w" data-word="' + esc(tok) + '" data-ctx="' + ctxAttr +
+          '" data-ti="' + tokenIndex + '" data-occ="' + occurrence + '">' + esc(tok) + "</span>";
         tokenIndex++;
         pos = wm.index + tok.length;
       }
@@ -414,6 +419,131 @@
     pop.style.top = Math.round(top) + "px";
   }
 
+
+  function positionPopupRect(pop, rect) {
+    if (window.innerWidth <= 680) return;
+    var pw = 320;
+    var ph = pop.offsetHeight || 160;
+    var left = Math.max(10, Math.min(window.innerWidth - pw - 10, rect.left + rect.width / 2 - pw / 2));
+    var top = rect.bottom + 10;
+    if (top + ph > window.innerHeight - 10) top = Math.max(10, rect.top - ph - 10);
+    pop.style.left = Math.round(left) + "px";
+    pop.style.top = Math.round(top) + "px";
+  }
+
+  function normPhrase(s) {
+    return String(s || "").toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9\u00c0-\u024f'\s-]/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function splitSentences(s) {
+    return String(s || "").split(/(?<=[.!?])\s+/).map(function (x) { return x.trim(); }).filter(Boolean);
+  }
+
+  function findStoredPhraseTranslation(phrase, cur) {
+    if (!cur) return null;
+    var target = normPhrase(phrase);
+    if (!target) return null;
+    function nearMatch(en) {
+      var n = normPhrase(en);
+      if (!n) return false;
+      if (n === target) return true;
+      /* Allow near-match if selection covers >=90% of the string (e.g. missing trailing period or first char) */
+      if (n.indexOf(target) >= 0 && target.length >= n.length * 0.9) return true;
+      if (target.indexOf(n) >= 0 && n.length >= target.length * 0.9) return true;
+      return false;
+    }
+    if (cur.titleHe && nearMatch(cur.title)) return cur.titleHe;
+    var paras = cur.paragraphs || [];
+    for (var i = 0; i < paras.length; i++) {
+      var p = paras[i];
+      if (!p || !p.he) continue;
+      if (nearMatch(p.en)) return p.he;
+      var enS = splitSentences(p.en);
+      var heS = splitSentences(p.he);
+      if (enS.length > 1 && enS.length === heS.length) {
+        for (var j = 0; j < enS.length; j++) {
+          if (nearMatch(enS[j])) return heS[j];
+        }
+      }
+    }
+    var qs = cur.questions || [];
+    for (var k = 0; k < qs.length; k++) {
+      if (qs[k] && qs[k].he && nearMatch(qs[k].en)) return qs[k].he;
+    }
+    return null;
+  }
+
+  function openPhrasePopup(phrase, contextSentence, rect) {
+    var clean = String(phrase || "").replace(/\s+/g, " ").trim();
+    if (!clean) return;
+    if (state.activeWordEl) {
+      state.activeWordEl.classList.remove("w-active");
+      state.activeWordEl = null;
+    }
+    state.lastPhraseAt = Date.now();
+    speakText(clean, null, 0.92);
+
+    var pop = document.getElementById("rtPop");
+    if (!pop) return;
+    var wEl = document.getElementById("rtPopWord");
+    var heEl = document.getElementById("rtPopHe");
+    var posEl = document.getElementById("rtPopPos");
+    var noteEl = document.getElementById("rtPopNote");
+
+    wEl.textContent = clean.length > 90 ? clean.slice(0, 87) + "..." : clean;
+    wEl.classList.add("is-phrase");
+    pop.setAttribute("data-word", clean);
+    pop.setAttribute("data-mode", "phrase");
+    posEl.textContent = "ביטוי / משפט · Phrase";
+
+    var stored = findStoredPhraseTranslation(clean, state.current);
+    if (stored) {
+      heEl.textContent = stored;
+      noteEl.textContent = "תרגום הטקסט";
+      pop.hidden = false;
+      positionPopupRect(pop, rect);
+      return;
+    }
+
+    heEl.innerHTML = '<span class="rt-spin" style="width:15px;height:15px;vertical-align:middle;margin-left:6px"></span>מתרגם ביטוי...';
+    noteEl.textContent = "";
+    pop.hidden = false;
+    positionPopupRect(pop, rect);
+
+    window.RT_AI.lookupPhraseOnline(clean, contextSentence).then(function (res) {
+      if (pop.hidden || pop.getAttribute("data-word") !== clean) return;
+      if (res && res.he) {
+        heEl.textContent = res.he;
+        noteEl.textContent = res.source === "mymemory" ? "תרגום מילוני אוטומטי" : "";
+      } else {
+        heEl.textContent = "לא נמצא תרגום לביטוי כרגע";
+        noteEl.textContent = "בדקו חיבור לאינטרנט ונסו שוב.";
+      }
+      positionPopupRect(pop, rect);
+    });
+  }
+
+  function tryShowSelectionPopup() {
+    var sel = window.getSelection && window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount < 1) return false;
+    var text = String(sel.toString() || "").replace(/\s+/g, " ").trim();
+    var words = text.match(/[A-Za-z\u00C0-\u024F]+(?:['’-][A-Za-z\u00C0-\u024F]+)*/g) || [];
+    if (words.length < 2) return false;
+
+    var range = sel.getRangeAt(0);
+    var anc = range.commonAncestorContainer;
+    var el = anc && anc.nodeType === 1 ? anc : (anc && anc.parentElement);
+    if (!el || !el.closest) return false;
+    var zone = el.closest(".rt-en-title, .rt-en-para, .rt-q-prompt, .rt-opt-text");
+    if (!zone) return false;
+
+    var rect = range.getBoundingClientRect();
+    if (!rect || (!rect.width && !rect.height)) return false;
+    var ctx = zone.textContent || text;
+    openPhrasePopup(text, ctx, rect);
+    return true;
+  }
+
   function openWordPopup(el) {
     var raw = el.getAttribute("data-word") || el.textContent || "";
     var ctx = el.getAttribute("data-ctx") || "";
@@ -436,7 +566,9 @@
     var noteEl = document.getElementById("rtPopNote");
 
     wEl.textContent = raw;
+    wEl.classList.remove("is-phrase");
     pop.setAttribute("data-word", raw);
+    pop.setAttribute("data-mode", "word");
 
     var glossary = state.current && state.current.glossary;
     var tokenIndex = parseInt(el.getAttribute("data-ti") || "-1", 10);
@@ -675,23 +807,72 @@
     var existingTopicInput = document.getElementById("inpCustomTopic");
     if (existingTopicInput) prevTopicVal = existingTopicInput.value;
 
-    app.innerHTML =
-      '<div class="rt-shell">' +
-        '<header class="rt-topbar">' +
-          '<div class="rt-brand">' +
-            '<a class="btn btn-soft" href="../" id="btnBack">' + IC.back + "<span>חזרה לאינגלישיה</span></a>" +
-            '<div class="rt-logo">' + IC.book + "</div>" +
-            '<div class="rt-title-wrap"><b>טקסטים לקריאה</b><small lang="en" dir="ltr">Reading Texts · Englishia</small></div>' +
-          "</div>" +
-          '<div class="rt-top-actions">' +
-            '<button type="button" class="btn btn-sm ' + (state.muted ? "btn-muted" : "") + '" id="btnMute" aria-pressed="' + (state.muted ? "true" : "false") + '" title="השתקה או ביטול השתקה של ההקראה">' +
-              (state.muted ? IC.volOff : IC.volOn) + "<span>" + (state.muted ? "מושתק" : "הקראה פעילה") + "</span>" +
-            "</button>" +
-            '<button type="button" class="btn btn-sm btn-icon" id="btnFontDown" title="הקטנת טקסט" aria-label="הקטנת טקסט">A-</button>' +
-            '<button type="button" class="btn btn-sm btn-icon" id="btnFontUp" title="הגדלת טקסט להקרנה" aria-label="הגדלת טקסט">A+</button>' +
-          "</div>" +
-        "</header>" +
+    var settingsPanelHtml =
+      '<section class="rt-panel" id="panelSettings"' + (state.settingsOpen ? "" : " hidden") + ">" +
+        '<div class="rt-panel-head"><h2>הגדרות טקסט ורמת קושי</h2><button type="button" class="btn btn-sm btn-icon" id="btnCloseSettings" aria-label="סגירת הגדרות">' + IC.close + "</button></div>" +
+        '<div class="rt-grid">' +
+          '<div class="rt-field"><label for="selLevel">רמת קושי / מודל בגרות</label><select id="selLevel">' + levelOpts + "</select></div>" +
+          '<div class="rt-field"><label for="selGrammar">נושא דקדוקי / קטגוריה</label><select id="selGrammar">' + grammarOpts + "</select></div>" +
+          '<div class="rt-field"><label for="selLength">אורך הטקסט</label><select id="selLength">' + lenOpts + "</select></div>" +
+          '<div class="rt-field"><label for="selParas">כמות פסקאות</label><select id="selParas">' + paraOpts + "</select></div>" +
+          '<div class="rt-field"><label for="selQType">סוג השאלות</label><select id="selQType">' + qOpts + "</select></div>" +
+        "</div>" +
+        '<div class="rt-auto-note">ברירת מחדל אוטומטית עבור <b>' + esc(lvObj.he) + "</b>: כ-" + lvObj.words + " מילים, " + lvObj.paragraphs + " פסקאות, " + esc(lvObj.qAutoHe) + ".</div>" +
+        '<div class="rt-panel-foot">' +
+          '<button type="button" class="btn" id="btnApplyBank">טקסט מיידי מהמאגר</button>' +
+          '<button type="button" class="btn btn-primary" id="btnApplyNew"' + (state.loading ? " disabled" : "") + ">" + IC.refresh + "<span>צור טקסט חדש לפי ההגדרות</span></button>" +
+        "</div>" +
+      "</section>";
 
+    var customPanelHtml =
+      '<section class="rt-panel" id="panelCustom"' + (state.customOpen ? "" : " hidden") + ">" +
+        '<div class="rt-panel-head"><h2>יצירת טקסט אישי לפי נושא</h2><button type="button" class="btn btn-sm btn-icon" id="btnCloseCustom" aria-label="סגירת יצירת טקסט">' + IC.close + "</button></div>" +
+        '<div class="rt-custom-row">' +
+          '<input type="text" id="inpCustomTopic" value="' + esc(prevTopicVal) + '" maxlength="200" placeholder="כתבו תיאור של נושא הטקסט בעברית או באנגלית (למשל: נער שממציא אפליקציה לבית הספר)">' +
+          '<button type="button" class="btn btn-accent" id="btnGenCustom"' + (state.loading ? " disabled" : "") + ">" + IC.pen + "<span>צור טקסט בנושא הזה</span></button>" +
+        "</div>" +
+        '<p class="rt-custom-hint">הטקסט ייווצר אוטומטית לפי ההגדרות שנבחרו כרגע (' + esc(cfg.levelHe) + " · " + esc(cfg.grammarHe) + " · כ-" + cfg.words + " מילים · " + cfg.paragraphs + " פסקאות).</p>" +
+      "</section>";
+
+    var bodyHtml = "";
+    if (state.view === "landing") {
+      bodyHtml =
+        '<section class="rt-hero">' +
+          '<h1 class="rt-hero-title">טקסטים לקריאה באנגלית</h1>' +
+          '<p class="rt-hero-sub">טקסטים מותאמים לרמות יסודי, חטיבה ומודלים של בגרות A, C, E ו-G — עם הקראה, תרגום וחלק דיבור בלחיצה על כל מילה או סימון משפט.</p>' +
+          '<div class="rt-modes">' +
+            '<div class="rt-mode-card">' +
+              '<div>' +
+                '<div class="rt-mode-head"><span class="rt-mode-ic">' + IC.board + '</span><h2>הצגה על הלוח</h2></div>' +
+                '<p style="margin-top:10px">הצגת טקסט על הלוח בכיתה או תרגול עצמי: לחיצה על מילים, תרגום מלא לעברית, הגדרות רמה ודקדוק, יצירת טקסט אישי ומפתח תשובות.</p>' +
+              '</div>' +
+              '<button type="button" class="btn btn-primary btn-xl" id="btnModeBoard">התחל</button>' +
+            '</div>' +
+            '<div class="rt-mode-card is-class">' +
+              '<div>' +
+                '<div class="rt-mode-head"><span class="rt-mode-ic">' + IC.phones + '</span><h2>עונים בטלפונים</h2></div>' +
+                '<p style="margin-top:10px">המורה בוחר טקסט והגדרות, פותח חדר עם קוד ו-QR, וכל תלמיד עונה עצמאית בטלפון. לוח מורה חי מציג ציונים, טעויות, סימון שאלות פתוחות ואפשרות לתיקון או ניסיון חוזר.</p>' +
+              '</div>' +
+              '<button type="button" class="btn btn-accent btn-xl" id="btnModeClass">עונים בטלפונים · פתיחת חדר</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="rt-join-strip">' +
+            '<span>תלמידים? יש לכם קוד מהמורה?</span>' +
+            '<input type="text" id="inpLandCode" inputmode="numeric" maxlength="6" placeholder="קוד 5 ספרות">' +
+            '<button type="button" class="btn btn-soft" id="btnModeJoin">הצטרפות עם קוד</button>' +
+          '</div>' +
+        '</section>';
+    } else if (state.view === "host-setup" && window.RTRoom) {
+      bodyHtml = window.RTRoom.renderHostSetup(cfg, cur, settingsPanelHtml, customPanelHtml, statusHtml);
+    } else if (state.view === "host-room" && window.RTRoom) {
+      bodyHtml = window.RTRoom.renderHostRoom(cur);
+    } else if (state.view === "join" && window.RTRoom) {
+      bodyHtml = window.RTRoom.renderJoinScreen(state.prefillCode);
+    } else if (state.view === "student-room" && window.RTRoom) {
+      bodyHtml = window.RTRoom.renderStudentRoom(cur, state.showHebrew);
+    } else {
+      /* Default: "board" (solo / projector mode) */
+      bodyHtml =
         '<div class="rt-toolbar">' +
           '<div class="rt-pills">' +
             '<span class="rt-pill rt-pill-level">' + esc(curLevel) + "</span>" +
@@ -704,39 +885,15 @@
             '<button type="button" class="btn ' + (state.showHebrew ? "btn-active" : "") + '" id="btnTranslateAll" aria-pressed="' + (state.showHebrew ? "true" : "false") + '">' + IC.translate + "<span>" + (state.showHebrew ? "הסתר תרגום לעברית" : "תרגם הכל לעברית") + "</span></button>" +
             '<button type="button" class="btn ' + (state.settingsOpen ? "btn-active" : "") + '" id="btnSettings">' + IC.sliders + "<span>הגדרות</span></button>" +
             '<button type="button" class="btn ' + (state.customOpen ? "btn-accent" : "") + '" id="btnCustom">' + IC.pen + "<span>יצירת טקסט אישי</span></button>" +
+            '<button type="button" class="btn btn-soft" id="btnBoardToClass">' + IC.phones + "<span>עונים בטלפונים</span></button>" +
           "</div>" +
         "</div>" +
-
-        '<section class="rt-panel" id="panelSettings"' + (state.settingsOpen ? "" : " hidden") + ">" +
-          '<div class="rt-panel-head"><h2>הגדרות טקסט ורמת קושי</h2><button type="button" class="btn btn-sm btn-icon" id="btnCloseSettings" aria-label="סגירת הגדרות">' + IC.close + "</button></div>" +
-          '<div class="rt-grid">' +
-            '<div class="rt-field"><label for="selLevel">רמת קושי / מודל בגרות</label><select id="selLevel">' + levelOpts + "</select></div>" +
-            '<div class="rt-field"><label for="selGrammar">נושא דקדוקי / קטגוריה</label><select id="selGrammar">' + grammarOpts + "</select></div>" +
-            '<div class="rt-field"><label for="selLength">אורך הטקסט</label><select id="selLength">' + lenOpts + "</select></div>" +
-            '<div class="rt-field"><label for="selParas">כמות פסקאות</label><select id="selParas">' + paraOpts + "</select></div>" +
-            '<div class="rt-field"><label for="selQType">סוג השאלות</label><select id="selQType">' + qOpts + "</select></div>" +
-          "</div>" +
-          '<div class="rt-auto-note">ברירת מחדל אוטומטית עבור <b>' + esc(lvObj.he) + "</b>: כ-" + lvObj.words + " מילים, " + lvObj.paragraphs + " פסקאות, " + esc(lvObj.qAutoHe) + ".</div>" +
-          '<div class="rt-panel-foot">' +
-            '<button type="button" class="btn" id="btnApplyBank">טקסט מיידי מהמאגר</button>' +
-            '<button type="button" class="btn btn-primary" id="btnApplyNew"' + (state.loading ? " disabled" : "") + ">" + IC.refresh + "<span>צור טקסט חדש לפי ההגדרות</span></button>" +
-          "</div>" +
-        "</section>" +
-
-        '<section class="rt-panel" id="panelCustom"' + (state.customOpen ? "" : " hidden") + ">" +
-          '<div class="rt-panel-head"><h2>יצירת טקסט אישי לפי נושא</h2><button type="button" class="btn btn-sm btn-icon" id="btnCloseCustom" aria-label="סגירת יצירת טקסט">' + IC.close + "</button></div>" +
-          '<div class="rt-custom-row">' +
-            '<input type="text" id="inpCustomTopic" value="' + esc(prevTopicVal) + '" maxlength="200" placeholder="כתבו תיאור של נושא הטקסט בעברית או באנגלית (למשל: נער שממציא אפליקציה לבית הספר)">' +
-            '<button type="button" class="btn btn-accent" id="btnGenCustom"' + (state.loading ? " disabled" : "") + ">" + IC.pen + "<span>צור טקסט בנושא הזה</span></button>" +
-          "</div>" +
-          '<p class="rt-custom-hint">הטקסט ייווצר אוטומטית לפי ההגדרות שנבחרו כרגע (' + esc(cfg.levelHe) + " · " + esc(cfg.grammarHe) + " · כ-" + cfg.words + " מילים · " + cfg.paragraphs + " פסקאות).</p>" +
-        "</section>" +
-
+        settingsPanelHtml +
+        customPanelHtml +
         statusHtml +
-
         (cur ? (
           '<main class="rt-card" id="rtMain">' +
-            '<p class="rt-tip-line">' + IC.info + "<span>לחצו על כל מילה באנגלית בכותרת, בטקסט או בשאלות כדי לשמוע הקראה ולראות תרגום וחלק דיבור.</span></p>" +
+            '<p class="rt-tip-line">' + IC.info + "<span>לחצו על כל מילה באנגלית או סמנו כמה מילים ברצף כדי לשמוע הקראה ולראות תרגום וחלק דיבור.</span></p>" +
             '<div class="rt-title-block">' +
               '<div class="rt-en-row">' +
                 '<h1 class="rt-en-title" lang="en" dir="ltr">' + renderTappable(cur.title) + "</h1>" +
@@ -746,7 +903,6 @@
             "</div>" +
             paragraphsHtml +
           "</main>" +
-
           (questionsHtml ? (
             '<section class="rt-q-card" id="rtQuestions">' +
               '<div class="rt-q-head">' +
@@ -756,7 +912,30 @@
               questionsHtml +
             "</section>"
           ) : "")
-        ) : "") +
+        ) : "");
+    }
+
+    var showHomeBtn = state.view === "board";
+
+    app.innerHTML =
+      '<div class="rt-shell">' +
+        '<header class="rt-topbar">' +
+          '<div class="rt-brand">' +
+            '<a class="btn btn-soft" href="../" id="btnBack">' + IC.back + "<span>חזרה לאינגלישיה</span></a>" +
+            (showHomeBtn ? '<button type="button" class="btn btn-sm" id="btnGoLanding">דף ראשי</button>' : "") +
+            '<div class="rt-logo">' + IC.book + "</div>" +
+            '<div class="rt-title-wrap"><b>טקסטים לקריאה</b><small lang="en" dir="ltr">Reading Texts · Englishia</small></div>' +
+          "</div>" +
+          '<div class="rt-top-actions">' +
+            '<button type="button" class="btn btn-sm ' + (state.muted ? "btn-muted" : "") + '" id="btnMute" aria-pressed="' + (state.muted ? "true" : "false") + '" title="השתקה או ביטול השתקה של ההקראה">' +
+              (state.muted ? IC.volOff : IC.volOn) + "<span>" + (state.muted ? "מושתק" : "הקראה פעילה") + "</span>" +
+            "</button>" +
+            '<button type="button" class="btn btn-sm btn-icon" id="btnFontDown" title="הקטנת טקסט" aria-label="הקטנת טקסט">A-</button>' +
+            '<button type="button" class="btn btn-sm btn-icon" id="btnFontUp" title="הגדלת טקסט להקרנה" aria-label="הגדלת טקסט">A+</button>' +
+          "</div>" +
+        "</header>" +
+
+        bodyHtml +
 
         '<footer class="rt-foot">' +
           "© 2026 Amir · Englishia · All rights reserved · Reading Texts Demo version " + VERSION + "<br>" +
@@ -764,7 +943,7 @@
         "</footer>" +
       "</div>" +
 
-      '<div class="rt-pop" id="rtPop" hidden role="dialog" aria-label="תרגום מילה">' +
+      '<div class="rt-pop" id="rtPop" hidden role="dialog" aria-label="תרגום מילה או ביטוי">' +
         '<div class="rt-pop-top">' +
           '<span class="rt-pop-word" id="rtPopWord" lang="en" dir="ltr"></span>' +
           '<div class="rt-pop-btns">' +
@@ -782,6 +961,36 @@
 
   function wireEvents() {
     var byId = function (id) { return document.getElementById(id); };
+
+    if (byId("btnModeBoard")) byId("btnModeBoard").onclick = function () {
+      state.view = "board";
+      render();
+    };
+    if (byId("btnModeClass")) byId("btnModeClass").onclick = function () {
+      state.view = "host-setup";
+      render();
+    };
+    if (byId("btnBoardToClass")) byId("btnBoardToClass").onclick = function () {
+      state.view = "host-setup";
+      render();
+    };
+    if (byId("btnGoLanding")) byId("btnGoLanding").onclick = function () {
+      stopSpeech();
+      closePopup();
+      state.view = "landing";
+      render();
+    };
+    if (byId("btnModeJoin")) byId("btnModeJoin").onclick = function () {
+      var c = (byId("inpLandCode") && byId("inpLandCode").value) || "";
+      state.prefillCode = String(c).replace(/\D/g, "").slice(0, 6);
+      state.view = "join";
+      render();
+    };
+    if (byId("inpLandCode")) byId("inpLandCode").onkeydown = function (e) {
+      if (e.key === "Enter" && byId("btnModeJoin")) byId("btnModeJoin").click();
+    };
+
+    if (window.RTRoom) window.RTRoom.wireRoomEvents();
 
     if (byId("btnMute")) byId("btnMute").onclick = function () {
       state.muted = !state.muted;
@@ -907,6 +1116,9 @@
       shellEl.onclick = function (e) {
         var wordBtn = e.target.closest && e.target.closest(".w");
         if (wordBtn) {
+          var selTxt = (window.getSelection && window.getSelection().toString() || "").trim();
+          var selWords = selTxt.match(/[A-Za-z\u00C0-\u024F]+(?:['’-][A-Za-z\u00C0-\u024F]+)*/g) || [];
+          if (selWords.length >= 2 || Date.now() - state.lastPhraseAt < 350) return;
           e.stopPropagation();
           openWordPopup(wordBtn);
           return;
@@ -936,11 +1148,22 @@
     }
   }
 
+  /* Multi-word drag / long-press selection translation (desktop + mobile) */
+  document.addEventListener("mouseup", function () {
+    setTimeout(function () { tryShowSelectionPopup(); }, 10);
+  });
+  var selTimer = null;
+  document.addEventListener("selectionchange", function () {
+    clearTimeout(selTimer);
+    selTimer = setTimeout(function () { tryShowSelectionPopup(); }, 380);
+  });
+
   /* Global outside-click & Escape to close popup */
   document.addEventListener("click", function (e) {
     var pop = document.getElementById("rtPop");
     if (!pop || pop.hidden) return;
     if (pop.contains(e.target)) return;
+    if (Date.now() - state.lastPhraseAt < 350) return;
     if (e.target.closest && e.target.closest(".w")) return;
     closePopup();
   });
@@ -949,8 +1172,34 @@
     if (e.key === "Escape") closePopup();
   });
 
-  /* Boot: load a random text from the built-in bank immediately (instant render) */
+  /* Expose shared helpers to room.js */
+  window.RT_HELPERS = {
+    esc: esc,
+    IC: IC,
+    render: render,
+    renderTappable: renderTappable,
+    countWords: countWords,
+    questionTypeLabel: questionTypeLabel,
+    optionLetter: optionLetter,
+    stripOptionPrefix: stripOptionPrefix,
+    isCorrectOption: isCorrectOption,
+    levelLabel: function (k) { return (LEVELS[k] && LEVELS[k].he) || k; },
+    grammarLabel: function (k) { return (GRAMMARS[k] && GRAMMARS[k].he) || k; },
+    getCurrent: function () { return state.current; },
+    setCurrentSilent: function (t) { state.current = t; },
+    setShowHebrew: function (v) { state.showHebrew = !!v; },
+    setView: function (v) { stopSpeech(); closePopup(); state.view = v; render(); }
+  };
+
+  /* Boot: load a random bank text; if ?code= is in URL, go straight to student join screen */
   var first = pickFromBank();
   state.current = first;
+  try {
+    var urlCode = String(new URLSearchParams(location.search).get("code") || "").replace(/\D/g, "").slice(0, 6);
+    if (urlCode.length >= 4) {
+      state.prefillCode = urlCode;
+      state.view = "join";
+    }
+  } catch (e) {}
   render();
 })();
