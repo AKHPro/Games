@@ -1,8 +1,8 @@
-/* Reading Texts · טקסטים לקריאה · Main App · Demo v1.1.2 */
+/* Reading Texts · טקסטים לקריאה · Main App · Demo v1.1.4 */
 (function () {
   "use strict";
 
-  var VERSION = "1.1.2";
+  var VERSION = "1.1.4";
   var LS_MUTED = "englishia_rt_muted";
   var LS_SCALE = "englishia_rt_scale";
   var LS_SETTINGS = "englishia_rt_settings_v1";
@@ -1418,7 +1418,7 @@
     if (!app) return;
     var room = window.RTRoom && window.RTRoom.state;
     var projecting = !teacherShadow && state.view === "host-room" && room && room.role === "host" && room.showText;
-    var privateBoard = !teacherShadow && state.view === "host-room" && room && room.role === "host" && room.hideResults;
+    var privateBoard = !teacherShadow && state.view === "host-room" && room && room.role === "host";
     var classroom = state.view === "host-setup" || state.view === "host-room";
 
     if (backgroundRendering && state.view === "host-room" && room) {
@@ -1515,7 +1515,7 @@
       questionsHtml = cur.questions.map(function (q, qi) {
         var qSid = "q-" + qi;
         var chosenIdx = projecting ? undefined : state.mcChoice[qi];
-        var showThisAns = projecting ? (!room.hideResults && !!room.revealAnswers) : (state.showAnswers || !!state.openAns[qi]);
+        var showThisAns = projecting ? false : (state.showAnswers || !!state.openAns[qi]);
 
         var body = "";
         if (q.type === "mc" && q.options && q.options.length) {
@@ -1656,6 +1656,8 @@
       bodyHtml = window.RTRoom.renderJoinScreen(state.prefillCode);
     } else if (state.view === "student-room" && window.RTRoom) {
       bodyHtml = window.RTRoom.renderStudentRoom(cur, state.showHebrew);
+    } else if (state.view === "checker" && window.RTRoom) {
+      bodyHtml = window.RTRoom.renderCheckerRoom();
     } else {
       /* Default: "board" (solo / projector mode) */
       bodyHtml =
@@ -2372,6 +2374,11 @@
     if (urlCode.length >= 4) {
       state.prefillCode = urlCode;
       state.view = "join";
+      var checkerPin = String(new URLSearchParams(location.search).get("checker") || "").replace(/\D/g, "").slice(0, 8);
+      if (checkerPin && window.RTRoom) {
+        window.RTRoom.state.joinAsChecker = true;
+        window.RTRoom.state.checkerPinInput = checkerPin;
+      }
     }
   } catch (e) {}
   var teacherParams = new URLSearchParams(location.search);

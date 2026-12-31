@@ -1,4 +1,4 @@
-/* Reading Texts · Classroom Mode (Host Dashboard + Student Room) · Demo v1.1.2 */
+/* Reading Texts · Classroom Mode (Host Dashboard + Student Room) · Demo v1.1.4 */
 (function (global) {
   "use strict";
 
@@ -659,7 +659,7 @@
     R.extra = null;
     if (R.role === "host") resetAiGrading();
     if (R.role === "host" && global.RTTeacher) global.RTTeacher.roomClosed(R.code);
-    R.hideResults = false;
+    R.hideResults = true;
     clearInterval(R.beatTimer);
     clearInterval(R.awayTimer);
     R.beatTimer = null;
@@ -815,7 +815,12 @@
     } catch (e) { return R.cid; }
   }
   function studentHello() {
-    return { t: "hello", name: R.name, away: !!document.hidden, translationId: translationIdentity() };
+    var hello = { t: "hello", name: R.name, away: !!document.hidden, translationId: translationIdentity() };
+    if (R.role === "checker" || R.joinAsChecker) {
+      hello.checker = true;
+      hello.pin = R.checkerPinInput || "";
+    }
+    return hello;
   }
   function draftContext() {
     return [R.role, R.code, R.round, R.textIndex || 0, R.attempt || 1].join(":");
@@ -951,6 +956,743 @@
       }).join("") + "</div></div>";
   }
 
+
+  /* ==================== ROUND HISTORY, SWITCHING AND CHECKERS ==================== */
+  R.allowRoundSwitch = true;
+  R.archives = {};
+  R.checkers = {};
+  R.checkerPin = "";
+  R.checkerMode = false;
+  R.roundCatalog = [];
+  R.roundPickerOpen = false;
+  R.openHistoryRound = null;
+  R.latestRound = 1;
+  R.classScores = {};
+
+  function cloneJson(v) {
+    return v == null ? v : JSON.parse(JSON.stringify(v));
+  }
+
+  function freshWork(cid, name, text) {
+    return {
+      cid: cid,
+      name: name || "",
+      status: "joined",
+      answered: 0,
+      total: ((text && text.questions) || []).length,
+      attempt: 1,
+      answers: {},
+      draftAnswers: {},
+      draftFixIndices: null,
+      manualGrades: {},
+      qStates: {},
+      score: null,
+      mistakes: 0,
+      pendingCount: 0,
+      aiGrades: {},
+      aiFailed: {},
+      textIndex: 0,
+      previousTexts: [],
+      teacherScore: null
+    };
+  }
+
+  function snapshotWork(s) {
+    return {
+      cid: s.cid,
+      name: s.name,
+      status: s.status,
+      answered: s.answered,
+      total: s.total,
+      attempt: s.attempt || 1,
+      answers: cloneJson(s.answers || {}),
+      draftAnswers: cloneJson(s.draftAnswers || {}),
+      draftFixIndices: cloneJson(s.draftFixIndices || null),
+      manualGrades: cloneJson(s.manualGrades || {}),
+      qStates: cloneJson(s.qStates || {}),
+      score: s.score,
+      mistakes: s.mistakes,
+      pendingCount: s.pendingCount || 0,
+      aiGrades: cloneJson(s.aiGrades || {}),
+      aiFailed: cloneJson(s.aiFailed || {}),
+      textIndex: s.textIndex || 0,
+      previousTexts: cloneJson(s.previousTexts || []),
+      teacherScore: s.teacherScore == null ? null : s.teacherScore
+    };
+  }
+
+  function archiveCurrentRound() {
+    var students = {};
+    R.studentOrder.forEach(function (cid) {
+      var s = R.students[cid];
+      if (s) students[cid] = snapshotWork(s);
+    });
+    R.archives[R.round] = {
+      round: R.round,
+      text: cloneJson(H().getCurrent()),
+      payload: R.hostPayload,
+      settings: cloneJson(R.roundSettings),
+      extras: cloneJson(R.extras || []),
+      extraEnabled: !!R.extraEnabled,
+      extraCount: R.extraCount,
+      revealAnswers: !!R.revealAnswers,
+      classScore: R.classScores[R.round] == null ? null : R.classScores[R.round],
+      students: students
+    };
+  }
+
+  function roundTextAt(round, index) {
+    if (Number(round) === R.round) return extraTextAt(index || 0);
+    var a = R.archives[round];
+    if (!a) return null;
+    if (!index) return a.text;
+    var e = a.extras && a.extras[index - 1];
+    return e && e.text ? e.text : a.text;
+  }
+
+  function workFor(cid, round) {
+    round = Number(round) || R.round;
+    var stu = R.students[cid];
+    if (!stu) return null;
+    if (round === R.round) return stu;
+    var a = R.archives[round];
+    if (!a) return null;
+    if (!a.students[cid]) a.students[cid] = freshWork(cid, stu.name, roundTextAt(round, 0));
+    a.students[cid].name = stu.name;
+    return a.students[cid];
+  }
+
+  function textOfWork(round, work) {
+    if (!work) return roundTextAt(round, 0);
+    if (work.archived && work.text) return work.text;
+    return roundTextAt(round, work.textIndex || 0);
+  }
+
+  function displayedScore(work) {
+    if (!work) return null;
+    if (typeof work.teacherScore === "number") return work.teacherScore;
+    return typeof work.score === "number" ? work.score : null;
+  }
+
+  function studentViewRound(stu) {
+    var v = stu && stu.viewRound;
+    if (!v || (!R.allowRoundSwitch && v !== R.round)) return R.round;
+    if (v !== R.round && !R.archives[v]) return R.round;
+    return v;
+  }
+
+  function roundsCatalog(cid) {
+    var out = [];
+    Object.keys(R.archives || {}).forEach(function (k) {
+      var a = R.archives[k];
+      var w = cid && a.students ? a.students[cid] : null;
+      out.push({
+        round: a.round,
+        title: a.text ? a.text.title : "",
+        submitted: !!(w && (w.status === "submitted" || (w.previousTexts && w.previousTexts.length)))
+      });
+    });
+    var cur = H().getCurrent();
+    var live = cid ? R.students[cid] : null;
+    out.push({
+      round: R.round,
+      title: cur ? cur.title : "",
+      submitted: !!(live && (live.status === "submitted" || (live.previousTexts && live.previousTexts.length)))
+    });
+    out.sort(function (a, b) { return a.round - b.round; });
+    return out;
+  }
+
+  function extraInfoFor(round, work) {
+    var a = Number(round) === R.round ? null : R.archives[round];
+    var enabled = a ? !!a.extraEnabled : !!R.extraEnabled;
+    var count = a ? a.extraCount : R.extraCount;
+    var i = (work && work.textIndex) || 0;
+    var next = i + 1;
+    var total = 1 + (enabled ? count : 0);
+    return {
+      textIndex: i,
+      enabled: enabled,
+      total: total,
+      available: enabled && !R.ended && next <= count,
+      ready: !!roundTextAt(round, next) && next <= count
+    };
+  }
+
+  function roundStateMessage(stu, round, type) {
+    round = Number(round) || R.round;
+    var work = workFor(stu.cid, round) || stu;
+    var text = textOfWork(round, work);
+    var a = round === R.round ? null : R.archives[round];
+    return Object.assign({
+      t: type || "round-state",
+      round: round,
+      latestRound: R.round,
+      allowRoundSwitch: R.allowRoundSwitch !== false,
+      rounds: roundsCatalog(stu.cid),
+      payload: buildTextPayload(text),
+      extra: extraInfoFor(round, work),
+      textIndex: work.textIndex || 0,
+      revealAnswers: a ? !!a.revealAnswers : !!R.revealAnswers,
+      ended: R.ended,
+      studentState: {
+        draftAnswers: work.draftAnswers || {},
+        attempt: work.attempt || 1,
+        submitted: work.status === "submitted",
+        score: displayedScore(work),
+        mistakes: work.mistakes,
+        qStates: work.qStates || {},
+        answers: work.answers || {},
+        status: work.status,
+        wrongIndices: wrongIndicesFor(work, text)
+      }
+    }, translationMessage(stu));
+  }
+
+  function sendRoundState(cid, round, type) {
+    var stu = R.students[cid];
+    if (!R.conn || !stu) return;
+    R.conn.send(cid, roundStateMessage(stu, round, type));
+  }
+
+  function broadcastRoundCatalog() {
+    if (!R.conn) return;
+    R.studentOrder.forEach(function (cid) {
+      var stu = R.students[cid];
+      if (!stu || stu.isChecker) return;
+      R.conn.send(cid, {
+        t: "rounds",
+        latestRound: R.round,
+        allowRoundSwitch: R.allowRoundSwitch !== false,
+        rounds: roundsCatalog(cid),
+        viewRound: studentViewRound(stu)
+      });
+    });
+    notifyCheckers();
+  }
+
+  function applyStudentRound(m) {
+    var txt = unpackTextPayload(m.payload);
+    if (!txt) { requestStudentText(m); return false; }
+    finishStudentSync();
+    clearDraftTimer();
+    H().clearInteraction(true);
+    H().setCurrentSilent(txt);
+    R.round = Number(m.round) || 1;
+    R.latestRound = Number(m.latestRound) || R.round;
+    R.allowRoundSwitch = m.allowRoundSwitch !== false;
+    if (Array.isArray(m.rounds)) R.roundCatalog = m.rounds;
+    R.textIndex = m.textIndex || 0;
+    R.extra = m.extra || null;
+    R.nextPending = false;
+    R.attempt = 1;
+    R.submitted = false;
+    R.answers = {};
+    R.lockedGood = {};
+    R.fixIndices = null;
+    R.qStates = {};
+    R.score = null;
+    R.mistakes = null;
+    receiveTranslationSettings(m);
+    if (!R.allowTranslate) H().setShowHebrew(false);
+    R.revealAnswers = !!m.revealAnswers;
+    R.ended = !!m.ended;
+    var ss = m.studentState;
+    if (ss) {
+      R.attempt = ss.attempt || 1;
+      R.submitted = !!ss.submitted;
+      R.answers = Object.assign({}, ss.answers || {});
+      R.score = ss.score;
+      R.mistakes = ss.mistakes;
+      R.qStates = ss.qStates || {};
+      if (ss.status === "fixing") {
+        R.fixIndices = (ss.wrongIndices || []).slice();
+        (txt.questions || []).forEach(function (q, i) {
+          if (R.fixIndices.indexOf(i) < 0) R.lockedGood[i] = true;
+        });
+        R.banner = "המורה ביקש לתקן בסבב " + R.round + ". השאלות המסומנות פתוחות לתיקון.";
+      } else if (ss.status === "retrying") {
+        R.banner = "המורה ביקש לנסות שוב בסבב " + R.round + ".";
+      }
+      if (ss.draftAnswers && !ss.submitted) Object.assign(R.answers, ss.draftAnswers);
+    }
+    R.joined = true;
+    R.roundPickerOpen = false;
+    resetDraftSync();
+    H().setView("student-room");
+    return true;
+  }
+
+  function requestRoundSwitch(round) {
+    if (R.role !== "student" || !R.conn || !R.joined) return;
+    round = Number(round);
+    if (!round || round === R.round) { R.roundPickerOpen = false; H().render(); return; }
+    if (R.allowRoundSwitch === false && round !== R.latestRound) return;
+    flushDraft();
+    R.conn.send({ t: "switch-round", round: round });
+    R.roundPickerOpen = false;
+    H().render();
+  }
+
+  function roundPickerHtml() {
+    if (!R.roundPickerOpen) return "";
+    var esc = H().esc;
+    var list = (R.roundCatalog || []).slice();
+    if (!list.length) list = [{ round: R.latestRound || R.round, title: (H().getCurrent() || {}).title || "", submitted: !!R.submitted }];
+    var locked = R.allowRoundSwitch === false;
+    return '<div class="rt-modal-bg" id="roundPickerModal">' +
+      '<div class="rt-modal rt-round-picker" role="dialog" aria-label="בחירת סבב">' +
+      "<h2>בחירת סבב</h2>" +
+      (locked ? "<p>המורה נעל את המעבר בין סבבים.</p>" : "<p>אפשר לעבור לסבב קודם ולראות או להמשיך את התשובות שלו.</p>") +
+      '<div class="rt-round-list">' + list.map(function (item) {
+        var current = Number(item.round) === Number(R.round);
+        var disabled = locked && Number(item.round) !== Number(R.latestRound || R.round);
+        return '<button type="button" class="rt-round-choice' + (current ? " is-current" : "") + '" data-pick-round="' + item.round + '"' + (disabled ? " disabled" : "") + ">" +
+          "<b>סבב " + item.round + "</b>" +
+          '<span dir="ltr">' + esc(item.title || "") + "</span>" +
+          "<span>" + (item.submitted ? "נענה" : "לא נענה") + "</span>" +
+          (Number(item.round) === Number(R.latestRound || R.round) ? "<small>הסבב הנוכחי</small>" : "") +
+          "</button>";
+      }).join("") + "</div>" +
+      '<button type="button" class="btn" id="btnCloseRoundPicker">סגירה</button>' +
+      "</div></div>";
+  }
+
+  function historyRoundHtml() {
+    if (!R.openHistoryRound || !R.archives[R.openHistoryRound]) return "";
+    var esc = H().esc;
+    var round = R.openHistoryRound;
+    var a = R.archives[round];
+    var ids = R.studentOrder.slice();
+    Object.keys(a.students || {}).forEach(function (cid) { if (ids.indexOf(cid) < 0) ids.push(cid); });
+    var scores = [];
+    var cards = ids.map(function (cid) {
+      var live = R.students[cid];
+      if (live && live.isChecker && !a.students[cid]) return "";
+      var w = a.students[cid];
+      var name = live ? live.name : (w ? w.name : cid);
+      if (!w) w = freshWork(cid, name, a.text);
+      var text = textOfWork(round, w);
+      var qs = (text && text.questions) || [];
+      var score = displayedScore(w);
+      if (typeof score === "number" && w.status === "submitted") scores.push(score);
+      var detail = "";
+      if (w.status === "submitted") {
+        detail = '<div class="rt-stu-detail">' + qs.map(function (q, qi) {
+          var stObj = (w.qStates && w.qStates[qi]) || { status: "pending" };
+          var stLabel = stObj.status === "good" ? "נכון" : stObj.status === "bad" ? "שגוי" : stObj.status === "partial" ? "חלקי" : "ממתין לבדיקה";
+          var manualBtns = q.type !== "mc"
+            ? '<div class="rt-grade-btns">' + ["good", "partial", "bad"].map(function (v) {
+                var label = v === "good" ? "נכון" : v === "partial" ? "חלקי" : "שגוי";
+                return '<button type="button" class="btn btn-sm ' + (stObj.status === v ? "is-picked-" + v : "") + '" data-round-grade="' + esc(cid) + '" data-round-id="' + round + '" data-round-q="' + qi + '" data-round-val="' + v + '">' + label + "</button>";
+              }).join("") + "</div>"
+            : "";
+          return '<div class="rt-stu-qrow is-' + stObj.status + '">' +
+            '<div class="rt-stu-qhead"><span>שאלה ' + (qi + 1) + " · " + stLabel + '</span><span dir="ltr">' + esc(q.en || "") + "</span></div>" +
+            '<div class="rt-stu-ans"><div><b>תשובת התלמיד:</b> <span class="ltr-line" dir="ltr">' + answerDisplay(w, q, w.answers ? w.answers[qi] : undefined, qi) + "</span></div>" +
+            '<div style="color:var(--good);margin-top:3px"><b>תשובה נכונה / דוגמה:</b> <span class="ltr-line" dir="ltr">' + esc(q.answer || "") + "</span></div></div>" +
+            aiGradeHtml(w, qi) + manualBtns + "</div>";
+        }).join("") + "</div>";
+      } else {
+        detail = draftDetailsHtml(w, qs);
+      }
+      return '<article class="rt-stu-card" data-history-student="' + esc(cid) + '">' +
+        '<div class="rt-stu-top"><div class="rt-stu-id"><span class="rt-stu-name">' + esc(name) + "</span>" +
+        '<span class="rt-pill">' + esc(statusBadgeHe(w)) + "</span>" +
+        '<span class="rt-pill">ניסיון ' + (w.attempt || 1) + "</span>" +
+        (w.status === "submitted" && typeof score === "number" ? '<span class="rt-score-pill">ציון: ' + score + "%</span>" : "") +
+        "</div>" +
+        '<div class="rt-stu-acts">' +
+        '<label class="rt-score-edit">ציון <input type="number" min="0" max="100" inputmode="numeric" data-score-cid="' + esc(cid) + '" data-score-round="' + round + '" value="' + (typeof w.teacherScore === "number" ? w.teacherScore : (typeof w.score === "number" ? w.score : "")) + '"></label>' +
+        (w.status === "submitted" && wrongIndicesFor(w, text).length && !R.ended ? '<button type="button" class="btn btn-sm btn-accent" data-round-fix="' + esc(cid) + '" data-round-id="' + round + '">תקן טעויות</button>' : "") +
+        (!R.ended ? '<button type="button" class="btn btn-sm" data-round-retry="' + esc(cid) + '" data-round-id="' + round + '">נסה שוב</button>' : "") +
+        "</div></div>" + detail + "</article>";
+    }).join("");
+    var avg = scores.length ? Math.round(scores.reduce(function (n, x) { return n + x; }, 0) / scores.length) : "";
+    var overall = a.classScore == null ? avg : a.classScore;
+    return '<section class="rt-panel rt-history-full" id="rtHistoryRoundView">' +
+      '<div class="rt-panel-head"><h2>סבב ' + round + ' · <span dir="ltr">' + esc(a.text ? a.text.title : "") + "</span></h2>" +
+      '<button type="button" class="btn btn-sm" id="btnCloseHistoryRound">סגירה</button></div>' +
+      '<div class="rt-score-edit rt-overall-score"><label>ציון כללי <input type="number" min="0" max="100" inputmode="numeric" data-class-score="' + round + '" value="' + (overall === "" ? "" : overall) + '"></label>' +
+      (avg !== "" ? "<span>ממוצע מחושב: " + avg + "</span>" : "") + "</div>" +
+      '<div class="rt-bar-btns">' +
+      (!R.ended ? '<button type="button" class="btn btn-sm btn-accent" data-round-fix-all="' + round + '">תקנו טעויות לכולם</button>' : "") +
+      (!R.ended ? '<button type="button" class="btn btn-sm" data-round-retry-all="' + round + '">נסו שוב לכולם</button>' : "") +
+      '<button type="button" class="btn btn-sm btn-soft" data-ai-check="history">בדוק עכשיו ב-AI</button>' +
+      "</div>" +
+      '<div class="rt-stu-list">' + cards + "</div></section>";
+  }
+
+  function setTeacherScore(cid, round, value) {
+    var w = workFor(cid, round);
+    if (!w) return;
+    if (value === "" || value == null) w.teacherScore = null;
+    else {
+      var n = Number(value);
+      if (!isFinite(n)) return;
+      w.teacherScore = Math.max(0, Math.min(100, Math.round(n)));
+    }
+    notifyStudentGrade(cid, round);
+    H().render();
+    notifyCheckers();
+  }
+
+  function setClassScore(round, value) {
+    round = Number(round);
+    var n = null;
+    if (!(value === "" || value == null)) {
+      n = Number(value);
+      if (!isFinite(n)) return;
+      n = Math.max(0, Math.min(100, Math.round(n)));
+    }
+    if (round === R.round) R.classScores[round] = n;
+    else if (R.archives[round]) R.archives[round].classScore = n;
+    H().render();
+    notifyCheckers();
+  }
+
+  function notifyStudentGrade(cid, round) {
+    var stu = R.students[cid];
+    var w = workFor(cid, round);
+    if (!R.conn || !stu || !w) return;
+    if (studentViewRound(stu) !== Number(round)) return;
+    R.conn.send(cid, {
+      t: "grade",
+      round: Number(round),
+      textIndex: w.textIndex || 0,
+      attempt: w.attempt,
+      score: displayedScore(w),
+      mistakes: w.mistakes,
+      pendingCount: w.pendingCount,
+      qStates: w.qStates,
+      revealAnswers: Number(round) === R.round ? R.revealAnswers : !!(R.archives[round] && R.archives[round].revealAnswers)
+    });
+  }
+
+  function gradeWork(cid, round, qi, value) {
+    var w = workFor(cid, round);
+    if (!w || !validVerdict(value)) return;
+    if (w.status !== "submitted") return;
+    w.manualGrades = w.manualGrades || {};
+    w.manualGrades[qi] = value;
+    computeStudentScore(w, textOfWork(round, w));
+    notifyStudentGrade(cid, round);
+    H().render();
+    notifyCheckers();
+  }
+
+  function sendRoundFix(cid, round) {
+    var stu = R.students[cid];
+    var w = workFor(cid, round);
+    var text = textOfWork(round, w);
+    if (!stu || !w || !text || !R.conn || R.ended) return;
+    if (w.status !== "submitted") return;
+    var wrong = wrongIndicesFor(w, text);
+    if (!wrong.length) return;
+    w.attempt = (w.attempt || 1) + 1;
+    w.status = "fixing";
+    w.draftAnswers = {};
+    w.draftFixIndices = wrong.slice();
+    wrong.forEach(function (qi) {
+      if (w.manualGrades) delete w.manualGrades[qi];
+      if (w.aiGrades) delete w.aiGrades[qi];
+      if (w.aiFailed) delete w.aiFailed[qi];
+    });
+    stu.viewRound = Number(round);
+    R.conn.send(cid, {
+      t: "fix",
+      round: Number(round),
+      latestRound: R.round,
+      textIndex: w.textIndex || 0,
+      attempt: w.attempt,
+      wrongIndices: wrong,
+      qStates: w.qStates,
+      switchToRound: true
+    });
+    sendRoundState(cid, round, "round-state");
+    H().backgroundRender();
+    notifyCheckers();
+  }
+
+  function sendRoundRetry(cid, round) {
+    var stu = R.students[cid];
+    var w = workFor(cid, round);
+    if (!stu || !w || !R.conn || R.ended) return;
+    w.attempt = (w.attempt || 1) + 1;
+    w.status = "retrying";
+    w.answers = {};
+    w.draftAnswers = {};
+    w.draftFixIndices = null;
+    w.manualGrades = {};
+    w.aiGrades = {};
+    w.aiFailed = {};
+    w.qStates = {};
+    w.score = null;
+    w.teacherScore = null;
+    w.mistakes = 0;
+    w.answered = 0;
+    stu.viewRound = Number(round);
+    R.conn.send(cid, {
+      t: "retry",
+      round: Number(round),
+      latestRound: R.round,
+      textIndex: w.textIndex || 0,
+      attempt: w.attempt,
+      switchToRound: true
+    });
+    sendRoundState(cid, round, "round-state");
+    H().backgroundRender();
+    notifyCheckers();
+  }
+
+  function makeCheckerPin() {
+    return String(1000 + Math.floor(Math.random() * 9000));
+  }
+
+  function checkerInviteHtml() {
+    if (!H().isTeacherShadow() || R.role !== "host") return "";
+    var esc = H().esc;
+    var url = joinURL(R.code) + "&checker=" + encodeURIComponent(R.checkerPin || "");
+    var list = Object.keys(R.checkers || {}).map(function (cid) {
+      var c = R.checkers[cid];
+      return '<span class="rt-pill">' + esc(c.name || "בודק") + ' <button type="button" class="btn btn-sm" data-revoke-checker="' + esc(cid) + '">בטל הרשאה</button></span>';
+    }).join("");
+    R.studentOrder.forEach(function (cid) {
+      var s = R.students[cid];
+      if (s && s.isChecker) list += '<span class="rt-pill">' + esc(s.name) + ' <button type="button" class="btn btn-sm" data-revoke-checker="' + esc(cid) + '">בטל הרשאה</button></span>';
+    });
+    return '<section class="rt-panel rt-checker-invite" id="rtCheckerInvite">' +
+      '<div class="rt-panel-head"><h2>הצטרף כבודק</h2></div>' +
+      "<p>הקישור, קוד ה־QR והקוד הסודי מופיעים רק בחלון התוצאות, ולא על הלוח.</p>" +
+      '<div class="rt-checker-invite-row"><div class="rt-checker-qr">' + qrSvg(url) + "</div>" +
+      '<div><div><b>קוד סודי:</b> <span dir="ltr">' + esc(R.checkerPin || "") + "</span></div>" +
+      '<div class="rt-join-url" dir="ltr">' + esc(url) + "</div>" +
+      '<div class="rt-pills">' + (list || '<span class="rt-pill">אין בודקים כרגע</span>') + "</div></div></div></section>";
+  }
+
+  function checkerSnapshot() {
+    var rounds = [];
+    function packRound(round, text, studentsMap, classScore) {
+      var students = [];
+      var ids = R.studentOrder.slice();
+      Object.keys(studentsMap || {}).forEach(function (cid) { if (ids.indexOf(cid) < 0) ids.push(cid); });
+      ids.forEach(function (cid) {
+        var live = R.students[cid];
+        var w = studentsMap ? studentsMap[cid] : null;
+        if (!w && round === R.round) w = live;
+        if (!w) return;
+        if (live && live.isChecker && !studentsMap) return;
+        var t = textOfWork(round, w);
+        students.push({
+          cid: cid,
+          name: live ? live.name : w.name,
+          status: w.status,
+          attempt: w.attempt || 1,
+          score: displayedScore(w),
+          mistakes: w.mistakes,
+          pendingCount: w.pendingCount || 0,
+          textIndex: w.textIndex || 0,
+          viewRound: live ? studentViewRound(live) : round,
+          answers: w.answers || {},
+          draftAnswers: w.draftAnswers || {},
+          qStates: w.qStates || {},
+          aiGrades: w.aiGrades || {},
+          questions: ((t && t.questions) || []).map(function (q) {
+            return { en: q.en, type: q.type, answer: q.answer, options: q.options || [] };
+          })
+        });
+      });
+      rounds.push({ round: round, title: text ? text.title : "", classScore: classScore == null ? null : classScore, students: students });
+    }
+    Object.keys(R.archives || {}).sort(function (a, b) { return Number(a) - Number(b); }).forEach(function (k) {
+      var a = R.archives[k];
+      packRound(a.round, a.text, a.students, a.classScore);
+    });
+    packRound(R.round, H().getCurrent(), null, R.classScores[R.round]);
+    return { t: "checker-state", code: R.code, latestRound: R.round, ended: !!R.ended, rounds: rounds };
+  }
+
+  function notifyCheckers() {
+    if (R.role !== "host" || !R.conn) return;
+    var snap = null;
+    function sendTo(cid) {
+      if (!snap) snap = checkerSnapshot();
+      R.conn.send(cid, snap);
+    }
+    Object.keys(R.checkers || {}).forEach(sendTo);
+    R.studentOrder.forEach(function (cid) {
+      if (R.students[cid] && R.students[cid].isChecker) sendTo(cid);
+    });
+  }
+
+  function setChecker(cid, on) {
+    var stu = R.students[cid];
+    if (stu) {
+      stu.isChecker = !!on;
+      if (R.conn) R.conn.send(cid, { t: "checker-role", checker: !!on });
+      if (on) notifyCheckers();
+      else sendRoundState(cid, R.round, "welcome");
+    } else if (R.checkers[cid] && !on) {
+      if (R.conn) R.conn.send(cid, { t: "checker-role", checker: false });
+      delete R.checkers[cid];
+    }
+    H().render();
+  }
+
+  function isCheckerSender(cid) {
+    return !!(R.checkers && R.checkers[cid]) || !!(R.students[cid] && R.students[cid].isChecker);
+  }
+
+  function handleCheckerCommand(cid, m) {
+    if (!isCheckerSender(cid)) return;
+    var action = m.action;
+    var round = Number(m.round) || R.round;
+    if (action === "grade") gradeWork(m.student, round, Number(m.qi), m.value);
+    else if (action === "fix") sendRoundFix(m.student, round);
+    else if (action === "retry") sendRoundRetry(m.student, round);
+    else if (action === "fix-all") R.studentOrder.forEach(function (id) { if (!(R.students[id] && R.students[id].isChecker)) sendRoundFix(id, round); });
+    else if (action === "retry-all") R.studentOrder.forEach(function (id) { if (!(R.students[id] && R.students[id].isChecker)) sendRoundRetry(id, round); });
+    else if (action === "ai-check") startAiGrading(true);
+    else if (action === "score") setTeacherScore(m.student, round, m.value);
+    else if (action === "class-score") setClassScore(round, m.value);
+    notifyCheckers();
+  }
+
+  function renderCheckerRoom() {
+    var esc = H().esc;
+    var data = R.checkerData;
+    if (R.checkerRevoked) {
+      return '<section class="rt-center-card"><h1>הרשאת הבודק בוטלה</h1><p>המורה ביטל את הרשאת הבדיקה.</p></section>';
+    }
+    if (!data) return '<section class="rt-center-card"><h1>בודק תשובות</h1><p>מתחבר ללוח הבדיקה...</p></section>';
+    var selected = R.checkerRound || data.latestRound;
+    var round = (data.rounds || []).filter(function (r) { return r.round === selected; })[0] || (data.rounds || [])[(data.rounds || []).length - 1];
+    if (!round) return '<section class="rt-center-card"><h1>בודק תשובות</h1><p>אין עדיין סבבים.</p></section>';
+    var tabs = (data.rounds || []).map(function (r) {
+      return '<button type="button" class="btn btn-sm' + (r.round === round.round ? " btn-primary" : "") + '" data-checker-round="' + r.round + '">סבב ' + r.round + "</button>";
+    }).join("");
+    var cards = (round.students || []).map(function (s) {
+      var qs = s.questions || [];
+      var answers = Object.assign({}, s.answers || {}, s.status === "submitted" ? {} : (s.draftAnswers || {}));
+      var rows = qs.map(function (q, qi) {
+        var st = (s.qStates && s.qStates[qi] && s.qStates[qi].status) || (s.status === "submitted" ? "pending" : "");
+        var label = st === "good" ? "נכון" : st === "bad" ? "שגוי" : st === "partial" ? "חלקי" : st === "pending" ? "ממתין לבדיקה" : "";
+        var ans = answers[qi];
+        var shown = q.type === "mc" ? (typeof ans === "number" && q.options && q.options[ans] ? q.options[ans] : "(לא נענתה)") : (typeof ans === "string" && ans.trim() ? ans : "(ללא תשובה)");
+        var btns = s.status === "submitted" && q.type !== "mc"
+          ? '<div class="rt-grade-btns">' + ["good", "partial", "bad"].map(function (v) {
+              var lab = v === "good" ? "נכון" : v === "partial" ? "חלקי" : "שגוי";
+              return '<button type="button" class="btn btn-sm ' + (st === v ? "is-picked-" + v : "") + '" data-checker-grade="' + esc(s.cid) + '" data-checker-q="' + qi + '" data-checker-val="' + v + '" data-checker-round-id="' + round.round + '">' + lab + "</button>";
+            }).join("") + "</div>"
+          : "";
+        var ai = s.aiGrades && s.aiGrades[qi];
+        return '<div class="rt-stu-qrow"><div class="rt-stu-qhead"><span>שאלה ' + (qi + 1) + (label ? " · " + label : "") + '</span><span dir="ltr">' + esc(q.en || "") + "</span></div>" +
+          '<div><b>תשובת התלמיד:</b> <span dir="ltr">' + esc(shown) + "</span></div>" +
+          (ai ? '<div class="rt-ai-grade"><b class="rt-ai-label" dir="ltr">AI</b> ' + esc(ai.reason || "") + "</div>" : "") +
+          btns + "</div>";
+      }).join("");
+      return '<article class="rt-stu-card"><div class="rt-stu-top"><div class="rt-stu-id"><b>' + esc(s.name) + "</b>" +
+        '<span class="rt-pill">' + esc(statusBadgeHe(s)) + "</span>" +
+        '<span class="rt-pill">סבב ' + (s.viewRound || round.round) + "</span>" +
+        (typeof s.score === "number" ? '<span class="rt-score-pill">ציון: ' + s.score + "%</span>" : "") +
+        '</div><div class="rt-stu-acts">' +
+        '<label class="rt-score-edit">ציון <input type="number" min="0" max="100" data-checker-score="' + esc(s.cid) + '" data-checker-round-id="' + round.round + '" value="' + (typeof s.score === "number" ? s.score : "") + '"></label>' +
+        (s.status === "submitted" ? '<button type="button" class="btn btn-sm btn-accent" data-checker-fix="' + esc(s.cid) + '" data-checker-round-id="' + round.round + '">תקן טעויות</button>' : "") +
+        '<button type="button" class="btn btn-sm" data-checker-retry="' + esc(s.cid) + '" data-checker-round-id="' + round.round + '">נסה שוב</button>' +
+        "</div></div>" + rows + "</article>";
+    }).join("");
+    return '<section class="rt-panel" id="checkerBoard"><div class="rt-panel-head"><h1>בודק תשובות</h1></div>' +
+      '<div class="rt-pills">' + tabs + "</div>" +
+      '<h2>סבב ' + round.round + ' · <span dir="ltr">' + esc(round.title || "") + "</span></h2>" +
+      '<div class="rt-bar-btns">' +
+      '<button type="button" class="btn btn-sm btn-soft" data-checker-ai="1">בדוק עכשיו ב-AI</button>' +
+      '<button type="button" class="btn btn-sm btn-accent" data-checker-fix-all="' + round.round + '">תקנו טעויות לכולם</button>' +
+      '<button type="button" class="btn btn-sm" data-checker-retry-all="' + round.round + '">נסו שוב לכולם</button>' +
+      "</div>" +
+      '<label class="rt-score-edit">ציון כללי <input type="number" min="0" max="100" data-checker-class="' + round.round + '" value="' + (round.classScore == null ? "" : round.classScore) + '"></label>' +
+      '<div class="rt-stu-list">' + (cards || "<p>אין תלמידים.</p>") + "</div></section>";
+  }
+
+  function sendCheckerCmd(action, extra) {
+    if (!R.conn) return;
+    R.conn.send(Object.assign({ t: "checker-cmd", action: action }, extra || {}));
+  }
+
+
+
+  function receiveArchivedDraft(stu, m, round) {
+    if (R.ended || !R.archives[round]) return;
+    if (!R.allowRoundSwitch && studentViewRound(stu) !== round) return;
+    var w = workFor(stu.cid, round);
+    if (!w || w.status === "submitted") return;
+    if (Number(m.attempt || 1) !== (w.attempt || 1)) return;
+    if (!m.answers || typeof m.answers !== "object" || Array.isArray(m.answers)) return;
+    var qs = (textOfWork(round, w) || {}).questions || [];
+    w.draftAnswers = w.draftAnswers || {};
+    var changed = false;
+    Object.keys(m.answers).forEach(function (k) {
+      if (!/^\d+$/.test(k)) return;
+      var i = Number(k), q = qs[i], v = m.answers[k];
+      if (!q) return;
+      if (q.type === "mc") {
+        if (v !== "" && (typeof v !== "number" || !Number.isInteger(v) || !q.options || v < 0 || v >= q.options.length)) return;
+      } else {
+        if (typeof v !== "string") return;
+        v = cleanStudentAnswer(v, q);
+      }
+      if (w.draftAnswers[i] !== v) { w.draftAnswers[i] = v; changed = true; }
+    });
+    if (changed) {
+      if (w.status === "joined") w.status = "answering";
+      H().backgroundRender();
+      notifyCheckers();
+    }
+  }
+
+  function handleArchivedProgress(stu, m) {
+    var round = Number(m.round);
+    var w = workFor(stu.cid, round);
+    if (!w || R.ended) return;
+    stu.viewRound = round;
+    if (m.t === "prog") {
+      w.answered = Number(m.answered || 0);
+      w.total = Number(m.total || ((textOfWork(round, w) || {}).questions || []).length);
+      if (w.status === "joined") w.status = "answering";
+      H().backgroundRender();
+      notifyCheckers();
+      return;
+    }
+    if (m.t === "submit") {
+      if (m.attempt !== undefined && Number(m.attempt) !== Number(w.attempt || 1)) {
+        sendRoundState(stu.cid, round, "round-state");
+        return;
+      }
+      var text = textOfWork(round, w);
+      w.status = "submitted";
+      w.draftAnswers = {};
+      w.attempt = Number(m.attempt || w.attempt || 1);
+      var incoming = m.answers || {};
+      w.manualGrades = w.manualGrades || {};
+      for (var qi = 0; qi < ((text || {}).questions || []).length; qi++) {
+        if (incoming[qi] !== undefined) {
+          if (text.questions[qi].type !== "mc") incoming[qi] = cleanStudentAnswer(incoming[qi], text.questions[qi]);
+          if (w.answers[qi] !== incoming[qi]) {
+            delete w.manualGrades[qi];
+            if (w.aiGrades) delete w.aiGrades[qi];
+            if (w.aiFailed) delete w.aiFailed[qi];
+          }
+          w.answers[qi] = incoming[qi];
+        }
+      }
+      w.answered = ((text || {}).questions || []).length;
+      computeStudentScore(w, text);
+      notifyStudentGrade(stu.cid, round);
+      scheduleAiGrading();
+      H().backgroundRender();
+      notifyCheckers();
+    }
+  }
+
   /* ==================== HOST FLOW ==================== */
   function startHostRoom(allowTranslate) {
     closeConnection();
@@ -970,11 +1712,20 @@
     R.hostPayload = buildTextPayload(cur);
     R.usedTexts = [cur];
     R.roundSettings = H().getTextSettings();
+    R.archives = {};
+    R.allowRoundSwitch = true;
+    R.checkers = {};
+    R.checkerPin = makeCheckerPin();
+    R.classScores = {};
+    R.openHistoryRound = null;
 
     function welcomeMessage(stu) {
+      var view = studentViewRound(stu);
+      if (view !== R.round) return roundStateMessage(stu, view, "welcome");
       var current = studentText(stu);
       return Object.assign({
-        t: "welcome", round: R.round, payload: (stu.textIndex || 0) > 0 ? buildTextPayload(current) : R.hostPayload,
+        t: "welcome", round: R.round, latestRound: R.round, allowRoundSwitch: R.allowRoundSwitch !== false, rounds: roundsCatalog(stu.cid),
+        payload: (stu.textIndex || 0) > 0 ? buildTextPayload(current) : R.hostPayload,
         extra: extraInfo(stu), textIndex: stu.textIndex || 0,
         revealAnswers: R.revealAnswers, ended: R.ended,
         studentState: {
@@ -993,6 +1744,32 @@
     R.conn = global.RTNet.host(R.code, function onMsg(m, cid) {
       if (!m || !cid) return;
       var stu = R.students[cid];
+      if (m.t === "hello" && m.checker) {
+        if (String(m.pin || "") !== String(R.checkerPin || "")) {
+          R.conn.send(cid, { t: "checker-role", checker: false, denied: true });
+          return;
+        }
+        if (R.students[cid]) {
+          R.students[cid].isChecker = true;
+        } else {
+          R.checkers[cid] = { cid: cid, name: String(m.name || "בודק").trim().slice(0, 24) || "בודק" };
+        }
+        R.conn.send(cid, { t: "checker-role", checker: true });
+        notifyCheckers();
+        H().backgroundRender();
+        return;
+      }
+
+      if (R.checkers[cid]) {
+        if (m.t === "checker-cmd") handleCheckerCommand(cid, m);
+        return;
+      }
+
+      if (m.t === "checker-cmd") {
+        handleCheckerCommand(cid, m);
+        return;
+      }
+
       if (m.t === "hello") {
         var freshHello = !stu || stu.away !== !!m.away || stu.name !== (String(m.name || "תלמיד").trim().slice(0, 24) || "תלמיד");
         var cleanName = String(m.name || "תלמיד").trim().slice(0, 24) || "תלמיד";
@@ -1034,12 +1811,33 @@
 
       if (!stu) return;
       stu.lastSeen = Date.now();
+      if (m.t === "switch-round") {
+        var target = Number(m.round) || R.round;
+        if (target !== R.round && (!R.allowRoundSwitch || !R.archives[target])) target = studentViewRound(stu);
+        if (target !== R.round && !R.archives[target]) target = R.round;
+        stu.viewRound = target;
+        sendRoundState(cid, target, "round-state");
+        H().backgroundRender();
+        notifyCheckers();
+        return;
+      }
+
       if (m.t === "draft") {
+        var draftRound = Number(m.round) || R.round;
+        if (draftRound !== R.round) {
+          receiveArchivedDraft(stu, m, draftRound);
+          return;
+        }
         receiveDraft(stu, m);
+        notifyCheckers();
         return;
       }
 
       if ((m.t === "prog" || m.t === "submit") && (Number(m.round) || 1) !== R.round) {
+        if (R.archives[Number(m.round)] && (R.allowRoundSwitch || studentViewRound(stu) === Number(m.round))) {
+          handleArchivedProgress(stu, m);
+          return;
+        }
         R.conn.send(cid, welcomeMessage(stu));
         return;
       }
@@ -1237,6 +2035,7 @@
         return { name: s.name, score: s.status === "submitted" ? s.score : null, status: statusBadgeHe(s), mistakes: s.mistakes };
       })
     });
+    archiveCurrentRound();
     R.round += 1;
     R.usedTexts = (R.usedTexts || []).concat([txt]);
     R.roundSettings = Object.assign({}, settings || H().getSettings());
@@ -1263,16 +2062,24 @@
       s.aiFailed = {};
       s.textIndex = 0;
       s.previousTexts = [];
+      s.viewRound = R.round;
+      s.teacherScore = null;
     });
     H().clearInteraction(true);
     H().setCurrentSilent(txt);
     H().syncClassSettings(R.roundSettings);
     H().setInfo(info || "");
+    R.studentOrder.forEach(function (cid) {
+      var appointed = R.students[cid];
+      if (appointed && appointed.isChecker) notifyCheckers();
+    });
     R.conn.broadcast({
-      t: "newround", round: R.round, payload: R.hostPayload,
+      t: "newround", round: R.round, latestRound: R.round, allowRoundSwitch: R.allowRoundSwitch !== false,
+      payload: R.hostPayload,
       allowTranslate: R.allowTranslate, allowWordTranslate: R.allowWordTranslate, allowPhraseTranslate: R.allowPhraseTranslate, revealAnswers: false, ended: false
     });
     prepareExtras();
+    broadcastRoundCatalog();
     H().render();
     if (!H().isTeacherShadow() || R.showText) window.scrollTo(0, 0);
   }
@@ -1371,7 +2178,10 @@
 
     try { sessionStorage.setItem("englishia_rt_name", cleanName); } catch (e) {}
 
-    R.role = "student";
+    R.role = R.joinAsChecker ? "checker" : "student";
+    R.checkerMode = !!R.joinAsChecker;
+    R.checkerRevoked = false;
+    R.checkerData = null;
     R.code = cleanCode;
     R.name = cleanName;
     R.cid = makeCid();
@@ -1393,9 +2203,45 @@
 
     R.conn = global.RTNet.join(R.code, R.cid, function onMsg(m) {
       if (!m) return;
+      if (m.t === "checker-state") {
+        R.checkerData = m;
+        R.checkerMode = true;
+        R.checkerRevoked = false;
+        H().setView("checker");
+        return;
+      }
+      if (m.t === "checker-role") {
+        if (m.checker) {
+          R.checkerMode = true;
+          R.checkerRevoked = false;
+          H().setView("checker");
+        } else {
+          R.checkerMode = false;
+          R.checkerRevoked = !!m.denied || R.role === "checker" || !R.joined;
+          if (R.joined && !R.checkerRevoked) H().setView("student-room");
+          else H().render();
+        }
+        return;
+      }
+      if (R.checkerMode && m.t !== "opts") return;
+      if (m.t === "rounds") {
+        R.latestRound = Number(m.latestRound) || R.latestRound || R.round;
+        R.allowRoundSwitch = m.allowRoundSwitch !== false;
+        if (Array.isArray(m.rounds)) R.roundCatalog = m.rounds;
+        H().render();
+        return;
+      }
+      if (m.t === "round-state") {
+        applyStudentRound(m);
+        return;
+      }
       if (m.t === "newround") {
-        if ((Number(m.round) || 1) <= R.round) return;
+        var incomingLatest = Number(m.latestRound || m.round) || 1;
+        if (incomingLatest <= (R.latestRound || R.round || 0)) return;
+        R.latestRound = incomingLatest;
         resetStudentForRound(m);
+        R.round = incomingLatest;
+        R.latestRound = incomingLatest;
         return;
       }
       if (m.t === "student-translation") {
@@ -1414,6 +2260,11 @@
       }
       if (m.t === "welcome") {
         var incomingRound = Number(m.round) || 1;
+        var incomingLatest = Number(m.latestRound || m.round) || incomingRound;
+        if (m.latestRound) R.latestRound = incomingLatest;
+        if (Array.isArray(m.rounds)) R.roundCatalog = m.rounds;
+        if (m.allowRoundSwitch !== undefined) R.allowRoundSwitch = m.allowRoundSwitch !== false;
+        if (R.joined && incomingLatest > (R.latestRound || 0)) R.latestRound = incomingLatest;
         if (!unpackTextPayload(m.payload)) {
           if (incomingRound >= (R.round || 0)) requestStudentText(m);
           return;
@@ -1430,6 +2281,8 @@
           /* Unchanged heartbeat: keep the student's reading view, selection and focus. */
           return;
         }
+      } else if ((m.t === "fix" || m.t === "retry") && m.switchToRound && Number(m.round) !== R.round) {
+        /* The following round-state carries the requested round. */
       } else if (m.round && Number(m.round) !== R.round) {
         return;
       }
@@ -1505,7 +2358,8 @@
         for (var i = 0; i < nq; i++) {
           if (R.fixIndices.indexOf(i) < 0) R.lockedGood[i] = true;
         }
-        R.banner = "המורה שלח לך לתקן טעויות (ניסיון " + R.attempt + ") — השאלות המסומנות בכתום פתוחות לתיקון, והנכונות נעולות.";
+        R.banner = (m.switchToRound ? ("המורה ביקש לתקן בסבב " + (Number(m.round) || R.round) + ". ") : "") +
+          "המורה שלח לך לתקן טעויות (ניסיון " + R.attempt + ") — השאלות המסומנות בכתום פתוחות לתיקון, והנכונות נעולות.";
         H().render();
       } else if (m.t === "retry") {
         clearDraftTimer();
@@ -1517,7 +2371,8 @@
         R.qStates = {};
         R.score = null;
         R.mistakes = null;
-        R.banner = "המורה פתח לך ניסיון חדש (ניסיון " + R.attempt + ") — כל השאלות אופסו.";
+        R.banner = (m.switchToRound ? ("המורה ביקש לנסות שוב בסבב " + (Number(m.round) || R.round) + ". ") : "") +
+          "המורה פתח לך ניסיון חדש (ניסיון " + R.attempt + ") — כל השאלות אופסו.";
         H().render();
       } else if (m.t === "opts") {
         R.allowTranslate = m.allowTranslate !== false;
@@ -1677,7 +2532,7 @@
         '<button type="button" class="btn btn-sm ' + (muted ? "btn-muted" : "") + '" id="btnMute" aria-pressed="' + muted + '" title="השתקה או ביטול השתקה">' + (muted ? IC.volOff : IC.volOn) + "<span>" + (muted ? "מושתק" : "הקראה פעילה") + "</span></button>" +
         '<button type="button" class="btn btn-sm btn-icon" id="btnFontDown" title="הקטנת טקסט" aria-label="הקטנת טקסט">A-</button>' +
         '<button type="button" class="btn btn-sm btn-icon" id="btnFontUp" title="הגדלת טקסט להקרנה" aria-label="הגדלת טקסט">A+</button>' +
-        '<button type="button" class="btn btn-primary" id="btnShowText">' + (R.hideResults ? "חזרה ללוח" : "הצג לוח תוצאות") + '</button>' +
+        '<button type="button" class="btn btn-primary" id="btnShowText">חזרה ללוח</button>' +
       "</div></header>";
   }
 
@@ -1843,6 +2698,8 @@
                 "</span>" +
                 (hostHasExtras() ? textLabel(s.textIndex || 0) : "") +
                 '<span class="rt-pill rt-stu-status" data-stu-status="' + esc(s.cid) + '">' + esc(statusBadgeHe(s)) + "</span>" +
+                '<span class="rt-pill rt-view-round">סבב ' + studentViewRound(s) + "</span>" +
+                (s.isChecker ? '<span class="rt-pill">בודק תשובות</span>' : "") +
                 (s.translationOverride ? '<span class="rt-pill rt-custom-translation" title="לתלמיד זה הוגדרו הרשאות תרגום אישיות">תרגום אישי</span>' : "") +
                 '<span class="rt-pill">ניסיון ' + (s.attempt || 1) + "</span>" +
                 (s.status === "submitted" && typeof s.score === "number"
@@ -1859,6 +2716,7 @@
                 (!R.ended
                   ? '<button type="button" class="btn btn-sm" data-retry-cid="' + esc(s.cid) + '">נסה שוב</button>'
                   : "") +
+                '<button type="button" class="btn btn-sm" data-appoint-checker="' + esc(s.cid) + '">' + (s.isChecker ? "בטל הרשאת בודק" : "מנה כבודק") + "</button>" +
               "</div>" +
             "</div>" +
             detailHtml +
@@ -1898,6 +2756,7 @@
             '<span class="rt-pill">הגישו: ' + submittedList.length + " / " + stuList.length + "</span>" +
             '<span class="rt-pill rt-pill-ai" id="hostRound">סבב ' + R.round + "</span>" +
           "</div>" +
+          '<label class="rt-privacy-toggle rt-round-switch-toggle"><input type="checkbox" role="switch" id="btnAllowRoundSwitch"' + (R.allowRoundSwitch !== false ? " checked" : "") + '><span>התלמידים יכולים לעבור בין סבבים</span></label>' +
           '<div class="rt-room-btns">' +
             '<button type="button" class="btn btn-sm btn-soft" id="btnZoomQr2">הגדל QR</button>' +
             '<button type="button" class="btn btn-sm ' + (R.translationOpen ? "btn-active" : "") + '" id="btnTranslationSettings" aria-expanded="' + (!!R.translationOpen) + '">הגדרות תרגום · ' + translationCount() + "/3 מותר</button>" +
@@ -1931,13 +2790,13 @@
         '<div class="rt-panel-head"><h2>סיכום כיתתי לפי שאלה</h2></div>' +
         qSumHtml +
       "</section>" +
-      (R.history.length ? '<section class="rt-panel rt-history" id="rtPreviousRounds"><details id="rtHistoryDetails"' + (R.historyOpen ? " open" : "") + "><summary>סבבים קודמים (" + R.history.length + ")</summary>" +
-        R.history.slice().reverse().map(function (h) {
-          return '<div class="rt-history-round"><b>סבב ' + h.round + ' · <span dir="ltr">' + esc(h.title) + "</span> · " + esc(H().levelLabel(h.level)) + "</b>" +
-          '<div class="rt-pills">' + (h.students.length ? h.students.map(function (s) {
-            return '<span class="rt-pill">' + esc(s.name) + ": " + (typeof s.score === "number" ? s.score + "% · טעויות: " + s.mistakes : esc(s.status)) + "</span>";
-          }).join("") : '<span class="rt-pill">לא הצטרפו תלמידים</span>') + "</div></div>";
+      (Object.keys(R.archives || {}).length ? '<section class="rt-panel rt-history" id="rtPreviousRounds"><details id="rtHistoryDetails"' + (R.historyOpen ? " open" : "") + "><summary>סבבים קודמים (" + Object.keys(R.archives).length + ")</summary>" +
+        Object.keys(R.archives).map(Number).sort(function (a, b) { return b - a; }).map(function (n) {
+          var a = R.archives[n];
+          return '<button type="button" class="rt-history-round rt-history-open" data-open-history="' + n + '"><b>סבב ' + n + ' · <span dir="ltr">' + esc(a.text ? a.text.title : "") + "</span></b><span>פתיחת הסבב לבדיקה</span></button>";
         }).join("") + "</details></section>" : "") +
+      historyRoundHtml() +
+      checkerInviteHtml() +
       '<section class="rt-panel">' +
         '<div class="rt-panel-head"><h2>לוח תלמידים חי (' + stuList.length + ")</h2></div>" +
         studentsHtml +
@@ -1965,8 +2824,9 @@
     else if (R.status === "noconn") statusText = "לא ניתן להגיע לשרת כרגע — בודק שוב...";
     else if (R.status === "lost") statusText = "החיבור נותק — מתחבר מחדש...";
 
+    var checkerJoin = !!R.joinAsChecker;
     return '<section class="rt-center-card">' +
-      "<h1>הצטרפות לכיתה עם קוד</h1>" +
+      "<h1>" + (checkerJoin ? "הצטרף כבודק" : "הצטרפות לכיתה עם קוד") + "</h1>" +
       "<p>הזינו את קוד החדר בן 5 הספרות שעל הלוח ואת השם שלכם כדי לקבל את הטקסט.</p>" +
       '<div class="rt-field" style="margin-bottom:12px">' +
         '<label for="inpJoinCode">קוד חדר (5 ספרות)</label>' +
@@ -1977,7 +2837,7 @@
         '<input type="text" id="inpJoinName" maxlength="24" value="' + esc(nameVal) + '" placeholder="למשל: דניאל">' +
       "</div>" +
       (statusText ? '<div class="rt-status' + (R.status === "noroom" || R.status === "noconn" ? " is-error" : "") + '" style="margin:0 0 14px"><span>' + esc(statusText) + "</span></div>" : "") +
-      '<button type="button" class="btn btn-primary btn-xl" id="btnJoinRoom">הצטרף לכיתה</button>' +
+      '<button type="button" class="btn btn-primary btn-xl" id="btnJoinRoom">' + (checkerJoin ? "הצטרף כבודק" : "הצטרף לכיתה") + "</button>" +
       '<div style="margin-top:12px;text-align:center"><button type="button" class="btn btn-sm" id="btnJoinBack">' + IC.back + "<span>חזרה לדף הראשי</span></button></div>" +
     "</section>";
   }
@@ -2072,7 +2932,7 @@
     return '<div class="rt-toolbar">' +
         '<div class="rt-pills">' +
           '<span class="rt-pill rt-pill-level">חדר ' + esc(R.code) + " · " + esc(R.name) + "</span>" +
-          '<span class="rt-pill" id="studentRound">סבב ' + R.round + "</span>" +
+          '<button type="button" class="rt-pill rt-round-chip" id="studentRound" aria-haspopup="dialog">סבב ' + R.round + "</button>" +
           '<span class="rt-pill">ניסיון ' + R.attempt + "</span>" +
           (R.submitted && typeof R.score === "number" ? '<span class="rt-pill rt-pill-ai">ציון: ' + R.score + "% · טעויות: " + (R.mistakes || 0) + "</span>" : "") +
         "</div>" +
@@ -2085,6 +2945,7 @@
       "</div>" +
       (R.extra && (R.extra.enabled || R.textIndex > 0) ? '<div class="rt-pills"><span class="rt-pill rt-text-progress" id="studentTextProgress">טקסט <span dir="ltr">' + ((R.textIndex || 0) + 1) + "/" + R.extra.total + "</span></span></div>" : "") +
       (R.banner ? '<div class="rt-status" id="rtStuBanner"><span>' + esc(R.banner) + "</span></div>" : "") +
+      roundPickerHtml() +
       studentNextHtml("top") +
       '<main class="rt-card" id="rtMain">' +
         '<p class="rt-tip-line">' + IC.info + "<span>" +
@@ -2212,6 +3073,113 @@
       var name = (byId("inpJoinName") && byId("inpJoinName").value) || "";
       startStudentJoin(code, name);
     };
+    if (byId("studentRound")) byId("studentRound").onclick = function () {
+      R.roundPickerOpen = true;
+      H().render();
+    };
+    if (byId("btnCloseRoundPicker")) byId("btnCloseRoundPicker").onclick = function () {
+      R.roundPickerOpen = false;
+      H().render();
+    };
+    if (byId("roundPickerModal")) byId("roundPickerModal").onclick = function (e) {
+      if (e.target === byId("roundPickerModal")) { R.roundPickerOpen = false; H().render(); }
+    };
+    document.querySelectorAll("[data-pick-round]").forEach(function (b) {
+      b.onclick = function () { requestRoundSwitch(b.getAttribute("data-pick-round")); };
+    });
+    if (byId("btnAllowRoundSwitch")) byId("btnAllowRoundSwitch").onchange = function () {
+      R.allowRoundSwitch = !!byId("btnAllowRoundSwitch").checked;
+      if (!R.allowRoundSwitch) {
+        R.studentOrder.forEach(function (cid) {
+          var stu = R.students[cid];
+          if (stu && stu.viewRound && stu.viewRound !== R.round) {
+            stu.viewRound = R.round;
+            sendRoundState(cid, R.round, "round-state");
+          }
+        });
+      }
+      broadcastRoundCatalog();
+      H().render();
+    };
+    document.querySelectorAll("[data-open-history]").forEach(function (b) {
+      b.onclick = function () {
+        R.openHistoryRound = Number(b.getAttribute("data-open-history"));
+        R.historyOpen = true;
+        H().render();
+      };
+    });
+    if (byId("btnCloseHistoryRound")) byId("btnCloseHistoryRound").onclick = function () {
+      R.openHistoryRound = null;
+      H().render();
+    };
+    document.querySelectorAll("[data-round-grade]").forEach(function (b) {
+      b.onclick = function () {
+        gradeWork(b.getAttribute("data-round-grade"), Number(b.getAttribute("data-round-id")), Number(b.getAttribute("data-round-q")), b.getAttribute("data-round-val"));
+      };
+    });
+    document.querySelectorAll("[data-round-fix]").forEach(function (b) {
+      b.onclick = function () { sendRoundFix(b.getAttribute("data-round-fix"), Number(b.getAttribute("data-round-id"))); };
+    });
+    document.querySelectorAll("[data-round-retry]").forEach(function (b) {
+      b.onclick = function () { sendRoundRetry(b.getAttribute("data-round-retry"), Number(b.getAttribute("data-round-id"))); };
+    });
+    document.querySelectorAll("[data-round-fix-all]").forEach(function (b) {
+      b.onclick = function () {
+        var round = Number(b.getAttribute("data-round-fix-all"));
+        R.studentOrder.forEach(function (cid) { sendRoundFix(cid, round); });
+      };
+    });
+    document.querySelectorAll("[data-round-retry-all]").forEach(function (b) {
+      b.onclick = function () {
+        var round = Number(b.getAttribute("data-round-retry-all"));
+        R.studentOrder.forEach(function (cid) { sendRoundRetry(cid, round); });
+      };
+    });
+    document.querySelectorAll("[data-score-cid]").forEach(function (el) {
+      el.onchange = function () { setTeacherScore(el.getAttribute("data-score-cid"), Number(el.getAttribute("data-score-round")), el.value); };
+    });
+    document.querySelectorAll("[data-class-score]").forEach(function (el) {
+      el.onchange = function () { setClassScore(Number(el.getAttribute("data-class-score")), el.value); };
+    });
+    document.querySelectorAll("[data-appoint-checker]").forEach(function (b) {
+      b.onclick = function () {
+        var cid = b.getAttribute("data-appoint-checker");
+        var stu = R.students[cid];
+        if (stu) setChecker(cid, !stu.isChecker);
+      };
+    });
+    document.querySelectorAll("[data-revoke-checker]").forEach(function (b) {
+      b.onclick = function () { setChecker(b.getAttribute("data-revoke-checker"), false); };
+    });
+    document.querySelectorAll("[data-checker-round]").forEach(function (b) {
+      b.onclick = function () { R.checkerRound = Number(b.getAttribute("data-checker-round")); H().render(); };
+    });
+    document.querySelectorAll("[data-checker-grade]").forEach(function (b) {
+      b.onclick = function () {
+        sendCheckerCmd("grade", { student: b.getAttribute("data-checker-grade"), qi: Number(b.getAttribute("data-checker-q")), value: b.getAttribute("data-checker-val"), round: Number(b.getAttribute("data-checker-round-id")) });
+      };
+    });
+    document.querySelectorAll("[data-checker-fix]").forEach(function (b) {
+      b.onclick = function () { sendCheckerCmd("fix", { student: b.getAttribute("data-checker-fix"), round: Number(b.getAttribute("data-checker-round-id")) }); };
+    });
+    document.querySelectorAll("[data-checker-retry]").forEach(function (b) {
+      b.onclick = function () { sendCheckerCmd("retry", { student: b.getAttribute("data-checker-retry"), round: Number(b.getAttribute("data-checker-round-id")) }); };
+    });
+    document.querySelectorAll("[data-checker-fix-all]").forEach(function (b) {
+      b.onclick = function () { sendCheckerCmd("fix-all", { round: Number(b.getAttribute("data-checker-fix-all")) }); };
+    });
+    document.querySelectorAll("[data-checker-retry-all]").forEach(function (b) {
+      b.onclick = function () { sendCheckerCmd("retry-all", { round: Number(b.getAttribute("data-checker-retry-all")) }); };
+    });
+    document.querySelectorAll("[data-checker-ai]").forEach(function (b) {
+      b.onclick = function () { sendCheckerCmd("ai-check", {}); };
+    });
+    document.querySelectorAll("[data-checker-score]").forEach(function (el) {
+      el.onchange = function () { sendCheckerCmd("score", { student: el.getAttribute("data-checker-score"), round: Number(el.getAttribute("data-checker-round-id")), value: el.value }); };
+    });
+    document.querySelectorAll("[data-checker-class]").forEach(function (el) {
+      el.onchange = function () { sendCheckerCmd("class-score", { round: Number(el.getAttribute("data-checker-class")), value: el.value }); };
+    });
 
     if (byId("btnSubmit")) byId("btnSubmit").onclick = studentSubmit;
 
@@ -2377,19 +3345,31 @@
     var out = [];
     var cur = global.RT_HELPERS && H().getCurrent();
     if (!cur || R.role !== "host") return out;
+    function collect(cid, s, text, round) {
+      if (!s || s.status !== "submitted") return;
+      (text.questions || []).forEach(function (q, qi) {
+        if (q.type === "mc") return;
+        if (s.manualGrades && validVerdict(s.manualGrades[qi])) return;
+        if (s.aiGrades && s.aiGrades[qi]) return;
+        var answer = s.answers && typeof s.answers[qi] === "string" ? s.answers[qi] : "";
+        if (!manual && s.aiFailed && Object.prototype.hasOwnProperty.call(s.aiFailed, qi) && s.aiFailed[qi] === answer) return;
+        out.push({ cid: cid, stu: s, text: text, textIndex: s.textIndex || 0, qi: qi, attempt: s.attempt, answer: answer, q: q, round: round });
+      });
+    }
     R.studentOrder.forEach(function (cid) {
       var owner = R.students[cid];
-      if (!owner) return;
+      if (!owner || owner.isChecker && false) return;
       (owner.previousTexts || []).concat([owner]).forEach(function (s) {
-        if (s.status !== "submitted") return;
-        var text = studentText(s);
-        (text.questions || []).forEach(function (q, qi) {
-          if (q.type === "mc") return;
-          if (s.manualGrades && validVerdict(s.manualGrades[qi])) return;
-          if (s.aiGrades && s.aiGrades[qi]) return;
-          var answer = s.answers && typeof s.answers[qi] === "string" ? s.answers[qi] : "";
-          if (!manual && s.aiFailed && Object.prototype.hasOwnProperty.call(s.aiFailed, qi) && s.aiFailed[qi] === answer) return;
-          out.push({ cid: cid, stu: s, text: text, textIndex: s.textIndex || 0, qi: qi, attempt: s.attempt, answer: answer, q: q });
+        collect(cid, s, studentText(s), R.round);
+      });
+    });
+    Object.keys(R.archives || {}).forEach(function (k) {
+      var a = R.archives[k];
+      Object.keys(a.students || {}).forEach(function (cid) {
+        var w = a.students[cid];
+        collect(cid, w, textOfWork(a.round, w), a.round);
+        (w.previousTexts || []).forEach(function (prev) {
+          collect(cid, prev, prev.text || textOfWork(a.round, prev), a.round);
         });
       });
     });
@@ -2495,8 +3475,16 @@
   function currentAiItem(it, round, conn) {
     var owner = R.students[it.cid];
     var s = it.stu;
-    if (R.role !== "host" || R.conn !== conn || R.round !== round || !owner) return false;
-    if (s !== owner && (owner.previousTexts || []).indexOf(s) < 0) return false;
+    if (R.role !== "host" || R.conn !== conn || R.round !== round) return false;
+    if (it.round && Number(it.round) !== R.round) {
+      var arch = R.archives[it.round];
+      if (!arch || !arch.students || !arch.students[it.cid]) return false;
+      var stored = arch.students[it.cid];
+      if (s !== stored && (stored.previousTexts || []).indexOf(s) < 0) return false;
+    } else {
+      if (!owner) return false;
+      if (s !== owner && (owner.previousTexts || []).indexOf(s) < 0) return false;
+    }
     if (s.status !== "submitted" || s.attempt !== it.attempt) return false;
     var answer = s.answers && typeof s.answers[it.qi] === "string" ? s.answers[it.qi] : "";
     return answer === it.answer;
@@ -2616,13 +3604,18 @@
         count++;
       });
       changed.forEach(function (s) {
-        computeStudentScore(s, studentText(s));
-        if (R.conn && !s.archived) R.conn.send(s.cid, {
+        var item = null;
+        res.batch.items.forEach(function (it) { if (it.stu === s && !item) item = it; });
+        var itemRound = item && item.round ? Number(item.round) : R.round;
+        computeStudentScore(s, itemRound === R.round ? studentText(s) : textOfWork(itemRound, s));
+        if (itemRound !== R.round) notifyStudentGrade(item && item.cid, itemRound);
+        else if (R.conn && !s.archived) R.conn.send(s.cid, {
           t: "grade", round: R.round, textIndex: s.textIndex || 0, attempt: s.attempt,
           score: s.score, mistakes: s.mistakes, pendingCount: s.pendingCount,
           qStates: s.qStates, revealAnswers: R.revealAnswers
         });
       });
+      notifyCheckers();
       var failed = markFailed(res.batch, res.grades);
       AG.status = "הבדיקה ב־AI הסתיימה. נבדקו " + count + " תשובות." +
         (failed ? " " + failed + " תשובות נשארו לבדיקה ידנית." : "");
@@ -2676,6 +3669,7 @@
     renderPublicBoard: renderPublicBoard,
     renderJoinScreen: renderJoinScreen,
     renderStudentRoom: renderStudentRoom,
+    renderCheckerRoom: renderCheckerRoom,
     wireRoomEvents: wireRoomEvents,
     pushNewText: pushNewText,
     renderProjectionBar: renderProjectionBar,

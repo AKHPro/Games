@@ -1,4 +1,4 @@
-/* Reading Texts · מורה · חלון תוצאות נפרד · Demo v1.1.2 */
+/* Reading Texts · מורה · חלון תוצאות נפרד · Demo v1.1.4 */
 (function (global) {
   "use strict";
   var CHANNEL = "englishia-reading-texts-teacher-v1";
@@ -135,7 +135,7 @@
     var r = room();
     popup = null;
     if (!r || r.role !== "host") return;
-    r.hideResults = previousHide;
+    r.hideResults = true;
     previousHide = false;
     sessionActive = false;
     lastHtml = "";
@@ -157,7 +157,7 @@
     } catch (e) { popup = null; }
     if (!popup) {
       if (!isOpen()) sessionActive = false;
-      adapter.error("לא ניתן לפתוח חלון נפרד. אפשרו חלונות קופצים בדפדפן ונסו שוב.");
+      adapter.error("החלון נחסם על ידי חוסם החלונות הקופצים. אפשרו חלונות קופצים, או פתחו את הקישור:");
       adapter.render();
       return;
     }
@@ -174,17 +174,29 @@
     return '<label class="rt-privacy-toggle"><input type="checkbox" role="switch" id="btnHideResults"' +
       (r.hideResults ? " checked" : "") + '><span>הסתר תוצאות מהלוח</span></label>';
   }
+  function resultsUrl() {
+    var r = room();
+    var u = new URL(location.pathname, location.origin);
+    if (r && r.code) {
+      u.searchParams.set("teacherView", r.code);
+      u.searchParams.set("host", selfId);
+    }
+    return u.href;
+  }
+  function blockedHtml() {
+    if (!popupError) return "";
+    return '<div class="rt-teacher-blocked" role="alert">' +
+      '<span class="rt-teacher-error">' + esc(popupError) + "</span>" +
+      '<a class="btn btn-primary" id="lnkTeacherViewFallback" href="' + esc(resultsUrl()) + '" target="_blank" rel="noopener">פתח תוצאות בחלון חדש</a>' +
+      "</div>";
+  }
   function controlsHtml(compact) {
     var r = room();
     if (!adapter || adapter.isShadow() || !r || r.role !== "host" || !adapter.isHost()) return "";
-    if (compact) return '<div class="rt-teacher-controls is-compact" id="rtTeacherControls">' +
-      '<button type="button" class="btn btn-sm btn-soft" id="btnOpenTeacherView">תוצאות בחלון נפרד</button>' +
-      toggleHtml() + "</div>";
-    return '<div class="rt-teacher-controls" id="rtTeacherControls">' +
-      '<button type="button" class="btn btn-sm btn-primary" id="btnOpenTeacherView">תוצאות בחלון נפרד</button>' +
-      toggleHtml() +
-      '<span class="rt-teacher-hint">כדי לראות רק אתה: הגדר מסך \'הרחב\' (Windows+P) וגרור את החלון למסך המחשב</span>' +
-      (popupError ? '<span class="rt-teacher-error" role="alert">' + esc(popupError) + "</span>" : "") +
+    return '<div class="rt-teacher-controls' + (compact ? " is-compact" : "") + '" id="rtTeacherControls">' +
+      '<button type="button" class="btn btn-primary btn-xl rt-open-results" id="btnOpenTeacherView">פתח תוצאות בחלון חדש</button>' +
+      '<span class="rt-teacher-hint">התוצאות מוצגות רק בחלון הנפרד. כדי לראות רק אתה: הגדר מסך הרחב (Windows+P) וגרור את החלון למסך המחשב</span>' +
+      blockedHtml() +
       "</div>";
   }
   var popupError = "";
@@ -196,7 +208,7 @@
     if (b) b.onclick = openPopup;
     var t = document.getElementById("btnHideResults");
     if (t) t.onchange = function () {
-      r.hideResults = !!t.checked;
+      r.hideResults = true;
       if (r.hideResults) global.RTRoom.collapseMainDetails();
       r.qrZoomed = false;
       adapter.clear();
@@ -208,7 +220,7 @@
     var r = room();
     if (msg.round !== r.round) { publish(true, msg.sender); return; }
     if (msg.event === "privacy") {
-      r.hideResults = !!msg.checked;
+      r.hideResults = true;
       if (r.hideResults) global.RTRoom.collapseMainDetails();
       adapter.clear();
       adapter.render();
@@ -233,6 +245,9 @@
       } else if (msg.event === "input" && el.id === "inpCustomTopic") {
         el.value = String(msg.value || "").slice(0, 200);
         el.dispatchEvent(new Event("input", { bubbles: true }));
+      } else if (msg.event === "change" && el.tagName === "INPUT" && el.type === "number") {
+        el.value = String(msg.value == null ? "" : msg.value);
+        el.dispatchEvent(new Event("change", { bubbles: true }));
       } else if (msg.event === "change" && (el.tagName === "SELECT" || (el.tagName === "INPUT" && el.type === "checkbox"))) {
         if (el.type === "checkbox") el.checked = !!msg.checked;
         else el.value = String(msg.value);
@@ -334,7 +349,7 @@
     previousHide = false;
     sessionActive = false;
     lastHtml = "";
-    if (room()) room().hideResults = false;
+    if (room()) room().hideResults = true;
   }
 
   global.addEventListener("pagehide", function () {
@@ -419,7 +434,7 @@
     viewer.updating = true;
     app.innerHTML =
       '<div class="rt-private-banner"><span>חלון פרטי למורה · קוד חדר <b dir="ltr">' + esc(viewer.room) + "</b></span>" +
-      '<label class="rt-privacy-toggle"><input type="checkbox" role="switch" id="rtPopupPrivacy"' + (msg.hidden ? " checked" : "") + ">הסתר תוצאות מהלוח</label></div>" +
+      '<span>התוצאות מוסתרות מהלוח הראשי</span></div>' +
       msg.html;
     viewer.connected = true;
     viewer.closed = false;
@@ -520,7 +535,7 @@
     app.addEventListener("change", function (e) {
       var el = e.target;
       if (el.id === "rtPopupPrivacy") { command("privacy", null, { checked: el.checked }); return; }
-      if (el.matches("[data-rt-tv]") && (el.tagName === "SELECT" || el.type === "checkbox"))
+      if (el.matches("[data-rt-tv]") && (el.tagName === "SELECT" || el.type === "checkbox" || el.type === "number"))
         command("change", el, { value: el.value, checked: !!el.checked });
     });
     app.addEventListener("keydown", function (e) {

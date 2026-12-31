@@ -1,4 +1,4 @@
-/* Reading Texts · טקסטים לקריאה · Demo v1.1.2 */
+/* Reading Texts · טקסטים לקריאה · Demo v1.1.4 */
 :root {
   --bg: #f3f6fb;
   --surface: #ffffff;
@@ -1484,3 +1484,20 @@ html, body {
 .rt-student-translation-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
 .rt-student-translation-head select { max-width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface, #fff); color: inherit; font: inherit; }
 @media (max-width: 700px) { .rt-student-translation .rt-translation-options { grid-template-columns: 1fr; } }
+
+/* ==================== 1.1.4 Main board stays private ==================== */
+.rt-open-results { font-size: 22px; padding: 14px 28px; }
+.rt-teacher-blocked { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100%; }
+.rt-teacher-blocked .btn { font-size: 18px; }
+
+/* ==================== 1.1.4 Round picker, previous rounds and checkers ==================== */
+.rt-round-chip { cursor: pointer; border: 0; font: inherit; }
+.rt-round-list { display: grid; gap: 8px; margin: 12px 0; }
+.rt-round-choice { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; text-align: right; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: #fff; font: inherit; cursor: pointer; }
+.rt-round-choice.is-current { border-color: var(--primary); }
+.rt-history-open { display: flex; justify-content: space-between; gap: 12px; width: 100%; text-align: right; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: #fff; font: inherit; cursor: pointer; }
+.rt-score-edit { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.rt-score-edit input { width: 72px; font-size: 18px; padding: 4px 6px; }
+.rt-checker-invite-row { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+.rt-checker-qr { width: 140px; height: 140px; }
+.rt-view-round { font-weight: 800; }
