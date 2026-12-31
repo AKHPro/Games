@@ -1,8 +1,8 @@
-/* Reading Texts · טקסטים לקריאה · Main App · Demo v1.1.7 */
+/* Reading Texts · טקסטים לקריאה · Main App · Demo v1.1.8 */
 (function () {
   "use strict";
 
-  var VERSION = "1.1.7";
+  var VERSION = "1.1.8";
   var LS_MUTED = "englishia_rt_muted";
   var LS_SCALE = "englishia_rt_scale";
   var LS_SETTINGS = "englishia_rt_settings_v1";
@@ -2329,6 +2329,7 @@
         fieldPanelWithoutClose() +
         window.RTRoom.aiGradingHtml("settings") +
         window.RTRoom.extrasHtml("settings") +
+        (window.RTRoom.classWritingHelpHtml ? window.RTRoom.classWritingHelpHtml("Send") : "") +
         sourceChooserHtml() + commonStatusHtml +
         '<div class="rt-panel-foot">' +
           (window.RTRoom.recipientsHtml ? window.RTRoom.recipientsHtml() : "") +

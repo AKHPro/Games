@@ -89,12 +89,31 @@
       });
       html += "</section>";
     });
+    if (report.removedStudents && report.removedStudents.length) {
+      html += '<section id="rtRemovedStudents"><h3>תלמידים שהוסרו</h3><ul>';
+      report.removedStudents.forEach(function (stu) {
+        html += "<li>" + esc(stu.name) + " · הוסר · " + esc(fmt(stu.removedAt)) + (stu.round ? " · סבב " + esc(stu.round) : "") + (stu.blocked ? " · הצטרפות חוזרת חסומה" : "") + "</li>";
+      });
+      html += "</ul></section>";
+    }
     if (report.events && report.events.length) {
       html += "<h3>היסטוריית תיקונים וניסיונות</h3><ul>";
       report.events.forEach(function (ev) {
         html += "<li>" + esc(fmt(ev.at)) + " · " + esc(ev.kind === "fix" ? "בקשת תיקון" : ev.kind === "retry" ? "ניסיון נוסף" : (ev.kind || "")) + " · " + esc(ev.name || "") + (ev.round ? " · סבב " + esc(ev.round) : "") + "</li>";
       });
       html += "</ul>";
+    }
+    if (report.writingHelp) {
+      var helpHtml = '<section id="rtWritingHelpReport"><h3>עזרה בכתיבה</h3><p>הגדרת הכיתה בסיום: ' + (report.writingHelp.available ? "העזרה הייתה זמינה" : "העזרה לא הייתה זמינה") + "</p><ul>";
+      (report.rounds || []).forEach(function (round) {
+        (round.students || []).forEach(function (stu) {
+          if (!stu.writingHelp || stu.assignedToRound === false) return;
+          var w = stu.writingHelp;
+          var text = w.available ? "העזרה הייתה זמינה" : (w.everAvailable ? "העזרה הייתה זמינה בחלק מהזמן" : "העזרה לא הייתה זמינה");
+          helpHtml += "<li>סבב " + esc(round.round) + " · " + esc(stu.name) + " · " + text + (w.used ? " · התלמיד פתח את העזרה" : "") + "</li>";
+        });
+      });
+      html += helpHtml + "</ul></section>";
     }
     view.innerHTML = html;
     view._report = report;

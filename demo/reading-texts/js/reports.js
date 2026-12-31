@@ -294,6 +294,9 @@
         });
       });
     });
+    (report.removedStudents || []).forEach(function (stu) {
+      rows.push([report.savedAt, report.room, report.className || "", stu.round || "", "", stu.name, "", "", "", "הוסר", "", "", ""]);
+    });
     return "﻿" + rows.map(function (r) { return r.map(csvEscape).join(","); }).join("\r\n");
   }
 

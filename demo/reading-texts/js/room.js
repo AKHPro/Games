@@ -775,6 +775,7 @@
   }
   function translationMessage(stu) {
     return Object.assign({}, personalTranslation(stu), {
+      writingHelp: hostWritingHelp(stu),
       translationPersonalized: true,
       translationOverride: normalizeTranslation(stu.translationOverride)
     });
@@ -815,7 +816,7 @@
     } catch (e) { return R.cid; }
   }
   function studentHello() {
-    var hello = { t: "hello", name: R.name, away: !!document.hidden, translationId: translationIdentity() };
+    var hello = { t: "hello", name: R.name, away: !!document.hidden, translationId: translationIdentity(), deviceId: studentDeviceId() };
     if (R.role === "checker" || R.joinAsChecker) {
       hello.checker = true;
       hello.pin = R.checkerPinInput || "";
@@ -1017,7 +1018,8 @@
       aiFailed: cloneJson(s.aiFailed || {}),
       textIndex: s.textIndex || 0,
       previousTexts: cloneJson(s.previousTexts || []),
-      teacherScore: s.teacherScore == null ? null : s.teacherScore
+      teacherScore: s.teacherScore == null ? null : s.teacherScore,
+      writingHelp: s.writingHelp ? cloneJson(s.writingHelp) : null
     };
   }
 
@@ -1359,6 +1361,7 @@
         '<label class="rt-score-edit">ציון <input type="number" min="0" max="100" inputmode="numeric" data-score-cid="' + esc(cid) + '" data-score-round="' + round + '" value="' + (typeof w.teacherScore === "number" ? w.teacherScore : (typeof w.score === "number" ? w.score : "")) + '"></label>' +
         (w.status === "submitted" && wrongIndicesFor(w, text).length && !R.ended ? '<button type="button" class="btn btn-sm btn-accent" data-round-fix="' + esc(cid) + '" data-round-id="' + round + '">תקן טעויות</button>' : "") +
         (!R.ended ? '<button type="button" class="btn btn-sm" data-round-retry="' + esc(cid) + '" data-round-id="' + round + '">נסה שוב</button>' : "") +
+        removeButtonHtml(live) +
         "</div></div>" + detail + "</article>";
     }).join("");
     var avg = scores.length ? Math.round(scores.reduce(function (n, x) { return n + x; }, 0) / scores.length) : "";
@@ -1815,6 +1818,12 @@
       mistakes: work.mistakes || 0,
       answers: packAnswers(work, text),
       extras: extras,
+      writingHelp: work.writingHelp ? cloneJson(work.writingHelp) : {
+        available: live ? hostWritingHelp(live) : R.allowWritingHelp !== false,
+        everAvailable: live ? hostWritingHelp(live) : R.allowWritingHelp !== false,
+        used: false,
+        personalized: !!(live && typeof live.writingHelpOverride === "boolean")
+      },
       assignedRounds: assignedRounds(cid),
       viewRound: live ? studentViewRound(live) : null,
       assignedToRound: isAssignedRound(cid, round)
@@ -1898,6 +1907,8 @@
       className: "",
       ended: !!R.ended,
       rounds: rounds,
+      writingHelp: { available: R.allowWritingHelp !== false },
+      removedStudents: cloneJson(R.removedStudents || []),
       events: cloneJson(R.reportEvents || [])
     };
   }
@@ -2113,6 +2124,13 @@
     R.qrZoomed = false;
     R.students = {};
     R.studentOrder = [];
+    R.removedCids = {};
+    R.removedStudents = [];
+    R.blockedStudents = [];
+    R.removeDialog = null;
+    R.sendPick = {};
+    R.roundMeta = {};
+    R.reportEvents = [];
 
     R.hostPayload = buildTextPayload(cur);
     R.usedTexts = [cur];
@@ -2148,6 +2166,14 @@
     };
     R.conn = global.RTNet.host(R.code, function onMsg(m, cid) {
       if (!m || !cid) return;
+      if (R.removedCids && R.removedCids[cid]) {
+        if (m.t === "hello") R.conn.send(cid, { t: "removed", blocked: blockedStudent(cid, m.name, m.deviceId) });
+        return;
+      }
+      if (m.t === "hello" && blockedStudent(cid, m.name, m.deviceId)) {
+        R.conn.send(cid, { t: "removed", blocked: true, denied: true });
+        return;
+      }
       var stu = R.students[cid];
       if (m.t === "hello" && m.checker) {
         if (String(m.pin || "") !== String(R.checkerPin || "")) {
@@ -2204,11 +2230,14 @@
           stu.away = !!m.away;
           stu.lastSeen = Date.now();
         }
+        if (typeof m.deviceId === "string" && m.deviceId) stu.deviceId = m.deviceId.slice(0, 100);
         if (typeof m.translationId === "string" && m.translationId && !stu.translationId) {
           stu.translationId = m.translationId.slice(0, 100);
           var savedTranslation = R.savedTranslations && R.savedTranslations[stu.translationId];
           if (savedTranslation && !stu.translationOverride) stu.translationOverride = Object.assign({}, savedTranslation);
         }
+        var helpView = studentViewRound(stu);
+        noteWritingHelp(stu, workFor(cid, helpView));
         R.conn.send(cid, welcomeMessage(stu));
         if (freshHello) H().backgroundRender();
         return;
@@ -2216,12 +2245,21 @@
 
       if (!stu) return;
       stu.lastSeen = Date.now();
+      if (m.t === "writing-help-used") {
+        var usedWork = workFor(cid, Number(m.round) || R.round);
+        if (usedWork && isAssignedRound(cid, Number(m.round) || R.round) && hostWritingHelp(stu)) {
+          noteWritingHelp(stu, usedWork);
+          usedWork.writingHelp.used = true;
+        }
+        return;
+      }
       if (m.t === "switch-round") {
         var target = Number(m.round) || R.round;
         if (!isAssignedRound(cid, target)) target = studentViewRound(stu);
         if (target !== R.round && (!R.allowRoundSwitch || !R.archives[target])) target = studentViewRound(stu);
         if (target !== R.round && !R.archives[target]) target = studentViewRound(stu);
         stu.viewRound = target;
+        noteWritingHelp(stu, workFor(cid, target));
         sendRoundState(cid, target, "round-state");
         H().backgroundRender();
         notifyCheckers();
@@ -2514,6 +2552,8 @@
       s.textIndex = 0;
       s.previousTexts = [];
       s.teacherScore = null;
+      s.writingHelp = null;
+      if (assigned) noteWritingHelp(s, s);
       if (assigned && moveNow) s.viewRound = R.round;
       else s.viewRound = previousView[s.cid] || R.round - 1;
       if (!R.conn) return;
@@ -2667,11 +2707,42 @@
     R.revealAnswers = false;
     R.ended = false;
     R.banner = "";
+    R.removedNotice = "";
 
     wireAwayListeners();
 
     R.conn = global.RTNet.join(R.code, R.cid, function onMsg(m) {
       if (!m) return;
+      if (m.t === "removed") {
+        var removedCode = R.code, removedName = R.name;
+        closeConnection();
+        try { sessionStorage.removeItem("englishia_rt_cid"); } catch (e) {}
+        R.writingState = {};
+        R.removedCode = removedCode;
+        R.removedName = removedName;
+        R.removedNotice = m.denied
+          ? "המורה חסם את ההצטרפות שלך לחדר הזה."
+          : "הוסרת מהחדר על ידי המורה";
+        if (!m.denied && m.blocked) R.removedNotice += ". ההצטרפות החוזרת נחסמה.";
+        R.removed = true;
+        R.answers = {};
+        R.submitted = false;
+        R.roundPickerOpen = false;
+        R.roundCatalog = [];
+        R.unseenRounds = [];
+        R.checkerMode = false;
+        R.checkerData = null;
+        if (m.denied && R.joinAsChecker) R.joinAsChecker = false;
+        H().setCurrentSilent(null);
+        H().setView("join");
+        return;
+      }
+      if (typeof m.writingHelp === "boolean") R.writingHelp = m.writingHelp;
+      if (m.t === "writing-help") {
+        if (R.writingHelp === false) R.writingState = {};
+        H().render();
+        return;
+      }
       if (m.t === "checker-state") {
         R.checkerOpen = R.checkerOpen || {};
         var oldData = R.checkerData;
@@ -3021,6 +3092,7 @@
       aiGradingHtml("setup") +
       extrasHtml("setup") +
       translationSettingsHtml() +
+      classWritingHelpHtml("Setup") +
       '<div class="rt-panel-foot">' +
         '<button type="button" class="btn btn-accent btn-xl" id="btnOpenRoom"' + (H().isLoading() ? " disabled" : "") + ">פתח חדר והצג קוד ו-QR</button>" +
       "</div>" +
@@ -3144,6 +3216,314 @@
       "</div></div>";
   }
 
+
+  function normStudentName(n) { return String(n || "").trim().toLowerCase(); }
+
+  function studentDeviceId() {
+    try {
+      var key = "englishia_rt_device";
+      var id = localStorage.getItem(key);
+      if (!id) {
+        id = "dev-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+        localStorage.setItem(key, id);
+      }
+      return id;
+    } catch (e) { return R.cid || ""; }
+  }
+
+  function blockedStudent(cid, name, device) {
+    var list = R.blockedStudents || [];
+    return list.some(function (b) {
+      if (b.cid === cid) return true;
+      if (device && b.device && b.device === device) return true;
+      if (name && normStudentName(name) === normStudentName(b.name)) return true;
+      return false;
+    });
+  }
+
+  function awayStudentIds() {
+    return R.studentOrder.filter(function (cid) {
+      var s = R.students[cid];
+      return s && s.away && !s.isChecker;
+    });
+  }
+
+  function removeButtonHtml(s) {
+    if (R.role !== "host" || !s) return "";
+    return '<button type="button" class="btn btn-sm rt-remove-btn" data-remove-student="' + H().esc(s.cid) + '">הסר מהרשימה</button>';
+  }
+
+  function removeAwayButtonHtml() {
+    if (R.role !== "host") return "";
+    var n = awayStudentIds().length;
+    return '<button type="button" class="btn btn-sm rt-remove-btn" id="btnRemoveAway"' + (n ? "" : " disabled") + '>הסר מנותקים' + (n ? " (" + n + ")" : "") + "</button>";
+  }
+
+  function removeStudents(ids, block) {
+    if (R.role !== "host") return 0;
+    var count = 0;
+    (ids || []).forEach(function (cid) {
+      var s = R.students[cid];
+      if (!s) return;
+      R.removedCids = R.removedCids || {};
+      R.removedCids[cid] = true;
+      R.removedStudents = R.removedStudents || [];
+      R.removedStudents.push({
+        name: s.name,
+        status: "removed",
+        label: "הוסר",
+        removedAt: new Date().toISOString(),
+        round: studentViewRound(s),
+        assignedRounds: assignedRounds(cid),
+        blocked: !!block
+      });
+      if (block) {
+        R.blockedStudents = R.blockedStudents || [];
+        R.blockedStudents.push({ cid: cid, name: s.name, device: s.deviceId || "" });
+      }
+      if (R.conn) R.conn.send(cid, { t: "removed", blocked: !!block });
+      delete R.students[cid];
+      R.studentOrder = R.studentOrder.filter(function (id) { return id !== cid; });
+      Object.keys(R.archives || {}).forEach(function (n) {
+        var a = R.archives[n];
+        if (a && a.students) delete a.students[cid];
+      });
+      if (R.sendPick) delete R.sendPick[cid];
+      count++;
+    });
+    if (count) notifyCheckers();
+    return count;
+  }
+
+  function removalContext() { return H().isTeacherShadow() ? "results" : "main"; }
+
+  function removeDialogHtml() {
+    var d = R.removeDialog;
+    if (!d || R.role !== "host" || d.where !== removalContext()) return "";
+    var esc = H().esc;
+    var names = d.ids.filter(function (cid) { return !!R.students[cid]; }).map(function (cid) { return R.students[cid].name; });
+    if (!names.length) return "";
+    return '<div class="rt-modal-bg" id="rtRemoveDialog">' +
+      '<div class="rt-modal" role="dialog" aria-modal="true" aria-labelledby="rtRemoveTitle">' +
+      '<h2 id="rtRemoveTitle">' + (d.bulk ? "הסרת תלמידים מנותקים" : "הסרת תלמיד מהרשימה") + "</h2>" +
+      "<p>" + (d.bulk ? "להסיר מהחדר את התלמידים האלה?" : "להסיר מהחדר את התלמיד הזה?") + "</p>" +
+      '<p class="rt-remove-names"><b>' + names.map(esc).join(", ") + "</b></p>" +
+      "<p>התשובות שלהם לא יוצגו בסיכום החי. בדוח השמור תישאר הערה שהתלמיד הוסר.</p>" +
+      '<label class="rt-privacy-toggle rt-remove-block"><input type="checkbox" id="chkBlockRejoin"' + (d.block ? " checked" : "") + "><span>חסום הצטרפות חוזרת</span></label>" +
+      '<div class="rt-remove-actions">' +
+      '<button type="button" class="btn rt-remove-confirm" id="btnConfirmRemove">הסר מהרשימה</button>' +
+      '<button type="button" class="btn" id="btnCancelRemove">ביטול</button>' +
+      "</div></div></div>";
+  }
+
+  function blockedStudentsHtml() {
+    if (R.role !== "host" || !H().isTeacherShadow() || !(R.blockedStudents || []).length) return "";
+    return '<div class="rt-pills rt-blocked-list"><b>חסומים להצטרפות חוזרת:</b>' + R.blockedStudents.map(function (b, i) {
+      return '<span class="rt-pill">' + H().esc(b.name) + ' <button type="button" class="btn btn-sm" data-unblock-student="' + i + '">ביטול חסימה</button></span>';
+    }).join("") + "</div>";
+  }
+
+  function wireRemovalEvents() {
+    document.querySelectorAll("[data-remove-student]").forEach(function (b) {
+      b.onclick = function (e) {
+        e.stopPropagation();
+        if (R.role !== "host") return;
+        R.removeDialog = { ids: [b.getAttribute("data-remove-student")], bulk: false, block: false, where: removalContext() };
+        H().render();
+      };
+    });
+    var away = document.getElementById("btnRemoveAway");
+    if (away) away.onclick = function () {
+      if (R.role !== "host") return;
+      var ids = awayStudentIds();
+      if (!ids.length) return;
+      R.removeDialog = { ids: ids, bulk: true, block: false, where: removalContext() };
+      H().render();
+    };
+    var block = document.getElementById("chkBlockRejoin");
+    if (block) block.onchange = function () { if (R.removeDialog) R.removeDialog.block = !!block.checked; };
+    var cancel = document.getElementById("btnCancelRemove");
+    if (cancel) cancel.onclick = function () { R.removeDialog = null; H().render(); };
+    var confirmRemove = document.getElementById("btnConfirmRemove");
+    if (confirmRemove) confirmRemove.onclick = function () {
+      if (R.role !== "host" || !R.removeDialog) return;
+      var d = R.removeDialog;
+      var ids = d.ids;
+      if (d.bulk) {
+        var currentAway = awayStudentIds();
+        ids = ids.filter(function (cid) { return currentAway.indexOf(cid) >= 0; });
+      }
+      R.removeDialog = null;
+      removeStudents(ids, !!d.block);
+      H().render();
+    };
+    document.querySelectorAll("[data-unblock-student]").forEach(function (b) {
+      b.onclick = function () {
+        if (R.role !== "host") return;
+        var i = Number(b.getAttribute("data-unblock-student"));
+        if (R.blockedStudents) R.blockedStudents.splice(i, 1);
+        H().render();
+      };
+    });
+  }
+
+
+  function hostWritingHelp(stu) {
+    if (stu && typeof stu.writingHelpOverride === "boolean") return stu.writingHelpOverride;
+    return R.allowWritingHelp !== false;
+  }
+
+  function noteWritingHelp(stu, work) {
+    if (!stu || !work) return;
+    var available = hostWritingHelp(stu);
+    var prev = work.writingHelp || {};
+    work.writingHelp = {
+      available: available,
+      everAvailable: !!prev.everAvailable || available,
+      used: !!prev.used,
+      personalized: typeof stu.writingHelpOverride === "boolean"
+    };
+  }
+
+  function sendWritingHelp(cid) {
+    var stu = R.students[cid];
+    if (!stu || !R.conn) return;
+    var v = studentViewRound(stu);
+    noteWritingHelp(stu, stu);
+    if (v !== R.round) noteWritingHelp(stu, workFor(cid, v));
+    R.conn.send(cid, { t: "writing-help", writingHelp: hostWritingHelp(stu) });
+  }
+
+  function classWritingHelpHtml(id) {
+    return '<label class="rt-privacy-toggle rt-write-setting"><input type="checkbox" role="switch" id="chkWritingHelp' + (id || "") + '"' + (R.allowWritingHelp !== false ? " checked" : "") + '><span>עזרה בכתיבה</span><small>' + (R.allowWritingHelp !== false ? "פעיל לכל הכיתה" : "כבוי לכל הכיתה") + "</small></label>";
+  }
+
+  function studentWritingHelpHtml(stu) {
+    if (R.role !== "host" || !stu || stu.isChecker) return "";
+    var v = typeof stu.writingHelpOverride === "boolean" ? (stu.writingHelpOverride ? "on" : "off") : "default";
+    return '<div class="rt-student-translation rt-student-writing"><div class="rt-student-translation-head"><b>עזרה בכתיבה לתלמיד</b>' +
+      '<select aria-label="עזרה בכתיבה לתלמיד" data-stu-writing="' + H().esc(stu.cid) + '">' +
+      '<option value="default"' + (v === "default" ? " selected" : "") + ">ברירת מחדל של הכיתה (" + (R.allowWritingHelp !== false ? "פעיל" : "כבוי") + ")</option>" +
+      '<option value="on"' + (v === "on" ? " selected" : "") + ">פעיל</option>" +
+      '<option value="off"' + (v === "off" ? " selected" : "") + ">כבוי</option>" +
+      "</select></div></div>";
+  }
+
+  function writingKey() { return [R.code, R.round, R.textIndex || 0].join(":"); }
+
+  function studentWritingHelpHtmlField(q, qi, cur, value, locked) {
+    if (R.writingHelp === false || !global.RTWritingHelp || R.ended) return "";
+    if (locked) return "";
+    R.writingState = R.writingState || {};
+    var key = writingKey();
+    var st = R.writingState[key] = R.writingState[key] || { open: {}, checks: {} };
+    return global.RTWritingHelp.fieldHtml(q, qi, (cur && cur.level) || "mod-c", value, !!st.open[qi], st.checks[qi]);
+  }
+
+  function updateWritingCounters(ta) {
+    if (!global.RTWritingHelp) return;
+    var qi = parseInt(ta.getAttribute("data-stu-open"), 10);
+    var cur = H().getCurrent() || {};
+    var q = (cur.questions || [])[qi];
+    if (!q) return;
+    var html = global.RTWritingHelp.counterHtml(q, cur.level || "mod-c", ta.value);
+    var c = document.querySelector('[data-write-count="' + qi + '"]');
+    if (c) c.innerHTML = html;
+    var c2 = document.querySelector('[data-write-check-count="' + qi + '"]');
+    if (c2) c2.innerHTML = "<span>בדקתי את מספר המילים:</span> " + html;
+  }
+
+  function wireWritingHelp() {
+    ["chkWritingHelp", "chkWritingHelpSetup"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.onchange = function () {
+        R.allowWritingHelp = !!el.checked;
+        if (R.role === "host") R.studentOrder.forEach(sendWritingHelp);
+        H().render();
+      };
+    });
+    document.querySelectorAll("[data-stu-writing]").forEach(function (sel) {
+      sel.onchange = function () {
+        if (R.role !== "host") return;
+        var cid = sel.getAttribute("data-stu-writing");
+        var stu = R.students[cid];
+        if (!stu) return;
+        if (sel.value === "on" || sel.value === "off") stu.writingHelpOverride = sel.value === "on";
+        else delete stu.writingHelpOverride;
+        sendWritingHelp(cid);
+        H().render();
+      };
+    });
+
+    if (R.role !== "student") return;
+    function getState() {
+      R.writingState = R.writingState || {};
+      var key = writingKey();
+      return R.writingState[key] = R.writingState[key] || { open: {}, checks: {} };
+    }
+    function setOpen(qi, open) {
+      getState().open[qi] = open;
+      var panel = document.querySelector('[data-write-panel="' + qi + '"]');
+      var btn = document.querySelector('[data-write-help="' + qi + '"]');
+      if (panel) panel.hidden = !open;
+      if (btn) btn.setAttribute("aria-expanded", String(open));
+    }
+    document.querySelectorAll("[data-stu-open]").forEach(function (ta) {
+      ta.addEventListener("input", function () { updateWritingCounters(ta); });
+      function remember() {
+        ta._writeSel = [ta.selectionStart, ta.selectionEnd];
+      }
+      ["select", "keyup", "click", "input", "blur"].forEach(function (ev) { ta.addEventListener(ev, remember); });
+    });
+    document.querySelectorAll("[data-write-help]").forEach(function (btn) {
+      btn.onclick = function () {
+        if (R.writingHelp === false) return;
+        var qi = btn.getAttribute("data-write-help");
+        var st = getState();
+        setOpen(qi, !st.open[qi]);
+        if (st.open[qi] && R.conn) R.conn.send({ t: "writing-help-used", round: R.round });
+      };
+    });
+    document.querySelectorAll("[data-write-close]").forEach(function (btn) {
+      btn.onclick = function () { setOpen(btn.getAttribute("data-write-close"), false); };
+    });
+    document.querySelectorAll("[data-write-insert]").forEach(function (btn) {
+      btn.onclick = function () {
+        var qi = parseInt(btn.getAttribute("data-write-insert"), 10);
+        if (R.writingHelp === false || R.submitted || R.ended || R.lockedGood[qi] || !global.RTWritingHelp) return;
+        var ta = document.querySelector('[data-stu-open="' + qi + '"]');
+        var cur = H().getCurrent() || {};
+        var q = (cur.questions || [])[qi];
+        if (!ta || ta.disabled || !q) return;
+        var phrase = global.RTWritingHelp.phrase(q, cur.level || "mod-c", parseInt(btn.getAttribute("data-write-phrase"), 10));
+        if (!phrase) return;
+        var val = ta.value;
+        var sel = ta._writeSel || [val.length, val.length];
+        var start = Math.min(sel[0] == null ? val.length : sel[0], val.length);
+        var end = Math.min(sel[1] == null ? start : sel[1], val.length);
+        var before = val.slice(0, start), after = val.slice(end);
+        var trimmed = before.replace(/\s+$/, "");
+        if (!trimmed || /[.!?\n]$/.test(trimmed)) phrase = phrase.charAt(0).toUpperCase() + phrase.slice(1);
+        var insert = (before && !/\s$/.test(before) ? " " : "") + phrase + (after && /^\s/.test(after) ? "" : " ");
+        var next = before + insert + after;
+        if (ta.maxLength > 0 && next.length > ta.maxLength) return;
+        ta.value = next;
+        var pos = before.length + insert.length;
+        ta._writeSel = [pos, pos];
+        try { ta.setSelectionRange(pos, pos); } catch (e) {}
+        ta.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+    });
+    document.querySelectorAll("[data-write-check]").forEach(function (cb) {
+      cb.onchange = function () {
+        var st = getState(), qi = cb.getAttribute("data-write-check");
+        st.checks[qi] = st.checks[qi] || {};
+        st.checks[qi][cb.getAttribute("data-write-item")] = !!cb.checked;
+      };
+    });
+  }
+
   function renderPublicBoard(cur) {
     var esc = H().esc, IC = H().IC;
     var url = joinURL(R.code);
@@ -3177,13 +3557,13 @@
           '<button type="button" class="btn btn-primary" id="btnShowText">' + IC.board + '<span>הצג טקסט על הלוח</span></button>' +
         '</div></div>' +
       '</section>' +
-      '<section class="rt-panel"><div class="rt-panel-head"><h2>התלמידים שהצטרפו</h2></div>' +
+      '<section class="rt-panel"><div class="rt-panel-head"><h2>התלמידים שהצטרפו</h2>' + removeAwayButtonHtml() + '</div>' +
         (students.length ? '<div class="rt-public-names">' + students.map(function (s) {
-          return '<span class="rt-pill">' + esc(s.name) + '</span>';
+          return '<span class="rt-pill rt-public-name">' + esc(s.name) + removeButtonHtml(s) + '</span>';
         }).join("") + '</div>' : '<p>ממתינים לתלמידים שיסרקו את קוד ההצטרפות.</p>') +
       '</section>' +
       '<p class="rt-public-note">התוצאות מוסתרות מהלוח.' + (global.RTTeacher && global.RTTeacher.isOpen() ? " המורה רואה אותן בחלון נפרד." : "") + '</p>' +
-    '</main>' + qrModalHtml();
+    '</main>' + qrModalHtml() + removeDialogHtml();
   }
 
   function canExpandStudent(s) {
@@ -3308,11 +3688,12 @@
                   ? '<button type="button" class="btn btn-sm" data-retry-cid="' + esc(s.cid) + '">נסה שוב</button>'
                   : "") +
                 '<button type="button" class="btn btn-sm" data-appoint-checker="' + esc(s.cid) + '">' + (s.isChecker ? "בטל הרשאת בודק" : "מנה כבודק") + "</button>" +
+                removeButtonHtml(s) +
               "</div>" +
             "</div>" +
             detailHtml +
             (detailsExpanded(s) && !s.isChecker && !R.ended ? '<div class="rt-stu-detail rt-one-student-text"><button type="button" class="btn btn-sm btn-accent" data-new-text-student="' + esc(s.cid) + '">טקסט חדש לתלמיד הזה</button><label class="rt-privacy-toggle"><input type="checkbox" data-move-student="' + esc(s.cid) + '"' + (R.moveNowSend ? ' checked' : '') + '><span>העבר מיד לסבב החדש</span></label></div>' : '') +
-            (detailsExpanded(s) ? studentTranslationHtml(s) + previousTextsHtml(s) : "") +
+            (detailsExpanded(s) ? studentTranslationHtml(s) + studentWritingHelpHtml(s) + previousTextsHtml(s) : "") +
           "</div>";
         }).join("") + "</div>";
 
@@ -3349,6 +3730,7 @@
             '<span class="rt-pill rt-pill-ai" id="hostRound">סבב ' + R.round + "</span>" +
           "</div>" +
           '<label class="rt-privacy-toggle rt-round-switch-toggle"><input type="checkbox" role="switch" id="btnAllowRoundSwitch"' + (R.allowRoundSwitch !== false ? " checked" : "") + '><span>התלמידים יכולים לעבור בין סבבים</span></label>' +
+          classWritingHelpHtml("") +
           '<div class="rt-room-btns">' +
             '<button type="button" class="btn btn-sm btn-soft" id="btnZoomQr2">הגדל QR</button>' +
             '<button type="button" class="btn btn-sm ' + (R.translationOpen ? "btn-active" : "") + '" id="btnTranslationSettings" aria-expanded="' + (!!R.translationOpen) + '">הגדרות תרגום · ' + translationCount() + "/3 מותר</button>" +
@@ -3391,8 +3773,8 @@
       historyRoundHtml() +
       checkerInviteHtml() +
       '<section class="rt-panel">' +
-        '<div class="rt-panel-head"><h2>לוח תלמידים חי (' + stuList.length + ")</h2></div>" +
-        studentsHtml +
+        '<div class="rt-panel-head"><h2>לוח תלמידים חי (' + stuList.length + ")</h2>" + removeAwayButtonHtml() + "</div>" +
+        blockedStudentsHtml() + studentsHtml +
       "</section>" +
       '<div class="rt-modal-bg" id="qrModal"' + (R.qrZoomed ? "" : " hidden") + ">" +
         '<div class="rt-modal">' +
@@ -3402,15 +3784,15 @@
           '<div class="rt-join-url" style="margin-bottom:14px">' + esc(url) + "</div>" +
           '<button type="button" class="btn btn-primary" id="btnCloseQrModal">סגירה</button>' +
         "</div>" +
-      "</div>";
+      "</div>" + removeDialogHtml();
   }
 
   function renderJoinScreen(prefillCode) {
     var esc = H().esc, IC = H().IC;
     var savedName = "";
     try { savedName = sessionStorage.getItem("englishia_rt_name") || ""; } catch (e) {}
-    var codeVal = R.code || prefillCode || "";
-    var nameVal = R.name || savedName;
+    var codeVal = R.code || (R.removed ? R.removedCode : "") || prefillCode || "";
+    var nameVal = R.name || (R.removed ? R.removedName : "") || savedName;
     var statusText = "";
     if (R.status === "connecting" || (R.status === "online" && !R.joined)) statusText = "מתחבר לחדר הכיתה...";
     else if (R.status === "noroom") statusText = "החדר לא נמצא — בדקו שהקוד נכון ושהמורה פתח את החדר.";
@@ -3420,6 +3802,7 @@
     var checkerJoin = !!R.joinAsChecker;
     return '<section class="rt-center-card">' +
       "<h1>" + (checkerJoin ? "הצטרף כבודק" : "הצטרפות לכיתה עם קוד") + "</h1>" +
+      (R.removedNotice ? '<div class="rt-status is-error" id="rtRemovedNotice" role="alert" style="margin:0 0 14px"><span>' + esc(R.removedNotice) + "</span></div>" : "") +
       "<p>הזינו את קוד החדר בן 5 הספרות שעל הלוח ואת השם שלכם כדי לקבל את הטקסט.</p>" +
       '<div class="rt-field" style="margin-bottom:12px">' +
         '<label for="inpJoinCode">קוד חדר (5 ספרות)</label>' +
@@ -3497,6 +3880,7 @@
       } else {
         var val = typeof ans === "string" ? ans : "";
         body = '<textarea class="rt-open-input" maxlength="' + (q.type === "opinion" ? 1500 : 600) + '" data-stu-open="' + qi + '" lang="en" dir="ltr" placeholder="Write your answer here..."' + (locked ? " disabled" : "") + ">" + esc(val) + "</textarea>";
+        body += studentWritingHelpHtmlField(q, qi, cur, val, locked);
       }
 
       var ansBlock = R.revealAnswers && (q.answer || q.answerHe)
@@ -3571,6 +3955,8 @@
 
   function wireRoomEvents() {
     var byId = function (id) { return document.getElementById(id); };
+    wireRemovalEvents();
+    wireWritingHelp();
 
     if (byId("btnSetupBack")) byId("btnSetupBack").onclick = function () { H().cancelLoading(); H().closeChip(); H().setView("landing"); };
     document.querySelectorAll("[data-ai-auto]").forEach(function (cb) {
@@ -4369,6 +4755,7 @@
     wireRoomEvents: wireRoomEvents,
     pushNewText: pushNewText,
     recipientsHtml: recipientsHtml,
+    classWritingHelpHtml: classWritingHelpHtml,
     selectedRecipients: selectedRecipients,
     renderProjectionBar: renderProjectionBar,
     projectedText: projectedText,
