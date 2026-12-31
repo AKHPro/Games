@@ -511,7 +511,11 @@
     app.addEventListener("click", function (e) {
       var t = e.target;
       if (!t || !t.closest) return;
-      if (t.closest("a")) { e.preventDefault(); return; }
+      if (t.closest("a")) {
+        var link = t.closest("a");
+        if (link.id === "lnkMyReports") { window.location.href = "reports.html"; return; }
+        e.preventDefault(); return;
+      }
       if (t.closest("summary")) return;
       var el = t.closest("[data-rt-tv]");
       if (!el || !app.contains(el)) return;

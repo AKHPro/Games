@@ -1,8 +1,8 @@
-/* Reading Texts · טקסטים לקריאה · Main App · Demo v1.1.5 */
+/* Reading Texts · טקסטים לקריאה · Main App · Demo v1.1.6 */
 (function () {
   "use strict";
 
-  var VERSION = "1.1.5";
+  var VERSION = "1.1.6";
   var LS_MUTED = "englishia_rt_muted";
   var LS_SCALE = "englishia_rt_scale";
   var LS_SETTINGS = "englishia_rt_settings_v1";
@@ -1716,6 +1716,7 @@
           '<div class="rt-brand">' +
             '<a class="btn btn-soft" href="../" id="btnBack">' + IC.back + "<span>חזרה לאינגלישיה</span></a>" +
             (showHomeBtn ? '<button type="button" class="btn btn-sm" id="btnGoLanding">דף ראשי</button>' : "") +
+            ((state.view === "landing" || state.view === "host-setup") ? '<a class="btn btn-soft" href="reports.html" id="lnkMyReportsHome">הדוחות שלי</a>' : "") +
             '<div class="rt-logo">' + IC.book + "</div>" +
             '<div class="rt-title-wrap"><b>טקסטים לקריאה</b><small lang="en" dir="ltr">Reading Texts · Englishia</small></div>' +
           "</div>" +

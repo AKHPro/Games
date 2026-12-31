@@ -1021,6 +1021,17 @@
     };
   }
 
+  function noteReportEvent(kind, cid, round) {
+    R.reportEvents = R.reportEvents || [];
+    var stu = R.students[cid];
+    R.reportEvents.push({
+      at: new Date().toISOString(),
+      kind: kind,
+      round: Number(round) || R.round,
+      name: stu ? stu.name : ""
+    });
+  }
+
   function archiveCurrentRound() {
     var students = {};
     R.studentOrder.forEach(function (cid) {
@@ -1389,6 +1400,7 @@
     if (w.status !== "submitted") return;
     var wrong = wrongIndicesFor(w, text);
     if (!wrong.length) return;
+    noteReportEvent("fix", cid, round);
     w.attempt = (w.attempt || 1) + 1;
     w.status = "fixing";
     w.draftAnswers = {};
@@ -1418,6 +1430,7 @@
     var stu = R.students[cid];
     var w = workFor(cid, round);
     if (!stu || !w || !R.conn || R.ended) return;
+    noteReportEvent("retry", cid, round);
     w.attempt = (w.attempt || 1) + 1;
     w.status = "retrying";
     w.answers = {};
@@ -1706,6 +1719,141 @@
     }).join("");
     return '<details class="rt-checker-summary" id="checkerSummary"' + (R.checkerSummaryOpen !== false ? " open" : "") + ">" +
       "<summary>סיכום כיתתי לפי שאלה</summary>" + html + "</details>";
+  }
+
+
+  function answerLabel(q, ans) {
+    if (!q) return "";
+    if (q.type === "mc") {
+      if (typeof ans !== "number" || !q.options || q.options[ans] === undefined) return "";
+      return H().optionLetter(q.options[ans], ans) + ". " + H().stripOptionPrefix(q.options[ans]);
+    }
+    return typeof ans === "string" ? ans : "";
+  }
+
+  function packAnswers(work, text) {
+    var qs = (text && text.questions) || [];
+    return qs.map(function (q, qi) {
+      var st = work.qStates && work.qStates[qi] ? work.qStates[qi].status : "pending";
+      var source = "";
+      if (work.manualGrades && validVerdict(work.manualGrades[qi])) source = "ידני";
+      else if (work.aiGrades && work.aiGrades[qi]) source = "AI";
+      else if (q.type === "mc") source = "אוטומטי";
+      var ans = work.answers ? work.answers[qi] : undefined;
+      if ((ans === undefined || ans === "") && work.draftAnswers) ans = work.draftAnswers[qi];
+      return {
+        n: qi + 1,
+        type: q.type || "",
+        question: q.en || "",
+        answer: answerLabel(q, ans),
+        verdict: st || "pending",
+        source: source,
+        aiReason: work.aiGrades && work.aiGrades[qi] ? (work.aiGrades[qi].reason || "") : "",
+        correct: q.answer || ""
+      };
+    });
+  }
+
+  function packStudent(cid, work, round, text) {
+    var live = R.students[cid];
+    var extras = (work.previousTexts || []).map(function (prev) {
+      return {
+        title: prev.text ? prev.text.title : "",
+        score: prev.score,
+        answers: packAnswers(prev, prev.text)
+      };
+    });
+    return {
+      name: live ? live.name : (work.name || ""),
+      status: work.status,
+      attempt: work.attempt || 1,
+      score: typeof work.score === "number" ? work.score : null,
+      teacherScore: typeof work.teacherScore === "number" ? work.teacherScore : null,
+      mistakes: work.mistakes || 0,
+      answers: packAnswers(work, text),
+      extras: extras
+    };
+  }
+
+  function summarize(students) {
+    var max = 0;
+    students.forEach(function (s) { max = Math.max(max, (s.answers || []).length); });
+    var out = [];
+    for (var qi = 0; qi < max; qi++) {
+      var good = 0, bad = 0, pending = 0;
+      students.forEach(function (s) {
+        var a = s.answers && s.answers[qi];
+        if (!a) return;
+        if (a.verdict === "good") good++;
+        else if (a.verdict === "bad" || a.verdict === "partial") bad++;
+        else pending++;
+      });
+      out.push({ n: qi + 1, good: good, bad: bad, pending: pending });
+    }
+    return out;
+  }
+
+  function settingsOf(settings) {
+    settings = settings || {};
+    return {
+      level: settings.level || "",
+      grammar: Array.isArray(settings.grammar) ? settings.grammar.join(", ") : (settings.grammar || ""),
+      difficulty: settings.difficulty || "",
+      qType: settings.qType || "",
+      length: settings.length || "",
+      paragraphs: settings.paragraphs || ""
+    };
+  }
+
+  function buildReport() {
+    var rounds = [];
+    Object.keys(R.archives || {}).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) {
+      var a = R.archives[n];
+      var students = [];
+      var ids = R.studentOrder.slice();
+      Object.keys(a.students || {}).forEach(function (cid) { if (ids.indexOf(cid) < 0) ids.push(cid); });
+      ids.forEach(function (cid) {
+        var live = R.students[cid];
+        if (live && live.isChecker && !(a.students && a.students[cid])) return;
+        var w = a.students[cid];
+        if (!w) return;
+        students.push(packStudent(cid, w, n, textOfWork(n, w)));
+      });
+      rounds.push({
+        round: n,
+        title: a.text ? a.text.title : "",
+        settings: settingsOf(a.settings),
+        classScore: a.classScore == null ? null : a.classScore,
+        extraTitles: (a.extras || []).map(function (e) { return e && e.text ? e.text.title : ""; }).filter(Boolean),
+        students: students,
+        summary: summarize(students)
+      });
+    });
+    var curStudents = [];
+    R.studentOrder.forEach(function (cid) {
+      var s = R.students[cid];
+      if (!s || s.isChecker) return;
+      curStudents.push(packStudent(cid, s, R.round, studentText(s)));
+    });
+    var cur = H().getCurrent();
+    rounds.push({
+      round: R.round,
+      title: cur ? cur.title : "",
+      settings: settingsOf(R.roundSettings || (H().getTextSettings && H().getTextSettings())),
+      classScore: R.classScores[R.round] == null ? null : R.classScores[R.round],
+      extraTitles: (R.extras || []).map(function (e) { return e && e.text ? e.text.title : ""; }).filter(Boolean),
+      students: curStudents,
+      summary: summarize(curStudents)
+    });
+    return {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      savedAt: new Date().toISOString(),
+      room: R.code || "",
+      className: "",
+      ended: !!R.ended,
+      rounds: rounds,
+      events: cloneJson(R.reportEvents || [])
+    };
   }
 
   function renderCheckerRoom() {
@@ -2158,6 +2306,7 @@
     if (!stu || !cur || !R.conn) return;
     var wrong = wrongIndicesFor(stu, cur);
     if (!wrong.length) return;
+    noteReportEvent("fix", cid, R.round);
     stu.attempt = (stu.attempt || 1) + 1;
     stu.status = "fixing"; stu.popupDraftExpanded = false;
     stu.draftAnswers = {};
@@ -2180,6 +2329,7 @@
   function hostSendRetry(cid) {
     var stu = R.students[cid];
     if (!stu || !R.conn) return;
+    noteReportEvent("retry", cid, R.round);
     stu.attempt = (stu.attempt || 1) + 1;
     stu.status = "retrying"; stu.popupDraftExpanded = false;
     stu.answers = {};
@@ -3006,6 +3156,7 @@
             (!R.ended ? '<button type="button" class="btn btn-sm btn-accent" id="btnFixAll">תקנו טעויות לכולם</button>' : "") +
             (!R.ended ? '<button type="button" class="btn btn-sm" id="btnRetryAll">נסו שוב לכולם</button>' : "") +
             (!R.ended ? '<button type="button" class="btn btn-sm btn-primary" id="btnEndSession">סיום מפגש וסיכום</button>' : "") +
+            (H().isTeacherShadow() ? '<button type="button" class="btn btn-sm btn-accent" id="btnSaveMyReports">שמור לדוחות שלי</button><label class="rt-privacy-toggle"><input type="checkbox" id="chkAutoSaveReports"' + (R.autoSaveReports !== false ? " checked" : "") + '><span>שמירה אוטומטית בסיום</span></label><span id="rtReportSaveStatus" class="rt-report-status">' + ((global.RTReports && global.RTReports.lastStatus) || "") + '</span><a class="btn btn-sm" id="lnkMyReports" href="reports.html">הדוחות שלי</a>' : "") +
             '<button type="button" class="btn btn-sm" id="btnLeaveRoom">סגירת חדר</button>' +
           "</div>" +
         "</div>" +
@@ -3297,6 +3448,13 @@
       H().closeChip();
       R.ended = true;
       hostBroadcastOpts();
+      if (R.autoSaveReports !== false && global.RTReports) global.RTReports.saveFromRoom(true);
+    };
+    if (byId("btnSaveMyReports")) byId("btnSaveMyReports").onclick = function () {
+      if (global.RTReports) global.RTReports.saveFromRoom(false);
+    };
+    if (byId("chkAutoSaveReports")) byId("chkAutoSaveReports").onchange = function () {
+      R.autoSaveReports = !!byId("chkAutoSaveReports").checked;
     };
     if (byId("btnLeaveRoom")) byId("btnLeaveRoom").onclick = function () {
       H().cancelLoading();
@@ -3964,6 +4122,7 @@
     renderJoinScreen: renderJoinScreen,
     renderStudentRoom: renderStudentRoom,
     renderCheckerRoom: renderCheckerRoom,
+    buildReport: buildReport,
     scheduleCheckerSync: scheduleCheckerSync,
     wireRoomEvents: wireRoomEvents,
     pushNewText: pushNewText,
