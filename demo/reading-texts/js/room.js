@@ -444,7 +444,7 @@
     var submitted = [];
     students.forEach(function (s) {
       var rec = recordFor(s, index);
-      if (rec && rec.status === "submitted") submitted.push(rec);
+      if (isGradedWork(rec)) submitted.push(rec);
     });
     var privateView = H().isTeacherShadow();
     var grid = qs.length ? '<div class="rt-qsum-grid">' + qs.map(function (q, qi) {
@@ -497,7 +497,7 @@
             var st = s.qStates && s.qStates[qi2] ? s.qStates[qi2].status : "pending";
             var owner = R.students[s.cid];
             var grades = "";
-            if (q.type !== "mc") {
+            if (q.type !== "mc" || isEmptyAnswer(q, s.answers ? s.answers[qi2] : undefined)) {
               grades = '<div class="rt-grade-btns">' + [["good", "נכון"], ["partial", "חלקי"], ["bad", "שגוי"]].map(function (v) {
                 return '<button type="button" class="btn btn-sm ' + (st === v[0] ? "is-picked-" + v[0] : "") + '" data-record-grade="' + esc(s.cid) + '" data-record-text="' + index + '" data-record-q="' + qi2 + '" data-record-val="' + v[0] + '">' + v[1] + "</button>";
               }).join("") + "</div>";
@@ -522,7 +522,7 @@
     var s = R.students[cid];
     if (!s || !validVerdict(value)) return;
     var rec = recordFor(s, index);
-    if (!rec || rec.status !== "submitted") return;
+    if (!rec || !isGradedWork(rec)) return;
     if (rec === s) { hostGradeOpen(cid, qi, value); return; }
     rec.manualGrades[qi] = value;
     computeStudentScore(rec, rec.text);
@@ -688,6 +688,60 @@
   }
 
   /* ==================== GRADING LOGIC (HOST AUTHORITATIVE) ==================== */
+  var EMPTY_GRADE_SOURCE = "אוטומטי — תשובה ריקה";
+
+  function isEmptyAnswer(q, ans) {
+    if (ans === undefined || ans === null) return true;
+    if (typeof ans === "string") return ans.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").trim() === "";
+    if (q && q.type === "mc") {
+      return typeof ans !== "number" || ans < 0 || !!(q.options && q.options.length && q.options[ans] === undefined);
+    }
+    if (typeof ans === "object") {
+      if (Object.prototype.hasOwnProperty.call(ans, "choice")) {
+        return isEmptyAnswer(null, ans.choice) || (Object.prototype.hasOwnProperty.call(ans, "justification") && isEmptyAnswer(null, ans.justification));
+      }
+      return false;
+    }
+    return false;
+  }
+
+  function isGradedWork(w) {
+    return !!w && (w.status === "submitted" || !!w.emptyFinalized);
+  }
+
+  function finalizeEmptyWork(w, text) {
+    if (!w || !text) return;
+    if (w.status !== "submitted" && !w.emptyFinalized) {
+      w.answers = Object.assign({}, w.answers || {}, w.draftAnswers || {});
+      w.emptyFinalized = true;
+    }
+    computeStudentScore(w, text);
+    (w.previousTexts || []).forEach(function (prev) {
+      if (prev && prev.status === "submitted") computeStudentScore(prev, prev.text);
+    });
+  }
+
+  function finalizeEmptyAnswers() {
+    Object.keys(R.archives || {}).forEach(function (k) {
+      var n = Number(k), a = R.archives[k];
+      R.studentOrder.forEach(function (cid) {
+        var stu = R.students[cid];
+        if (stu && !stu.isChecker && isAssignedRound(cid, n) && !a.students[cid]) workFor(cid, n);
+      });
+      Object.keys(a.students || {}).forEach(function (cid) {
+        var stu = R.students[cid];
+        if (stu && (stu.isChecker || !isAssignedRound(cid, n))) return;
+        var w = a.students[cid];
+        finalizeEmptyWork(w, textOfWork(n, w));
+      });
+    });
+    R.studentOrder.forEach(function (cid) {
+      var stu = R.students[cid];
+      if (!stu || stu.isChecker || !isAssignedRound(cid, R.round)) return;
+      finalizeEmptyWork(stu, studentText(stu));
+    });
+  }
+
   function computeStudentScore(stu, textObj) {
     var qs = (textObj && textObj.questions) || [];
     var total = qs.length;
@@ -705,7 +759,20 @@
     for (var i = 0; i < total; i++) {
       var q = qs[i];
       var ans = stu.answers ? stu.answers[i] : undefined;
-      if (q.type === "mc" && q.options && q.options.length) {
+      var emptyAuto = (stu.status === "submitted" || stu.emptyFinalized) && isEmptyAnswer(q, ans);
+      var override = stu.manualGrades && stu.manualGrades[i];
+      var emptyOverride = (override === "good" || override === "partial" || override === "bad") ? override : null;
+      if (emptyAuto && !emptyOverride) {
+        gradedCount++;
+        mistakes++;
+        qStates[i] = { status: "bad", pts: 0, max: 1, source: EMPTY_GRADE_SOURCE };
+      } else if (emptyAuto && emptyOverride && q.type === "mc") {
+        gradedCount++;
+        var overridePts = emptyOverride === "good" ? 1 : emptyOverride === "partial" ? 0.5 : 0;
+        earned += overridePts;
+        if (emptyOverride !== "good") mistakes++;
+        qStates[i] = { status: emptyOverride, pts: overridePts, max: 1, source: "ידני" };
+      } else if (q.type === "mc" && q.options && q.options.length) {
         gradedCount++;
         var pickedIdx = typeof ans === "number" ? ans : -1;
         var optStr = pickedIdx >= 0 && q.options[pickedIdx] ? q.options[pickedIdx] : "";
@@ -1019,6 +1086,7 @@
       textIndex: s.textIndex || 0,
       previousTexts: cloneJson(s.previousTexts || []),
       teacherScore: s.teacherScore == null ? null : s.teacherScore,
+      emptyFinalized: !!s.emptyFinalized,
       writingHelp: s.writingHelp ? cloneJson(s.writingHelp) : null
     };
   }
@@ -1038,6 +1106,7 @@
     var students = {};
     R.studentOrder.forEach(function (cid) {
       var s = R.students[cid];
+      if (s && s.status === "submitted") computeStudentScore(s, studentText(s));
       if (s) students[cid] = snapshotWork(s);
     });
     R.archives[R.round] = {
@@ -1330,13 +1399,13 @@
       var text = textOfWork(round, w);
       var qs = (text && text.questions) || [];
       var score = displayedScore(w);
-      if (typeof score === "number" && w.status === "submitted") scores.push(score);
+      if (typeof score === "number" && isGradedWork(w)) scores.push(score);
       var detail = "";
-      if (w.status === "submitted") {
+      if (isGradedWork(w)) {
         detail = '<div class="rt-stu-detail">' + qs.map(function (q, qi) {
           var stObj = (w.qStates && w.qStates[qi]) || { status: "pending" };
           var stLabel = stObj.status === "good" ? "נכון" : stObj.status === "bad" ? "שגוי" : stObj.status === "partial" ? "חלקי" : "ממתין לבדיקה";
-          var manualBtns = q.type !== "mc"
+          var manualBtns = (q.type !== "mc" || isEmptyAnswer(q, w.answers ? w.answers[qi] : undefined))
             ? '<div class="rt-grade-btns">' + ["good", "partial", "bad"].map(function (v) {
                 var label = v === "good" ? "נכון" : v === "partial" ? "חלקי" : "שגוי";
                 return '<button type="button" class="btn btn-sm ' + (stObj.status === v ? "is-picked-" + v : "") + '" data-round-grade="' + esc(cid) + '" data-round-id="' + round + '" data-round-q="' + qi + '" data-round-val="' + v + '">' + label + "</button>";
@@ -1355,7 +1424,7 @@
         '<div class="rt-stu-top"><div class="rt-stu-id"><span class="rt-stu-name">' + esc(name) + "</span>" +
         '<span class="rt-pill">' + esc(statusBadgeHe(w)) + "</span>" +
         '<span class="rt-pill">ניסיון ' + (w.attempt || 1) + "</span>" +
-        (w.status === "submitted" && typeof score === "number" ? '<span class="rt-score-pill">ציון: ' + score + "%</span>" : "") +
+        (isGradedWork(w) && typeof score === "number" ? '<span class="rt-score-pill">ציון: ' + score + "%</span>" : "") +
         "</div>" +
         '<div class="rt-stu-acts">' +
         '<label class="rt-score-edit">ציון <input type="number" min="0" max="100" inputmode="numeric" data-score-cid="' + esc(cid) + '" data-score-round="' + round + '" value="' + (typeof w.teacherScore === "number" ? w.teacherScore : (typeof w.score === "number" ? w.score : "")) + '"></label>' +
@@ -1428,7 +1497,7 @@
   function gradeWork(cid, round, qi, value) {
     var w = workFor(cid, round);
     if (!w || !validVerdict(value)) return;
-    if (w.status !== "submitted") return;
+    if (!isGradedWork(w)) return;
     w.manualGrades = w.manualGrades || {};
     w.manualGrades[qi] = value;
     computeStudentScore(w, textOfWork(round, w));
@@ -1560,6 +1629,7 @@
           pendingCount: w.pendingCount || 0,
           textIndex: w.textIndex || 0,
           title: t ? t.title : "",
+          emptyFinalized: !!w.emptyFinalized,
           viewRound: live ? studentViewRound(live) : round,
           assigned: assignedLabel(cid),
           answers: w.answers || {},
@@ -1708,7 +1778,7 @@
       records.forEach(function (item) {
         var ti = item.rec.textIndex || 0;
         if (!groups[ti]) groups[ti] = { index: ti, questions: item.rec.questions || [], title: item.rec.title || (ti === 0 ? round.title : ""), items: [] };
-        if (item.rec.status === "submitted") groups[ti].items.push(item);
+        if (isGradedWork(item.rec)) groups[ti].items.push(item);
       });
     });
     if (!Object.keys(groups).length) groups[0] = { index: 0, questions: round.questions || [], title: round.title, items: [] };
@@ -1756,7 +1826,7 @@
                 (st === "partial" ? ' <span class="rt-pill">חלקי</span>' : "") +
                 '<div><b>תשובת התלמיד:</b> <span class="ltr-line" dir="ltr">' + answerDisplay(Object.assign({}, it.rec, { cid: it.student.cid }), q, it.rec.answers ? it.rec.answers[qi2] : undefined, qi2) + "</span></div>" +
                 aiGradeHtml(it.rec, qi2) +
-                (q.type !== "mc" ? checkerGradeButtons(it.student, qi2, round.round, ti, st) : "") + "</div>";
+                ((q.type !== "mc" || isEmptyAnswer(q, it.rec.answers ? it.rec.answers[qi2] : undefined)) ? checkerGradeButtons(it.student, qi2, round.round, ti, st) : "") + "</div>";
             }).join("") : "<p>אין תשובות בקטגוריה הזו.</p>") + "</div>";
         }
       }
@@ -1783,6 +1853,7 @@
       var st = work.qStates && work.qStates[qi] ? work.qStates[qi].status : "pending";
       var source = "";
       if (work.manualGrades && validVerdict(work.manualGrades[qi])) source = "ידני";
+      else if (isGradedWork(work) && isEmptyAnswer(q, work.answers ? work.answers[qi] : undefined)) source = EMPTY_GRADE_SOURCE;
       else if (work.aiGrades && work.aiGrades[qi]) source = "AI";
       else if (q.type === "mc") source = "אוטומטי";
       var ans = work.answers ? work.answers[qi] : undefined;
@@ -1794,7 +1865,8 @@
         answer: answerLabel(q, ans),
         verdict: st || "pending",
         source: source,
-        aiReason: work.aiGrades && work.aiGrades[qi] ? (work.aiGrades[qi].reason || "") : "",
+        points: work.qStates && work.qStates[qi] && typeof work.qStates[qi].pts === "number" ? work.qStates[qi].pts : null,
+        aiReason: source === EMPTY_GRADE_SOURCE ? "" : (work.aiGrades && work.aiGrades[qi] ? (work.aiGrades[qi].reason || "") : ""),
         correct: q.answer || ""
       };
     });
@@ -1802,6 +1874,10 @@
 
   function packStudent(cid, work, round, text) {
     var live = R.students[cid];
+    if (text && (!live || isAssignedRound(cid, round))) {
+      work = cloneJson(work);
+      finalizeEmptyWork(work, text);
+    }
     var extras = (work.previousTexts || []).map(function (prev) {
       return {
         title: prev.text ? prev.text.title : "",
@@ -1949,7 +2025,7 @@
           (!draft && (st !== "good" || q.type !== "mc") ? '<div style="color:var(--good);margin-top:3px"><b>תשובה נכונה / דוגמה:</b> <span class="ltr-line" dir="ltr">' + esc(checkerCorrect(q)) + "</span></div>" : "") +
           "</div>" +
           (!draft ? aiGradeHtml(rec, qi) : "") +
-          (!draft && q.type !== "mc" ? checkerGradeButtons(s, qi, round.round, ti, st) : "") +
+          (!draft && (q.type !== "mc" || empty) ? checkerGradeButtons(s, qi, round.round, ti, st) : "") +
           "</div>";
       }).join("");
     }
@@ -1961,7 +2037,7 @@
       var detailId = "checkerDetail" + idx;
       var detail = "";
       if (open) {
-        if (s.status === "submitted") {
+        if (isGradedWork(s)) {
           detail = '<div class="rt-stu-detail" id="' + detailId + '">' + questionRows(s, s, false) + "</div>";
         } else {
           var answers = Object.assign({}, s.answers || {}, s.draftAnswers || {});
@@ -2552,6 +2628,7 @@
       s.textIndex = 0;
       s.previousTexts = [];
       s.teacherScore = null;
+      s.emptyFinalized = false;
       s.writingHelp = null;
       if (assigned) noteWritingHelp(s, s);
       if (assigned && moveNow) s.viewRound = R.round;
@@ -3600,7 +3677,7 @@
           var rec = recordFor(s, summaryIndex);
           if (!rec) return '<span class="rt-pill">' + esc(s.name) + ": עדיין לא הגיע לטקסט</span>";
           return '<span class="rt-pill">' + esc(s.name) + ": " +
-            (rec.status === "submitted" ? (typeof rec.score === "number" ? rec.score + "%" : "—") + " · טעויות: " + (rec.mistakes || 0) +
+            (isGradedWork(rec) ? (typeof rec.score === "number" ? rec.score + "%" : "—") + " · טעויות: " + (rec.mistakes || 0) +
               (rec.pendingCount ? " · לבדיקה: " + rec.pendingCount : "") : esc(statusBadgeHe(rec))) + "</span>";
         }).join("");
         qSumHtml += '<div class="rt-summary-text" data-summary-text="' + ti + '"><h3>טקסט ' + (ti + 1) + "/" + textTotal() +
@@ -3624,16 +3701,16 @@
           var hasWrong = wrongIndicesFor(s, stuText).length > 0;
 
           var detailHtml = "";
-          if (s.status !== "submitted" && detailsExpanded(s)) {
+          if (!isGradedWork(s) && detailsExpanded(s)) {
             detailHtml = draftDetailsHtml(s, qs);
-          } else if (s.status === "submitted" && detailsExpanded(s)) {
+          } else if (isGradedWork(s) && detailsExpanded(s)) {
             detailHtml = '<div class="rt-stu-detail">' + qs.map(function (q, qi) {
               var stObj = (s.qStates && s.qStates[qi]) || { status: "pending" };
               var ans = s.answers ? s.answers[qi] : undefined;
               var stuAnsText = answerText(q, ans);
               var rowCls = "rt-stu-qrow is-" + stObj.status;
               var stLabel = stObj.status === "good" ? "נכון" : stObj.status === "bad" ? "שגוי" : stObj.status === "partial" ? "חלקי" : "ממתין לבדיקה";
-              var manualBtns = q.type !== "mc"
+              var manualBtns = (q.type !== "mc" || isEmptyAnswer(q, ans))
                 ? '<div class="rt-grade-btns">' +
                     '<button type="button" class="btn btn-sm ' + (stObj.status === "good" ? "is-picked-good" : "") + '" data-grade-cid="' + esc(s.cid) + '" data-grade-q="' + qi + '" data-grade-text="' + (s.textIndex || 0) + '" data-grade-val="good">נכון</button>' +
                     '<button type="button" class="btn btn-sm ' + (stObj.status === "partial" ? "is-picked-partial" : "") + '" data-grade-cid="' + esc(s.cid) + '" data-grade-q="' + qi + '" data-grade-text="' + (s.textIndex || 0) + '" data-grade-val="partial">חלקי</button>' +
@@ -3673,7 +3750,7 @@
                 (s.isChecker ? '<span class="rt-pill">בודק תשובות</span>' : "") +
                 (s.translationOverride ? '<span class="rt-pill rt-custom-translation" title="לתלמיד זה הוגדרו הרשאות תרגום אישיות">תרגום אישי</span>' : "") +
                 '<span class="rt-pill">ניסיון ' + (s.attempt || 1) + "</span>" +
-                (s.status === "submitted" && typeof s.score === "number"
+                (isGradedWork(s) && typeof s.score === "number"
                   ? '<span class="' + scoreCls + '">ציון: ' + s.score + "% · טעויות: " + s.mistakes + "</span>"
                   : "") +
                 (s.status === "submitted" && s.pendingCount > 0
@@ -3706,7 +3783,7 @@
         stuList.map(function (s) {
           var wIdx = wrongIndicesFor(s, studentText(s)).map(function (x) { return "#" + (x + 1); }).join(", ") || "—";
           return "<tr><td><b>" + esc(s.name) + "</b></td><td>" + esc(statusBadgeHe(s)) + "</td><td>" + (s.attempt || 1) + "</td><td>" +
-            (typeof s.score === "number" ? (s.score + "%") : "—") + "</td><td>" + (s.status === "submitted" ? s.mistakes : "—") + "</td><td dir='ltr'>" + esc(wIdx) + "</td></tr>";
+            (typeof s.score === "number" ? (s.score + "%") : "—") + "</td><td>" + (isGradedWork(s) ? s.mistakes : "—") + "</td><td dir='ltr'>" + esc(wIdx) + "</td></tr>";
         }).join("") +
         "</tbody></table></div></section>";
     }
@@ -4033,7 +4110,9 @@
       R.editSettings = false;
       H().closeChip();
       R.ended = true;
+      finalizeEmptyAnswers();
       hostBroadcastOpts();
+      notifyCheckers();
       if (R.autoSaveReports !== false && global.RTReports) global.RTReports.saveFromRoom(true);
     };
     if (byId("btnSaveMyReports")) byId("btnSaveMyReports").onclick = function () {
@@ -4432,6 +4511,7 @@
         if (s.manualGrades && validVerdict(s.manualGrades[qi])) return;
         if (s.aiGrades && s.aiGrades[qi]) return;
         var answer = s.answers && typeof s.answers[qi] === "string" ? s.answers[qi] : "";
+        if (isEmptyAnswer(q, s.answers ? s.answers[qi] : undefined)) return;
         if (!manual && s.aiFailed && Object.prototype.hasOwnProperty.call(s.aiFailed, qi) && s.aiFailed[qi] === answer) return;
         out.push({ cid: cid, stu: s, text: text, textIndex: s.textIndex || 0, qi: qi, attempt: s.attempt, answer: answer, q: q, round: round });
       });
@@ -4476,6 +4556,13 @@
   }
 
   function aiGradeHtml(s, qi) {
+    var emptyState = s.qStates && s.qStates[qi];
+    if (isGradedWork(s) && emptyState && emptyState.source === EMPTY_GRADE_SOURCE) {
+      return '<div class="rt-ai-grade rt-empty-grade"><b>' + EMPTY_GRADE_SOURCE + '</b> · שגוי · ציון 0</div>';
+    }
+    if (isGradedWork(s) && emptyState && emptyState.source === "ידני") {
+      return '<div class="rt-ai-grade"><b>ידני</b> · נקבע ציון על ידי המורה</div>';
+    }
     var g = s.aiGrades && s.aiGrades[qi];
     if (!g) return "";
     var label = g.verdict === "good" ? "נכון" : g.verdict === "partial" ? "חלקי" : "שגוי";
@@ -4567,6 +4654,7 @@
     }
     if (s.status !== "submitted" || s.attempt !== it.attempt) return false;
     var answer = s.answers && typeof s.answers[it.qi] === "string" ? s.answers[it.qi] : "";
+    if (isEmptyAnswer(it.q, s.answers ? s.answers[it.qi] : undefined)) return;
     return answer === it.answer;
   }
 

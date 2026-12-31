@@ -1,8 +1,8 @@
-/* Reading Texts · טקסטים לקריאה · Main App · Demo v1.1.8 */
+/* Reading Texts · טקסטים לקריאה · Main App · Demo v1.1.9 */
 (function () {
   "use strict";
 
-  var VERSION = "1.1.8";
+  var VERSION = "1.1.9";
   var LS_MUTED = "englishia_rt_muted";
   var LS_SCALE = "englishia_rt_scale";
   var LS_SETTINGS = "englishia_rt_settings_v1";
